@@ -1,0 +1,181 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { setBaseUrl } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
+
+const DOMAIN = process.env.EXPO_PUBLIC_DOMAIN;
+const BASE_URL = DOMAIN ? `https://${DOMAIN}` : "";
+setBaseUrl(BASE_URL);
+
+export type FitnessGoal = "lose_fat" | "build_muscle" | "maintain" | "recomp";
+export type ActivityLevel = "sedentary" | "light" | "moderate" | "active" | "very_active";
+export type Equipment = "full_gym" | "home_gym" | "bodyweight";
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email?: string;
+  age: number;
+  sex: "male" | "female";
+  weightLbs: number;
+  heightFt: number;
+  heightIn: number;
+  bodyFatPercent: number;
+  goal: FitnessGoal;
+  activityLevel: ActivityLevel;
+  equipment: Equipment;
+  daysPerWeek: number;
+  isPremium: boolean;
+  stripeCustomerId?: string;
+}
+
+export interface NutritionPlan {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  tdee: number;
+  deficit?: number;
+  meals?: any[];
+  notes?: string[];
+}
+
+export interface WorkoutProgram {
+  name: string;
+  description: string;
+  daysPerWeek: number;
+  durationWeeks: number;
+  days: any[];
+  tips?: string[];
+}
+
+interface AppContextType {
+  userId: string | null;
+  profile: UserProfile | null;
+  nutritionPlan: NutritionPlan | null;
+  activeWorkout: WorkoutProgram | null;
+  isLoading: boolean;
+  isOnboarded: boolean;
+  setProfile: (profile: UserProfile) => Promise<void>;
+  setNutritionPlan: (plan: NutritionPlan) => Promise<void>;
+  setActiveWorkout: (workout: WorkoutProgram) => Promise<void>;
+  completeOnboarding: (profile: UserProfile) => Promise<void>;
+  refreshSubscription: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextType | null>(null);
+
+function generateId(): string {
+  return `user_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [userId, setUserId] = useState<string | null>(null);
+  const [profile, setProfileState] = useState<UserProfile | null>(null);
+  const [nutritionPlan, setNutritionPlanState] = useState<NutritionPlan | null>(null);
+  const [activeWorkout, setActiveWorkoutState] = useState<WorkoutProgram | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isOnboarded, setIsOnboarded] = useState(false);
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  async function loadData() {
+    try {
+      const [storedId, storedProfile, storedNutrition, storedWorkout, onboarded] =
+        await Promise.all([
+          AsyncStorage.getItem("@fitpro/userId"),
+          AsyncStorage.getItem("@fitpro/profile"),
+          AsyncStorage.getItem("@fitpro/nutritionPlan"),
+          AsyncStorage.getItem("@fitpro/activeWorkout"),
+          AsyncStorage.getItem("@fitpro/isOnboarded"),
+        ]);
+
+      let id = storedId;
+      if (!id) {
+        id = generateId();
+        await AsyncStorage.setItem("@fitpro/userId", id);
+      }
+      setUserId(id);
+
+      if (storedProfile) setProfileState(JSON.parse(storedProfile));
+      if (storedNutrition) setNutritionPlanState(JSON.parse(storedNutrition));
+      if (storedWorkout) setActiveWorkoutState(JSON.parse(storedWorkout));
+      setIsOnboarded(onboarded === "true");
+    } catch (e) {
+      console.error("Failed to load app data", e);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  const setProfile = useCallback(async (newProfile: UserProfile) => {
+    setProfileState(newProfile);
+    await AsyncStorage.setItem("@fitpro/profile", JSON.stringify(newProfile));
+  }, []);
+
+  const setNutritionPlan = useCallback(async (plan: NutritionPlan) => {
+    setNutritionPlanState(plan);
+    await AsyncStorage.setItem("@fitpro/nutritionPlan", JSON.stringify(plan));
+  }, []);
+
+  const setActiveWorkout = useCallback(async (workout: WorkoutProgram) => {
+    setActiveWorkoutState(workout);
+    await AsyncStorage.setItem("@fitpro/activeWorkout", JSON.stringify(workout));
+  }, []);
+
+  const completeOnboarding = useCallback(async (newProfile: UserProfile) => {
+    await Promise.all([
+      AsyncStorage.setItem("@fitpro/profile", JSON.stringify(newProfile)),
+      AsyncStorage.setItem("@fitpro/userId", newProfile.id),
+      AsyncStorage.setItem("@fitpro/isOnboarded", "true"),
+    ]);
+    setProfileState(newProfile);
+    setUserId(newProfile.id);
+    setIsOnboarded(true);
+  }, []);
+
+  const refreshSubscription = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const resp = await fetch(`${BASE_URL}/api/stripe/subscription?userId=${userId}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (profile && data.isActive !== profile.isPremium) {
+          const updated = { ...profile, isPremium: data.isActive };
+          setProfileState(updated);
+          await AsyncStorage.setItem("@fitpro/profile", JSON.stringify(updated));
+        }
+      }
+    } catch (e) {}
+  }, [userId, profile]);
+
+  return (
+    <AppContext.Provider
+      value={{
+        userId,
+        profile,
+        nutritionPlan,
+        activeWorkout,
+        isLoading,
+        isOnboarded,
+        setProfile,
+        setNutritionPlan,
+        setActiveWorkout,
+        completeOnboarding,
+        refreshSubscription,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used within AppProvider");
+  return ctx;
+}

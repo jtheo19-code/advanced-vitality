@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "FitPro — AI Fitness & Health"
+version = "1.0.0"
+id = "artifacts/fitpro"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 18473
+
+[services.development]
+run = "pnpm --filter @workspace/fitpro run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/fitpro", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/fitpro", "run", "serve" ]
+
+[services.env]
+PORT = "18473"
+BASE_PATH = "/"

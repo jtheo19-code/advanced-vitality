@@ -1,22 +1,36 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: FitPro AI Fitness & Health API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: users
+    description: User profile management
+  - name: ai
+    description: AI-powered fitness features
+  - name: nutrition
+    description: Nutrition and food logging
+  - name: workouts
+    description: Workout programs
+  - name: progress
+    description: Progress photos and stats
+  - name: community
+    description: Community message board
+  - name: labs
+    description: Lab work analysis
+  - name: stripe
+    description: Subscription and payments
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +38,523 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /users:
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create or upsert a user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{userId}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user profile
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: Not found
+    put:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user profile
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /ai/workout:
+    post:
+      operationId: generateWorkout
+      tags: [ai]
+      summary: Generate a personalized AI workout program
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateWorkoutRequest"
+      responses:
+        "200":
+          description: Generated workout program
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkoutProgram"
+
+  /ai/nutrition:
+    post:
+      operationId: generateNutrition
+      tags: [ai]
+      summary: Generate a personalized AI nutrition plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateNutritionRequest"
+      responses:
+        "200":
+          description: Generated nutrition plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NutritionPlan"
+
+  /ai/supplements:
+    post:
+      operationId: generateSupplements
+      tags: [ai]
+      summary: Get AI supplement recommendations based on goals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplementRequest"
+      responses:
+        "200":
+          description: Supplement recommendations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplementRecommendations"
+
+  /ai/analyze-labs:
+    post:
+      operationId: analyzeLabWork
+      tags: [ai]
+      summary: Analyze lab work results using AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeLabsRequest"
+      responses:
+        "200":
+          description: Lab analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabAnalysis"
+
+  /nutrition/barcode/{barcode}:
+    get:
+      operationId: lookupBarcode
+      tags: [nutrition]
+      summary: Look up food item by barcode
+      parameters:
+        - name: barcode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Food item info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodItem"
+        "404":
+          description: Not found
+
+  /nutrition/logs:
+    get:
+      operationId: getFoodLogs
+      tags: [nutrition]
+      summary: Get food logs for a user
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of food logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FoodLog"
+    post:
+      operationId: createFoodLog
+      tags: [nutrition]
+      summary: Save a food log entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFoodLogRequest"
+      responses:
+        "201":
+          description: Created food log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodLog"
+
+  /nutrition/logs/{id}:
+    delete:
+      operationId: deleteFoodLog
+      tags: [nutrition]
+      summary: Delete a food log entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                required: [success]
+
+  /workouts:
+    get:
+      operationId: getWorkouts
+      tags: [workouts]
+      summary: Get saved workout programs for user
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of workouts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SavedWorkout"
+    post:
+      operationId: saveWorkout
+      tags: [workouts]
+      summary: Save a generated workout program
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveWorkoutRequest"
+      responses:
+        "201":
+          description: Saved workout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedWorkout"
+
+  /progress/photos:
+    get:
+      operationId: getProgressPhotos
+      tags: [progress]
+      summary: Get progress photos for user
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of photos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProgressPhoto"
+    post:
+      operationId: saveProgressPhoto
+      tags: [progress]
+      summary: Save a progress photo record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveProgressPhotoRequest"
+      responses:
+        "201":
+          description: Saved photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgressPhoto"
+
+  /progress/photos/{id}:
+    delete:
+      operationId: deleteProgressPhoto
+      tags: [progress]
+      summary: Delete a progress photo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                required: [success]
+
+  /labs:
+    get:
+      operationId: getLabResults
+      tags: [labs]
+      summary: Get saved lab results for user
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of lab results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SavedLabResult"
+    post:
+      operationId: saveLabResult
+      tags: [labs]
+      summary: Save a lab result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLabResultRequest"
+      responses:
+        "201":
+          description: Saved lab result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedLabResult"
+
+  /community/posts:
+    get:
+      operationId: getCommunityPosts
+      tags: [community]
+      summary: List community posts
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CommunityPost"
+    post:
+      operationId: createCommunityPost
+      tags: [community]
+      summary: Create a community post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePostRequest"
+      responses:
+        "201":
+          description: Created post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityPost"
+
+  /community/posts/{id}:
+    get:
+      operationId: getCommunityPost
+      tags: [community]
+      summary: Get post with replies
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Post with replies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityPostWithReplies"
+
+  /community/posts/{id}/replies:
+    post:
+      operationId: createReply
+      tags: [community]
+      summary: Reply to a community post
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReplyRequest"
+      responses:
+        "201":
+          description: Created reply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityReply"
+
+  /stripe/products-with-prices:
+    get:
+      operationId: getStripeProducts
+      tags: [stripe]
+      summary: List subscription plans
+      responses:
+        "200":
+          description: Products with prices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StripeProduct"
+                required: [data]
+
+  /stripe/checkout:
+    post:
+      operationId: createCheckout
+      tags: [stripe]
+      summary: Create a Stripe checkout session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutRequest"
+      responses:
+        "200":
+          description: Checkout session URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                required: [url]
+
+  /stripe/subscription:
+    get:
+      operationId: getSubscription
+      tags: [stripe]
+      summary: Get user subscription status
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Subscription status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionStatus"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +562,647 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        age:
+          type: integer
+        sex:
+          type: string
+          enum: [male, female]
+        weightLbs:
+          type: number
+        heightFt:
+          type: integer
+        heightIn:
+          type: integer
+        bodyFatPercent:
+          type: number
+        goal:
+          type: string
+          enum: [lose_fat, build_muscle, maintain, recomp]
+        activityLevel:
+          type: string
+          enum: [sedentary, light, moderate, active, very_active]
+        isPremium:
+          type: boolean
+        stripeCustomerId:
+          type: string
+        createdAt:
+          type: string
+      required: [id, name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, isPremium, createdAt]
+
+    CreateUserRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        age:
+          type: integer
+        sex:
+          type: string
+          enum: [male, female]
+        weightLbs:
+          type: number
+        heightFt:
+          type: integer
+        heightIn:
+          type: integer
+        bodyFatPercent:
+          type: number
+        goal:
+          type: string
+          enum: [lose_fat, build_muscle, maintain, recomp]
+        activityLevel:
+          type: string
+          enum: [sedentary, light, moderate, active, very_active]
+      required: [id, name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel]
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        age:
+          type: integer
+        sex:
+          type: string
+          enum: [male, female]
+        weightLbs:
+          type: number
+        heightFt:
+          type: integer
+        heightIn:
+          type: integer
+        bodyFatPercent:
+          type: number
+        goal:
+          type: string
+          enum: [lose_fat, build_muscle, maintain, recomp]
+        activityLevel:
+          type: string
+          enum: [sedentary, light, moderate, active, very_active]
+
+    WorkoutDay:
+      type: object
+      properties:
+        day:
+          type: string
+        name:
+          type: string
+        focus:
+          type: string
+        exercises:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              sets:
+                type: integer
+              reps:
+                type: string
+              rest:
+                type: string
+              notes:
+                type: string
+            required: [name, sets, reps, rest]
+      required: [day, name, focus, exercises]
+
+    WorkoutProgram:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        daysPerWeek:
+          type: integer
+        durationWeeks:
+          type: integer
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkoutDay"
+        tips:
+          type: array
+          items:
+            type: string
+      required: [name, description, daysPerWeek, durationWeeks, days, tips]
+
+    SavedWorkout:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        program:
+          $ref: "#/components/schemas/WorkoutProgram"
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+      required: [id, userId, program, isActive, createdAt]
+
+    SaveWorkoutRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        program:
+          $ref: "#/components/schemas/WorkoutProgram"
+      required: [userId, program]
+
+    GenerateWorkoutRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        age:
+          type: integer
+        sex:
+          type: string
+        weightLbs:
+          type: number
+        bodyFatPercent:
+          type: number
+        goal:
+          type: string
+        activityLevel:
+          type: string
+        daysPerWeek:
+          type: integer
+        equipment:
+          type: string
+          enum: [full_gym, home_gym, bodyweight]
+      required: [userId, age, sex, weightLbs, bodyFatPercent, goal, activityLevel, daysPerWeek, equipment]
+
+    Meal:
+      type: object
+      properties:
+        name:
+          type: string
+        time:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        foods:
+          type: array
+          items:
+            type: string
+      required: [name, time, calories, protein, carbs, fat, foods]
+
+    NutritionPlan:
+      type: object
+      properties:
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        meals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Meal"
+        notes:
+          type: array
+          items:
+            type: string
+        tdee:
+          type: integer
+        deficit:
+          type: integer
+      required: [calories, protein, carbs, fat, meals, notes, tdee, deficit]
+
+    GenerateNutritionRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        age:
+          type: integer
+        sex:
+          type: string
+        weightLbs:
+          type: number
+        heightFt:
+          type: integer
+        heightIn:
+          type: integer
+        bodyFatPercent:
+          type: number
+        goal:
+          type: string
+        activityLevel:
+          type: string
+      required: [userId, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel]
+
+    Supplement:
+      type: object
+      properties:
+        name:
+          type: string
+        dosage:
+          type: string
+        timing:
+          type: string
+        benefit:
+          type: string
+        priority:
+          type: string
+          enum: [essential, recommended, optional]
+      required: [name, dosage, timing, benefit, priority]
+
+    SupplementRecommendations:
+      type: object
+      properties:
+        supplements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Supplement"
+        notes:
+          type: array
+          items:
+            type: string
+        disclaimer:
+          type: string
+      required: [supplements, notes, disclaimer]
+
+    SupplementRequest:
+      type: object
+      properties:
+        goal:
+          type: string
+        sex:
+          type: string
+        age:
+          type: integer
+        bodyFatPercent:
+          type: number
+        activityLevel:
+          type: string
+      required: [goal, sex, age, bodyFatPercent, activityLevel]
+
+    LabMarker:
+      type: object
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+        unit:
+          type: string
+        referenceRange:
+          type: string
+        status:
+          type: string
+          enum: [normal, low, high, critical_low, critical_high]
+        interpretation:
+          type: string
+      required: [name, value, unit, referenceRange, status, interpretation]
+
+    LabAnalysis:
+      type: object
+      properties:
+        markers:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabMarker"
+        summary:
+          type: string
+        recommendations:
+          type: array
+          items:
+            type: string
+        urgentFlags:
+          type: array
+          items:
+            type: string
+        disclaimer:
+          type: string
+      required: [markers, summary, recommendations, urgentFlags, disclaimer]
+
+    AnalyzeLabsRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        labText:
+          type: string
+        labType:
+          type: string
+          enum: [quest, labcorp, other]
+        goal:
+          type: string
+        age:
+          type: integer
+        sex:
+          type: string
+      required: [userId, labText, labType, goal, age, sex]
+
+    SavedLabResult:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        date:
+          type: string
+        labType:
+          type: string
+        analysis:
+          $ref: "#/components/schemas/LabAnalysis"
+        createdAt:
+          type: string
+      required: [id, userId, date, labType, analysis, createdAt]
+
+    SaveLabResultRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        date:
+          type: string
+        labType:
+          type: string
+        analysis:
+          $ref: "#/components/schemas/LabAnalysis"
+      required: [userId, date, labType, analysis]
+
+    FoodItem:
+      type: object
+      properties:
+        barcode:
+          type: string
+        name:
+          type: string
+        brand:
+          type: string
+        servingSize:
+          type: string
+        calories:
+          type: number
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        fiber:
+          type: number
+        sugar:
+          type: number
+        sodium:
+          type: number
+      required: [barcode, name, calories, protein, carbs, fat]
+
+    FoodLogItem:
+      type: object
+      properties:
+        foodName:
+          type: string
+        brand:
+          type: string
+        servingSize:
+          type: string
+        quantity:
+          type: number
+        calories:
+          type: number
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        barcode:
+          type: string
+      required: [foodName, servingSize, quantity, calories, protein, carbs, fat]
+
+    FoodLog:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        date:
+          type: string
+        mealType:
+          type: string
+          enum: [breakfast, lunch, dinner, snack]
+        item:
+          $ref: "#/components/schemas/FoodLogItem"
+        createdAt:
+          type: string
+      required: [id, userId, date, mealType, item, createdAt]
+
+    CreateFoodLogRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        date:
+          type: string
+        mealType:
+          type: string
+          enum: [breakfast, lunch, dinner, snack]
+        item:
+          $ref: "#/components/schemas/FoodLogItem"
+      required: [userId, date, mealType, item]
+
+    ProgressPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        date:
+          type: string
+        photoUri:
+          type: string
+        weightLbs:
+          type: number
+        notes:
+          type: string
+        createdAt:
+          type: string
+      required: [id, userId, date, photoUri, createdAt]
+
+    SaveProgressPhotoRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        date:
+          type: string
+        photoUri:
+          type: string
+        weightLbs:
+          type: number
+        notes:
+          type: string
+      required: [userId, date, photoUri]
+
+    CommunityPost:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        username:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        category:
+          type: string
+          enum: [general, progress, nutrition, supplements, labs, workouts]
+        repliesCount:
+          type: integer
+        createdAt:
+          type: string
+      required: [id, userId, username, title, content, category, repliesCount, createdAt]
+
+    CommunityReply:
+      type: object
+      properties:
+        id:
+          type: string
+        postId:
+          type: string
+        userId:
+          type: string
+        username:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+      required: [id, postId, userId, username, content, createdAt]
+
+    CommunityPostWithReplies:
+      type: object
+      properties:
+        post:
+          $ref: "#/components/schemas/CommunityPost"
+        replies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommunityReply"
+      required: [post, replies]
+
+    CreatePostRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        username:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        category:
+          type: string
+          enum: [general, progress, nutrition, supplements, labs, workouts]
+      required: [userId, username, title, content, category]
+
+    CreateReplyRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        username:
+          type: string
+        content:
+          type: string
+      required: [userId, username, content]
+
+    StripePrice:
+      type: object
+      properties:
+        id:
+          type: string
+        unit_amount:
+          type: integer
+        currency:
+          type: string
+        recurring:
+          type: object
+          additionalProperties: true
+        active:
+          type: boolean
+      required: [id, unit_amount, currency, active]
+
+    StripeProduct:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        active:
+          type: boolean
+        prices:
+          type: array
+          items:
+            $ref: "#/components/schemas/StripePrice"
+      required: [id, name, active, prices]
+
+    CheckoutRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        email:
+          type: string
+        priceId:
+          type: string
+      required: [userId, email, priceId]
+
+    SubscriptionStatus:
+      type: object
+      properties:
+        isActive:
+          type: boolean
+        status:
+          type: string
+        currentPeriodEnd:
+          type: string
+        priceId:
+          type: string
+        cancelAtPeriodEnd:
+          type: boolean
+      required: [isActive, status]
