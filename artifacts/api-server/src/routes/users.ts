@@ -26,7 +26,7 @@ router.post("/users", async (req: Request, res: Response) => {
 
 router.get("/users/:userId", async (req: Request, res: Response) => {
   try {
-    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.params.userId)).limit(1);
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.params['userId'] as string)).limit(1);
     if (!user) return res.status(404).json({ error: "User not found" });
     return res.json(user);
   } catch (err: any) {
@@ -40,7 +40,7 @@ router.put("/users/:userId", async (req: Request, res: Response) => {
     const [user] = await db.update(usersTable).set({
       ...req.body,
       updatedAt: new Date(),
-    }).where(eq(usersTable.id, req.params.userId)).returning();
+    }).where(eq(usersTable.id, req.params['userId'] as string)).returning();
     if (!user) return res.status(404).json({ error: "User not found" });
     return res.json(user);
   } catch (err: any) {

@@ -38,7 +38,7 @@ router.post("/community/posts", async (req: Request, res: Response) => {
 
 router.get("/community/posts/:id", async (req: Request, res: Response) => {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params['id'] as string);
     const [post] = await db.select().from(communityPostsTable).where(eq(communityPostsTable.id, id)).limit(1);
     if (!post) return res.status(404).json({ error: "Post not found" });
 
@@ -57,7 +57,7 @@ router.get("/community/posts/:id", async (req: Request, res: Response) => {
 
 router.post("/community/posts/:id/replies", async (req: Request, res: Response) => {
   try {
-    const postId = parseInt(req.params.id);
+    const postId = parseInt(req.params['id'] as string);
     const [reply] = await db.insert(communityRepliesTable).values({
       ...req.body,
       postId: String(postId),

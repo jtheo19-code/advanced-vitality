@@ -28,7 +28,7 @@ router.post("/progress/photos", async (req: Request, res: Response) => {
 
 router.delete("/progress/photos/:id", async (req: Request, res: Response) => {
   try {
-    await db.delete(progressPhotosTable).where(eq(progressPhotosTable.id, parseInt(req.params.id)));
+    await db.delete(progressPhotosTable).where(eq(progressPhotosTable.id, parseInt(req.params['id'] as string)));
     return res.json({ success: true });
   } catch (err: any) {
     req.log?.error({ err }, "Failed to delete progress photo");

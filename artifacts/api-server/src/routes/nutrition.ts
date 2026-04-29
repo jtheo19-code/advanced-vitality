@@ -11,7 +11,7 @@ router.get("/nutrition/barcode/:barcode", async (req: Request, res: Response) =>
     const response = await fetch(
       `https://world.openfoodfacts.org/api/v0/product/${barcode}.json`
     );
-    const data = await response.json();
+    const data = await response.json() as any;
 
     if (data.status === 0 || !data.product) {
       return res.status(404).json({ error: "Product not found" });
@@ -68,7 +68,7 @@ router.post("/nutrition/logs", async (req: Request, res: Response) => {
 
 router.delete("/nutrition/logs/:id", async (req: Request, res: Response) => {
   try {
-    await db.delete(foodLogsTable).where(eq(foodLogsTable.id, parseInt(req.params.id)));
+    await db.delete(foodLogsTable).where(eq(foodLogsTable.id, parseInt(req.params['id'] as string)));
     return res.json({ success: true });
   } catch (err: any) {
     req.log?.error({ err }, "Failed to delete food log");

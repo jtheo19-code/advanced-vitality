@@ -41,7 +41,7 @@ router.get("/stripe/products-with-prices", async (_req: Request, res: Response) 
 
     return res.json({ data: Array.from(productsMap.values()) });
   } catch (err: any) {
-    req.log?.error?.({ err }, "Failed to get products");
+    console.error("Failed to get products", err);
     return res.json({ data: [] });
   }
 });

@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import * as DocumentPicker from "expo-document-picker";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -37,15 +38,25 @@ const STATUS_LABELS: Record<string, string> = {
   critical_high: "Critical High",
 };
 
+type InputMode = "pdf" | "manual";
+
 export default function LabsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { profile, userId } = useApp();
+
   const [labText, setLabText] = useState("");
   const [labTypeLabel, setLabTypeLabel] = useState("Quest Diagnostics");
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [view, setView] = useState<"input" | "result">("input");
+  const [inputMode, setInputMode] = useState<InputMode>("pdf");
+  const [pdfName, setPdfName] = useState<string | null>(null);
+  const [pdfPages, setPdfPages] = useState<number | null>(null);
+  const [parsingPdf, setParsingPdf] = useState(false);
+
   const labType = LAB_TYPE_OPTIONS.find(o => o.label === labTypeLabel)?.value ?? "other";
+  const domain = process.env.EXPO_PUBLIC_DOMAIN ?? "";
+  const apiBase = domain ? `https://${domain}/api` : "/api";
 
   const { data: savedLabs = [], refetch } = useGetLabResults(
     { userId: userId ?? "none" },
@@ -71,9 +82,62 @@ export default function LabsScreen() {
     },
   });
 
+  async function handlePickPdf() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: "application/pdf",
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+
+      const asset = result.assets[0];
+      setPdfName(asset.name);
+      setPdfPages(null);
+      setLabText("");
+      setParsingPdf(true);
+
+      const formData = new FormData();
+      formData.append("pdf", {
+        uri: asset.uri,
+        name: asset.name,
+        type: "application/pdf",
+      } as any);
+
+      const response = await fetch(`${apiBase}/labs/parse-pdf`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const json = await response.json();
+      if (!response.ok) {
+        Alert.alert("PDF Error", json.error ?? "Could not read this PDF.");
+        setPdfName(null);
+        setParsingPdf(false);
+        return;
+      }
+
+      setLabText(json.text);
+      setPdfPages(json.pages);
+      setParsingPdf(false);
+    } catch {
+      Alert.alert("Error", "Failed to open PDF. Please try again or paste your results manually.");
+      setParsingPdf(false);
+    }
+  }
+
+  function clearPdf() {
+    setPdfName(null);
+    setPdfPages(null);
+    setLabText("");
+  }
+
   function handleAnalyze() {
     if (!labText.trim()) {
-      Alert.alert("Required", "Please paste your lab results.");
+      if (inputMode === "pdf") {
+        Alert.alert("No PDF", "Please attach a PDF or switch to manual entry.");
+      } else {
+        Alert.alert("Required", "Please paste your lab results.");
+      }
       return;
     }
     if (!profile) {
@@ -107,6 +171,8 @@ export default function LabsScreen() {
   const getStatusColor = (status: string) => STATUS_COLORS[status] || "#64748B";
   const getStatusLabel = (status: string) => STATUS_LABELS[status] || status;
 
+  const canAnalyze = labText.trim().length > 0 && !parsingPdf;
+
   return (
     <View style={[{ flex: 1, backgroundColor: colors.background }]}>
       <View style={{ flexDirection: "row", padding: 16, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
@@ -130,11 +196,11 @@ export default function LabsScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, marginBottom: 16 }}>
-            Copy and paste your lab results from Quest Diagnostics, LabCorp, or any blood panel. Our AI will analyze every marker and give you fitness-specific insights.
+          <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, marginBottom: 20 }}>
+            Attach your lab PDF from Quest Diagnostics, LabCorp, or any blood panel — our AI will analyze every marker and give you fitness-specific insights.
           </Text>
 
-          <Text style={styles.inputLabel}>Lab Source</Text>
+          <Text style={styles.sectionLabel}>Lab Source</Text>
           <View style={{ flexDirection: "row", gap: 8, marginBottom: 20 }}>
             {LAB_TYPES.map(t => (
               <Pressable
@@ -149,36 +215,122 @@ export default function LabsScreen() {
             ))}
           </View>
 
-          <Text style={styles.inputLabel}>Paste Your Lab Results</Text>
-          <TextInput
-            style={[styles.textarea, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
-            placeholder={`Example:\nTestosterone: 650 ng/dL (300-1000)\nVitamin D, 25-OH: 28 ng/mL (30-100)\nHbA1c: 5.2% (<5.7)\n...`}
-            placeholderTextColor="#1E2D44"
-            multiline
-            numberOfLines={10}
-            textAlignVertical="top"
-            value={labText}
-            onChangeText={setLabText}
-          />
+          <Text style={styles.sectionLabel}>Input Method</Text>
+          <View style={{ flexDirection: "row", gap: 8, marginBottom: 20 }}>
+            <Pressable
+              onPress={() => { setInputMode("pdf"); clearPdf(); }}
+              style={[styles.modeChip, inputMode === "pdf" && styles.modeChipSelected]}
+            >
+              <Feather name="file-text" size={14} color={inputMode === "pdf" ? "#10B981" : "#64748B"} />
+              <Text style={[styles.modeChipText, inputMode === "pdf" && { color: "#10B981" }]}>Attach PDF</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { setInputMode("manual"); clearPdf(); }}
+              style={[styles.modeChip, inputMode === "manual" && styles.modeChipSelected]}
+            >
+              <Feather name="edit-3" size={14} color={inputMode === "manual" ? "#3B82F6" : "#64748B"} />
+              <Text style={[styles.modeChipText, inputMode === "manual" && { color: "#3B82F6" }]}>Paste Text</Text>
+            </Pressable>
+          </View>
+
+          {inputMode === "pdf" && (
+            <>
+              {!pdfName ? (
+                <Pressable
+                  onPress={handlePickPdf}
+                  disabled={parsingPdf}
+                  style={[styles.pdfDropzone, { backgroundColor: colors.card, borderColor: "#10B98133" }]}
+                >
+                  {parsingPdf ? (
+                    <>
+                      <ActivityIndicator color="#10B981" size="large" />
+                      <Text style={{ color: "#10B981", fontSize: 14, fontFamily: "Inter_600SemiBold", marginTop: 12 }}>
+                        Reading PDF...
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <View style={styles.pdfIconBg}>
+                        <Feather name="file-text" size={28} color="#10B981" />
+                      </View>
+                      <Text style={{ color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_600SemiBold", marginTop: 14, marginBottom: 6 }}>
+                        Tap to attach lab PDF
+                      </Text>
+                      <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+                        Supports PDFs from Quest Diagnostics, LabCorp, and most lab portals
+                      </Text>
+                      <View style={styles.pdfBtnInline}>
+                        <Feather name="upload" size={14} color="#10B981" />
+                        <Text style={{ color: "#10B981", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Choose PDF</Text>
+                      </View>
+                    </>
+                  )}
+                </Pressable>
+              ) : (
+                <View style={[styles.pdfAttachedCard, { backgroundColor: colors.card }]}>
+                  <View style={[styles.pdfIconBg, { backgroundColor: "#10B98122" }]}>
+                    <Feather name="check-circle" size={22} color="#10B981" />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 14 }}>
+                    <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }} numberOfLines={1}>
+                      {pdfName}
+                    </Text>
+                    <Text style={{ color: "#10B981", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 }}>
+                      {pdfPages ? `${pdfPages} page${pdfPages > 1 ? "s" : ""} extracted` : "Text extracted"}
+                      {" · "}
+                      <Text style={{ color: "#64748B" }}>Ready to analyze</Text>
+                    </Text>
+                  </View>
+                  <Pressable onPress={handlePickPdf} style={{ padding: 6 }}>
+                    <Feather name="refresh-cw" size={16} color="#64748B" />
+                  </Pressable>
+                  <Pressable onPress={clearPdf} style={{ padding: 6 }}>
+                    <Feather name="x" size={16} color="#64748B" />
+                  </Pressable>
+                </View>
+              )}
+            </>
+          )}
+
+          {inputMode === "manual" && (
+            <>
+              <Text style={styles.sectionLabel}>Paste Your Lab Results</Text>
+              <TextInput
+                style={[styles.textarea, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+                placeholder={`Example:\nTestosterone: 650 ng/dL (300-1000)\nVitamin D, 25-OH: 28 ng/mL (30-100)\nHbA1c: 5.2% (<5.7)\n...`}
+                placeholderTextColor="#1E2D44"
+                multiline
+                numberOfLines={10}
+                textAlignVertical="top"
+                value={labText}
+                onChangeText={setLabText}
+              />
+            </>
+          )}
 
           <Pressable
             onPress={handleAnalyze}
-            disabled={analyzeLabWork.isPending || !labText.trim()}
-            style={[styles.analyzeBtn, (analyzeLabWork.isPending || !labText.trim()) && { opacity: 0.6 }]}
+            disabled={analyzeLabWork.isPending || !canAnalyze}
+            style={[styles.analyzeBtn, (analyzeLabWork.isPending || !canAnalyze) && { opacity: 0.5 }]}
           >
             {analyzeLabWork.isPending ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color="#000000" size="small" />
                 <Text style={styles.analyzeBtnText}>Analyzing with AI...</Text>
               </View>
             ) : (
-              <Text style={styles.analyzeBtnText}>Analyze Lab Results</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Feather name="zap" size={16} color="#000000" />
+                <Text style={styles.analyzeBtnText}>
+                  {pdfName ? "Analyze PDF Results" : "Analyze Lab Results"}
+                </Text>
+              </View>
             )}
           </Pressable>
 
           {(savedLabs as any[]).length > 0 && (
-            <View style={{ marginTop: 24 }}>
-              <Text style={styles.inputLabel}>Previous Results</Text>
+            <View style={{ marginTop: 8 }}>
+              <Text style={styles.sectionLabel}>Previous Results</Text>
               {(savedLabs as any[]).map((lab: any) => (
                 <Pressable
                   key={lab.id}
@@ -191,7 +343,7 @@ export default function LabsScreen() {
                   <Feather name="file-text" size={16} color="#F59E0B" />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{lab.labType}</Text>
-                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>{lab.labDate}</Text>
+                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>{lab.date ?? lab.labDate}</Text>
                   </View>
                   <Feather name="chevron-right" size={16} color="#1E2D44" />
                 </Pressable>
@@ -207,7 +359,7 @@ export default function LabsScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.summaryCard, { backgroundColor: colors.card }]}>
-            <Text style={styles.inputLabel}>Summary</Text>
+            <Text style={styles.sectionLabel}>Summary</Text>
             <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>
               {analysisResult.summary}
             </Text>
@@ -227,7 +379,7 @@ export default function LabsScreen() {
             </View>
           )}
 
-          <Text style={[styles.inputLabel, { marginTop: 8 }]}>Markers</Text>
+          <Text style={[styles.sectionLabel, { marginTop: 8 }]}>Markers</Text>
           <View style={{ gap: 8, marginBottom: 16 }}>
             {analysisResult.markers?.map((marker: any, i: number) => {
               const statusColor = getStatusColor(marker.status);
@@ -261,7 +413,7 @@ export default function LabsScreen() {
 
           {analysisResult.recommendations?.length > 0 && (
             <View style={[styles.recsCard, { backgroundColor: colors.card }]}>
-              <Text style={styles.inputLabel}>Recommendations</Text>
+              <Text style={styles.sectionLabel}>Recommendations</Text>
               {analysisResult.recommendations.map((rec: string, i: number) => (
                 <View key={i} style={{ flexDirection: "row", gap: 8, marginBottom: 6 }}>
                   <Text style={{ color: "#3B82F6", marginTop: 1 }}>•</Text>
@@ -299,11 +451,18 @@ export default function LabsScreen() {
 const styles = StyleSheet.create({
   tabBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: "center" },
   tabBtnText: { color: "#64748B", fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  inputLabel: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  sectionLabel: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
   typeChip: { flex: 1, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#0F1626", alignItems: "center", borderWidth: 1, borderColor: "#1E2D44" },
   typeChipSelected: { backgroundColor: "#3B82F622", borderColor: "#3B82F6" },
   typeChipText: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" },
   typeChipTextSelected: { color: "#3B82F6" },
+  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#0F1626", borderWidth: 1, borderColor: "#1E2D44" },
+  modeChipSelected: { borderColor: "#10B981", backgroundColor: "#10B98111" },
+  modeChipText: { color: "#64748B", fontSize: 13, fontFamily: "Inter_500Medium" },
+  pdfDropzone: { borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", padding: 36, alignItems: "center", marginBottom: 20 },
+  pdfIconBg: { width: 60, height: 60, borderRadius: 16, backgroundColor: "#10B98122", alignItems: "center", justifyContent: "center" },
+  pdfBtnInline: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 20, backgroundColor: "#10B98122", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
+  pdfAttachedCard: { flexDirection: "row", alignItems: "center", borderRadius: 14, padding: 16, marginBottom: 20 },
   textarea: { borderRadius: 12, borderWidth: 1, padding: 14, fontSize: 14, fontFamily: "Inter_400Regular", height: 200, marginBottom: 20, lineHeight: 20 },
   analyzeBtn: { backgroundColor: "#F59E0B", borderRadius: 14, paddingVertical: 16, alignItems: "center", marginBottom: 20 },
   analyzeBtnText: { color: "#000000", fontSize: 15, fontFamily: "Inter_700Bold" },
