@@ -399,13 +399,16 @@ export default function NutritionScreen() {
           <View style={{ marginTop: 12 }}>
             <Text style={[styles.sectionTitle, { marginBottom: 10 }]}>Food Log</Text>
             {(foodLogs as any[]).length === 0 ? (
-              <View style={[styles.emptyLogs, { backgroundColor: colors.card }]}>
-                <Feather name="coffee" size={32} color="#1E2D44" style={{ marginBottom: 8 }} />
-                <Text style={{ color: "#64748B", fontFamily: "Inter_500Medium", fontSize: 14 }}>No food logged today</Text>
-                <Text style={{ color: "#1E2D44", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 4 }}>
-                  Scan a barcode or tap + to add food
+              <Pressable
+                onPress={() => { setBarcodeValue(null); setScannedData(null); setAddModal(true); }}
+                style={[styles.emptyLogs, { backgroundColor: colors.card }]}
+              >
+                <Feather name="plus-circle" size={32} color="#3B82F6" style={{ marginBottom: 8 }} />
+                <Text style={{ color: "#F1F5F9", fontFamily: "Inter_600SemiBold", fontSize: 14 }}>Tap to log food</Text>
+                <Text style={{ color: "#64748B", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 4 }}>
+                  Or use the camera icon to scan a barcode
                 </Text>
-              </View>
+              </Pressable>
             ) : (
               LOG_MEAL_TYPES.filter(m => grouped[m]?.length > 0).map(meal => (
                 <View key={meal} style={{ marginBottom: 8 }}>
@@ -428,7 +431,7 @@ export default function NutritionScreen() {
         </ScrollView>
       )}
 
-      <Modal visible={addModal} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={addModal} animationType="slide">
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
             <Text style={styles.modalTitle}>
@@ -461,8 +464,21 @@ export default function NutritionScreen() {
                   <NutrientTag label="Fat" value={`${barcodeProduct.fat}g`} color="#EF4444" />
                 </View>
               </View>
-            ) : !barcodeValue ? (
+            ) : (
               <>
+                {barcodeValue && (
+                  <View style={[styles.productCard, { backgroundColor: "#F59E0B11", marginBottom: 4 }]}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Feather name="alert-circle" size={16} color="#F59E0B" />
+                      <Text style={{ color: "#F59E0B", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
+                        Barcode not found — enter details manually
+                      </Text>
+                    </View>
+                    <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 4 }}>
+                      Barcode: {barcodeValue}
+                    </Text>
+                  </View>
+                )}
                 <Text style={styles.inputLabel}>Food Name</Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
@@ -481,7 +497,7 @@ export default function NutritionScreen() {
                   onChangeText={setManualCalories}
                 />
               </>
-            ) : null}
+            )}
 
             <Text style={styles.inputLabel}>Meal</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
