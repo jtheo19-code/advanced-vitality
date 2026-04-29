@@ -1,9 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -44,7 +45,7 @@ export default function NutritionScreen() {
   const [manualFood, setManualFood] = useState("");
   const [manualCalories, setManualCalories] = useState("");
   const [permission, requestPermission] = useCameraPermissions();
-  const [scanned, setScanned] = useState(false);
+  const scannedRef = useRef(false);
   const [barcodeValue, setBarcodeValue] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -112,42 +113,61 @@ export default function NutritionScreen() {
     { query: { enabled: !!barcodeValue } as any }
   );
 
-  async function handleBarcodeScan({ data }: { data: string }) {
-    if (scanned) return;
-    setScanned(true);
+  function handleBarcodeScan({ data }: { data: string }) {
+    if (scannedRef.current) return;
+    scannedRef.current = true;
     setCameraOpen(false);
     setBarcodeValue(data);
     setAddModal(true);
-    setScanned(false);
   }
 
   async function handleCameraPermission() {
-    if (!permission?.granted) {
-      const res = await requestPermission();
-      if (!res.granted) {
-        Alert.alert("Permission needed", "Camera permission is required to scan barcodes.");
-        return;
-      }
+    scannedRef.current = false;
+    if (permission?.granted) {
+      setCameraOpen(true);
+      return;
     }
-    setCameraOpen(true);
+    if (permission?.status === "denied" || permission?.canAskAgain === false) {
+      Alert.alert(
+        "Camera permission needed",
+        "FitPro needs camera access to scan barcodes. Please enable it in your device Settings.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+    const result = await requestPermission();
+    if (result.granted) {
+      setCameraOpen(true);
+    } else {
+      Alert.alert("Permission denied", "Camera access is required to scan barcodes. You can still add food manually.");
+    }
   }
 
   function handleAddFood() {
     if (!userId) return;
     const food = scannedData || barcodeProduct;
-    const logData: any = {
-      userId,
-      date: today,
-      mealType: selectedMeal,
-      foodName: food?.name || manualFood || "Custom Food",
-      calories: Math.round((food?.calories || parseInt(manualCalories) || 0) * parseFloat(quantity || "1")),
-      protein: Math.round((food?.protein || 0) * parseFloat(quantity || "1") * 10) / 10,
-      carbs: Math.round((food?.carbs || 0) * parseFloat(quantity || "1") * 10) / 10,
-      fat: Math.round((food?.fat || 0) * parseFloat(quantity || "1") * 10) / 10,
-      servingSize: food?.servingSize || "1 serving",
-      barcode: food?.barcode,
-    };
-    createFoodLog.mutate({ data: logData });
+    const qty = parseFloat(quantity || "1");
+    createFoodLog.mutate({
+      data: {
+        userId,
+        date: today,
+        mealType: selectedMeal as any,
+        item: {
+          foodName: food?.name || manualFood || "Custom Food",
+          brand: food?.brand,
+          servingSize: food?.servingSize || "1 serving",
+          quantity: qty,
+          calories: Math.round((food?.calories || parseInt(manualCalories) || 0) * qty),
+          protein: Math.round((food?.protein || 0) * qty * 10) / 10,
+          carbs: Math.round((food?.carbs || 0) * qty * 10) / 10,
+          fat: Math.round((food?.fat || 0) * qty * 10) / 10,
+          barcode: food?.barcode,
+        },
+      },
+    });
   }
 
   function handleGeneratePlan() {
@@ -186,10 +206,10 @@ export default function NutritionScreen() {
     });
   }
 
-  const totalCalories = (foodLogs as any[]).reduce((s, l) => s + (l.calories || 0), 0);
-  const totalProtein = (foodLogs as any[]).reduce((s, l) => s + (l.protein || 0), 0);
-  const totalCarbs = (foodLogs as any[]).reduce((s, l) => s + (l.carbs || 0), 0);
-  const totalFat = (foodLogs as any[]).reduce((s, l) => s + (l.fat || 0), 0);
+  const totalCalories = (foodLogs as any[]).reduce((s, l) => s + (l.item?.calories || 0), 0);
+  const totalProtein = (foodLogs as any[]).reduce((s, l) => s + (l.item?.protein || 0), 0);
+  const totalCarbs = (foodLogs as any[]).reduce((s, l) => s + (l.item?.carbs || 0), 0);
+  const totalFat = (foodLogs as any[]).reduce((s, l) => s + (l.item?.fat || 0), 0);
 
   const grouped: Record<string, any[]> = {};
   for (const log of foodLogs as any[]) {
@@ -202,28 +222,38 @@ export default function NutritionScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {cameraOpen ? (
-        <View style={{ flex: 1 }}>
+      <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "#000" }}>
           <CameraView
             style={{ flex: 1 }}
             facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39"] }}
+            barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "qr"] }}
             onBarcodeScanned={handleBarcodeScan}
           />
-          <Pressable
-            onPress={() => setCameraOpen(false)}
-            style={{ position: "absolute", top: insets.top + 16, left: 16, backgroundColor: "#000000AA", borderRadius: 20, padding: 10 }}
-          >
-            <Feather name="x" size={22} color="#FFFFFF" />
-          </Pressable>
-          <View style={{ position: "absolute", bottom: insets.bottom + 40, left: 0, right: 0, alignItems: "center" }}>
-            <Text style={{ color: "#FFFFFF", fontFamily: "Inter_500Medium", backgroundColor: "#000000AA", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 }}>
-              Point at a barcode to scan
-            </Text>
+          <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, justifyContent: "space-between", pointerEvents: "box-none" }}>
+            <Pressable
+              onPress={() => setCameraOpen(false)}
+              style={{ marginTop: insets.top + 16, marginLeft: 16, alignSelf: "flex-start", backgroundColor: "#000000CC", borderRadius: 22, padding: 10 }}
+            >
+              <Feather name="x" size={24} color="#FFFFFF" />
+            </Pressable>
+            <View style={{ alignItems: "center", marginBottom: insets.bottom + 48 }}>
+              <View style={{ width: 260, height: 160, borderWidth: 2, borderColor: "#3B82F6", borderRadius: 12, marginBottom: 20 }} />
+              <Text style={{ color: "#FFFFFF", fontFamily: "Inter_600SemiBold", fontSize: 15, backgroundColor: "#000000CC", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 24 }}>
+                Point the box at a barcode
+              </Text>
+              <Pressable
+                onPress={() => { setCameraOpen(false); setBarcodeValue(null); setAddModal(true); }}
+                style={{ marginTop: 14, backgroundColor: "#1E2D44CC", borderRadius: 20, paddingHorizontal: 18, paddingVertical: 8 }}
+              >
+                <Text style={{ color: "#94A3B8", fontFamily: "Inter_500Medium", fontSize: 13 }}>Enter manually instead</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
-      ) : (
-        <ScrollView
+      </Modal>
+
+      <ScrollView
           contentContainerStyle={{
             paddingTop: insets.top + 16,
             paddingBottom: insets.bottom + 100,
@@ -413,15 +443,15 @@ export default function NutritionScreen() {
               LOG_MEAL_TYPES.filter(m => grouped[m]?.length > 0).map(meal => (
                 <View key={meal} style={{ marginBottom: 8 }}>
                   <Text style={styles.mealHeader}>{meal.charAt(0).toUpperCase() + meal.slice(1)}</Text>
-                  {grouped[meal].map((item: any) => (
-                    <View key={item.id} style={[styles.foodItem2, { backgroundColor: colors.card }]}>
+                  {grouped[meal].map((log: any) => (
+                    <View key={log.id} style={[styles.foodItem2, { backgroundColor: colors.card }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{item.foodName}</Text>
+                        <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{log.item?.foodName ?? "Food"}</Text>
                         <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
-                          P: {item.protein}g · C: {item.carbs}g · F: {item.fat}g
+                          P: {log.item?.protein ?? 0}g · C: {log.item?.carbs ?? 0}g · F: {log.item?.fat ?? 0}g
                         </Text>
                       </View>
-                      <Text style={{ color: "#F59E0B", fontSize: 15, fontFamily: "Inter_700Bold" }}>{item.calories} kcal</Text>
+                      <Text style={{ color: "#F59E0B", fontSize: 15, fontFamily: "Inter_700Bold" }}>{log.item?.calories ?? 0} kcal</Text>
                     </View>
                   ))}
                 </View>
@@ -429,7 +459,6 @@ export default function NutritionScreen() {
             )}
           </View>
         </ScrollView>
-      )}
 
       <Modal visible={addModal} animationType="slide">
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
@@ -443,6 +472,15 @@ export default function NutritionScreen() {
           </View>
 
           <ScrollView contentContainerStyle={{ padding: 20 }}>
+            {!barcodeValue && !barcodeProduct && (
+              <Pressable
+                onPress={() => { setAddModal(false); handleCameraPermission(); }}
+                style={styles.scanBarcodeBtn}
+              >
+                <Feather name="camera" size={18} color="#FFFFFF" />
+                <Text style={styles.scanBarcodeBtnText}>Scan Barcode</Text>
+              </Pressable>
+            )}
             {loadingBarcode ? (
               <View style={{ alignItems: "center", padding: 40 }}>
                 <ActivityIndicator color="#3B82F6" size="large" />
@@ -603,4 +641,6 @@ const styles = StyleSheet.create({
   mealChipTextSelected: { color: "#3B82F6" },
   primaryBtn: { backgroundColor: "#3B82F6", borderRadius: 14, paddingVertical: 16, alignItems: "center" },
   primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Inter_700Bold" },
+  scanBarcodeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#3B82F6", borderRadius: 14, paddingVertical: 14, marginBottom: 20 },
+  scanBarcodeBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Inter_700Bold" },
 });
