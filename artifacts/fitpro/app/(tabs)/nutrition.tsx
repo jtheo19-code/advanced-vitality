@@ -21,15 +21,21 @@ import {
   useGenerateNutrition,
   useGetFoodLogs,
   useLookupBarcode,
+  useRefreshDailyMeals,
 } from "@workspace/api-client-react";
 
-const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"];
+const LOG_MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"];
 const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function NutritionScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { profile, nutritionPlan, setNutritionPlan, userId } = useApp();
+  const {
+    profile, nutritionPlan, setNutritionPlan,
+    dailyMealPlan, setDailyMealPlan, recentFoods,
+    userId,
+  } = useApp();
+
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scannedData, setScannedData] = useState<any>(null);
   const [addModal, setAddModal] = useState(false);
@@ -41,6 +47,8 @@ export default function NutritionScreen() {
   const [scanned, setScanned] = useState(false);
   const [barcodeValue, setBarcodeValue] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [expandedMeal, setExpandedMeal] = useState<string | null>(null);
 
   const today = todayStr();
 
@@ -64,14 +72,37 @@ export default function NutritionScreen() {
 
   const generateNutrition = useGenerateNutrition({
     mutation: {
-      onSuccess: async (data) => {
-        await setNutritionPlan(data as any);
+      onSuccess: async (data: any) => {
+        await setNutritionPlan(data);
+        if (data.meals && Array.isArray(data.meals)) {
+          await setDailyMealPlan({
+            meals: data.meals,
+            totalCalories: data.calories,
+            totalProtein: data.protein,
+            totalCarbs: data.carbs,
+            totalFat: data.fat,
+          });
+        }
         setGenerating(false);
-        Alert.alert("Done!", "Your nutrition plan has been generated.");
+        setExpandedMeal(null);
       },
       onError: () => {
         setGenerating(false);
         Alert.alert("Error", "Failed to generate nutrition plan.");
+      },
+    },
+  });
+
+  const refreshMeals = useRefreshDailyMeals({
+    mutation: {
+      onSuccess: async (data: any) => {
+        await setDailyMealPlan(data);
+        setRefreshing(false);
+        setExpandedMeal(null);
+      },
+      onError: () => {
+        setRefreshing(false);
+        Alert.alert("Error", "Failed to refresh meal plan.");
       },
     },
   });
@@ -137,6 +168,24 @@ export default function NutritionScreen() {
     });
   }
 
+  function handleRefreshMeals() {
+    if (!nutritionPlan || !userId) return;
+    setRefreshing(true);
+    refreshMeals.mutate({
+      data: {
+        userId,
+        calories: nutritionPlan.calories,
+        protein: nutritionPlan.protein,
+        carbs: nutritionPlan.carbs,
+        fat: nutritionPlan.fat,
+        goal: profile?.goal ?? "maintain",
+        avoidFoods: recentFoods.slice(0, 20),
+        age: profile?.age,
+        sex: profile?.sex,
+      },
+    });
+  }
+
   const totalCalories = (foodLogs as any[]).reduce((s, l) => s + (l.calories || 0), 0);
   const totalProtein = (foodLogs as any[]).reduce((s, l) => s + (l.protein || 0), 0);
   const totalCarbs = (foodLogs as any[]).reduce((s, l) => s + (l.carbs || 0), 0);
@@ -149,8 +198,10 @@ export default function NutritionScreen() {
     grouped[m].push(log);
   }
 
+  const meals = dailyMealPlan?.meals ?? [];
+
   return (
-    <View style={[{ flex: 1, backgroundColor: colors.background }]}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       {cameraOpen ? (
         <View style={{ flex: 1 }}>
           <CameraView
@@ -224,7 +275,7 @@ export default function NutritionScreen() {
             </View>
           </View>
 
-          {!nutritionPlan && (
+          {!nutritionPlan ? (
             <Pressable
               onPress={handleGeneratePlan}
               disabled={generating || !profile}
@@ -238,38 +289,142 @@ export default function NutritionScreen() {
               ) : (
                 <>
                   <Feather name="zap" size={16} color="#3B82F6" />
-                  <Text style={styles.generatePlanBtnText}>Generate Nutrition Plan</Text>
+                  <Text style={styles.generatePlanBtnText}>Generate My Nutrition Plan</Text>
                 </>
               )}
             </Pressable>
-          )}
+          ) : (
+            <View style={{ marginBottom: 4 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <Text style={styles.sectionTitle}>Today's 5-Meal Plan</Text>
+                <Pressable
+                  onPress={handleRefreshMeals}
+                  disabled={refreshing}
+                  style={[styles.refreshBtn, refreshing && { opacity: 0.6 }]}
+                >
+                  {refreshing ? (
+                    <ActivityIndicator color="#10B981" size="small" />
+                  ) : (
+                    <>
+                      <Feather name="refresh-cw" size={13} color="#10B981" />
+                      <Text style={styles.refreshBtnText}>New Meals</Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
 
-          {(foodLogs as any[]).length === 0 ? (
-            <View style={[styles.emptyLogs, { backgroundColor: colors.card }]}>
-              <Feather name="coffee" size={32} color="#1E2D44" style={{ marginBottom: 8 }} />
-              <Text style={{ color: "#64748B", fontFamily: "Inter_500Medium", fontSize: 14 }}>No food logged today</Text>
-              <Text style={{ color: "#1E2D44", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 4 }}>
-                Scan a barcode or add food manually
+              {dailyMealPlan?.varietyNote && (
+                <View style={[styles.varietyBanner, { backgroundColor: "#10B98111" }]}>
+                  <Feather name="activity" size={14} color="#10B981" />
+                  <Text style={styles.varietyBannerText}>{dailyMealPlan.varietyNote}</Text>
+                </View>
+              )}
+
+              {meals.length === 0 && !refreshing && (
+                <View style={[styles.emptyMeals, { backgroundColor: colors.card }]}>
+                  <Feather name="coffee" size={28} color="#1E2D44" />
+                  <Text style={{ color: "#64748B", fontFamily: "Inter_500Medium", fontSize: 13, marginTop: 8 }}>
+                    No meal plan yet — tap "New Meals" to generate one
+                  </Text>
+                </View>
+              )}
+
+              {meals.map((meal: any) => {
+                const isExpanded = expandedMeal === meal.name;
+                const foods: any[] = Array.isArray(meal.foods) ? meal.foods : [];
+                const foodsAreObjects = foods.length > 0 && typeof foods[0] === "object";
+                return (
+                  <Pressable
+                    key={meal.name}
+                    onPress={() => setExpandedMeal(isExpanded ? null : meal.name)}
+                    style={[styles.mealCard, { backgroundColor: colors.card }]}
+                  >
+                    <View style={styles.mealCardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                          <Text style={styles.mealCardName}>{meal.name}</Text>
+                          <Text style={styles.mealCardTime}>{meal.time}</Text>
+                        </View>
+                        <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
+                          <Text style={styles.mealMacro}>{meal.calories} kcal</Text>
+                          <Text style={[styles.mealMacro, { color: "#3B82F6" }]}>P {meal.protein}g</Text>
+                          <Text style={[styles.mealMacro, { color: "#F59E0B" }]}>C {meal.carbs}g</Text>
+                          <Text style={[styles.mealMacro, { color: "#EF4444" }]}>F {meal.fat}g</Text>
+                        </View>
+                      </View>
+                      <Feather
+                        name={isExpanded ? "chevron-up" : "chevron-down"}
+                        size={18}
+                        color="#64748B"
+                      />
+                    </View>
+
+                    {isExpanded && (
+                      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
+                        {foods.map((food: any, idx: number) => (
+                          <View key={idx} style={styles.foodRow}>
+                            <View style={styles.foodDot} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.foodItem}>
+                                {foodsAreObjects ? food.item : food}
+                              </Text>
+                              {foodsAreObjects && food.portion && (
+                                <Text style={styles.foodPortion}>{food.portion}</Text>
+                              )}
+                            </View>
+                            {foodsAreObjects && (
+                              <Text style={styles.foodCalories}>{food.calories} kcal</Text>
+                            )}
+                          </View>
+                        ))}
+
+                        {meal.microbiomeTip && (
+                          <View style={[styles.microbiomeTip, { backgroundColor: "#10B98108" }]}>
+                            <Feather name="heart" size={11} color="#10B981" />
+                            <Text style={styles.microbiomeTipText}>{meal.microbiomeTip}</Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+
+              <Text style={styles.varietyHint}>
+                Tap "New Meals" anytime for fresh food variety — great for gut health
               </Text>
             </View>
-          ) : (
-            MEAL_TYPES.filter(m => grouped[m]?.length > 0).map(meal => (
-              <View key={meal} style={{ marginBottom: 8 }}>
-                <Text style={styles.mealHeader}>{meal.charAt(0).toUpperCase() + meal.slice(1)}</Text>
-                {grouped[meal].map((item: any) => (
-                  <View key={item.id} style={[styles.foodItem, { backgroundColor: colors.card }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{item.foodName}</Text>
-                      <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
-                        P: {item.protein}g · C: {item.carbs}g · F: {item.fat}g
-                      </Text>
-                    </View>
-                    <Text style={{ color: "#F59E0B", fontSize: 15, fontFamily: "Inter_700Bold" }}>{item.calories} kcal</Text>
-                  </View>
-                ))}
-              </View>
-            ))
           )}
+
+          <View style={{ marginTop: 12 }}>
+            <Text style={[styles.sectionTitle, { marginBottom: 10 }]}>Food Log</Text>
+            {(foodLogs as any[]).length === 0 ? (
+              <View style={[styles.emptyLogs, { backgroundColor: colors.card }]}>
+                <Feather name="coffee" size={32} color="#1E2D44" style={{ marginBottom: 8 }} />
+                <Text style={{ color: "#64748B", fontFamily: "Inter_500Medium", fontSize: 14 }}>No food logged today</Text>
+                <Text style={{ color: "#1E2D44", fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 4 }}>
+                  Scan a barcode or tap + to add food
+                </Text>
+              </View>
+            ) : (
+              LOG_MEAL_TYPES.filter(m => grouped[m]?.length > 0).map(meal => (
+                <View key={meal} style={{ marginBottom: 8 }}>
+                  <Text style={styles.mealHeader}>{meal.charAt(0).toUpperCase() + meal.slice(1)}</Text>
+                  {grouped[meal].map((item: any) => (
+                    <View key={item.id} style={[styles.foodItem2, { backgroundColor: colors.card }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{item.foodName}</Text>
+                        <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
+                          P: {item.protein}g · C: {item.carbs}g · F: {item.fat}g
+                        </Text>
+                      </View>
+                      <Text style={{ color: "#F59E0B", fontSize: 15, fontFamily: "Inter_700Bold" }}>{item.calories} kcal</Text>
+                    </View>
+                  ))}
+                </View>
+              ))
+            )}
+          </View>
         </ScrollView>
       )}
 
@@ -330,7 +485,7 @@ export default function NutritionScreen() {
 
             <Text style={styles.inputLabel}>Meal</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
-              {MEAL_TYPES.map(m => (
+              {LOG_MEAL_TYPES.map(m => (
                 <Pressable
                   key={m}
                   onPress={() => setSelectedMeal(m)}
@@ -392,15 +547,34 @@ function NutrientTag({ label, value, color }: { label: string; value: string; co
 
 const styles = StyleSheet.create({
   screenTitle: { color: "#F1F5F9", fontSize: 24, fontFamily: "Inter_700Bold" },
+  sectionTitle: { color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_700Bold" },
   iconBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center" },
   macroCard: { borderRadius: 16, padding: 16, marginBottom: 12 },
   cardSubtitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 },
   bigNumber: { color: "#F1F5F9", fontSize: 36, fontFamily: "Inter_700Bold" },
   generatePlanBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#3B82F611", borderRadius: 12, padding: 14, marginBottom: 12 },
   generatePlanBtnText: { color: "#3B82F6", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  refreshBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#10B98115", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
+  refreshBtnText: { color: "#10B981", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  varietyBanner: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderRadius: 10, padding: 10, marginBottom: 10 },
+  varietyBannerText: { color: "#10B981", fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 },
+  varietyHint: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 8, marginBottom: 4, fontStyle: "italic" },
+  mealCard: { borderRadius: 14, padding: 14, marginBottom: 8 },
+  mealCardHeader: { flexDirection: "row", alignItems: "center" },
+  mealCardName: { color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  mealCardTime: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" },
+  mealMacro: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" },
+  foodRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 8 },
+  foodDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: "#3B82F6", marginTop: 6 },
+  foodItem: { color: "#F1F5F9", fontSize: 13, fontFamily: "Inter_500Medium" },
+  foodPortion: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  foodCalories: { color: "#F59E0B", fontSize: 12, fontFamily: "Inter_600SemiBold", minWidth: 55, textAlign: "right" },
+  microbiomeTip: { flexDirection: "row", alignItems: "flex-start", gap: 6, borderRadius: 8, padding: 8, marginTop: 8 },
+  microbiomeTipText: { color: "#10B981", fontSize: 11, fontFamily: "Inter_400Regular", flex: 1, fontStyle: "italic" },
+  emptyMeals: { borderRadius: 14, padding: 24, alignItems: "center", marginBottom: 8 },
   emptyLogs: { borderRadius: 16, padding: 32, alignItems: "center", marginTop: 8 },
   mealHeader: { color: "#64748B", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6, marginLeft: 4 },
-  foodItem: { borderRadius: 12, padding: 14, marginBottom: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  foodItem2: { borderRadius: 12, padding: 14, marginBottom: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   modalContainer: { flex: 1 },
   modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 20, borderBottomWidth: 1 },
   modalTitle: { color: "#F1F5F9", fontSize: 18, fontFamily: "Inter_700Bold" },

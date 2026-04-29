@@ -229,6 +229,48 @@ export interface GenerateNutritionRequest {
   activityLevel: string;
 }
 
+export interface MealFood {
+  item: string;
+  portion: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+export interface DetailedMeal {
+  name: string;
+  time: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  foods: MealFood[];
+  microbiomeTip?: string;
+}
+
+export interface DailyMealPlan {
+  meals: DetailedMeal[];
+  totalCalories: number;
+  totalProtein: number;
+  totalCarbs: number;
+  totalFat: number;
+  varietyNote?: string;
+}
+
+export interface RefreshMealsRequest {
+  userId: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  goal: string;
+  avoidFoods?: string[];
+  preferFoods?: string[];
+  age?: number;
+  sex?: string;
+}
+
 export type SupplementPriority =
   (typeof SupplementPriority)[keyof typeof SupplementPriority];
 

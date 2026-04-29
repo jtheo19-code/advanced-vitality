@@ -71,15 +71,26 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
     const heightCm = heightInches * 2.54;
     const weightKg = weightLbs * 0.453592;
 
-    const prompt = `Calculate and create a detailed nutrition plan for:
+    const goalMap: Record<string, string> = {
+      lose_fat: "lose body fat — use a moderate calorie deficit",
+      build_muscle: "build muscle — use a slight calorie surplus",
+      maintain: "maintain weight — eat at TDEE",
+      recomp: "body recomposition — eat at or slightly below TDEE",
+    };
+
+    const prompt = `Calculate and create a precise nutrition plan + 5-meal day plan for:
 - Age: ${age}, Sex: ${sex}
 - Weight: ${weightLbs} lbs (${weightKg.toFixed(1)} kg), Height: ${heightFt}'${heightIn}" (${heightCm.toFixed(0)} cm)
 - Body Fat: ${bodyFatPercent}%
-- Goal: ${goal}, Activity Level: ${activityLevel}
+- Goal: ${goalMap[goal] || goal}, Activity Level: ${activityLevel}
 
 Use Mifflin-St Jeor formula for BMR, apply activity multiplier for TDEE, then adjust for goal.
 
-Return a JSON object:
+Create EXACTLY 5 meals (Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner) that hit the daily macro targets precisely.
+Each meal must list specific real foods with exact portions (e.g. "6 oz grilled chicken breast", "1 cup cooked quinoa").
+For microbiome health, include diverse whole foods, fermented foods, and high-fiber options across the meals.
+
+Return a JSON object with this exact structure:
 {
   "calories": 2400,
   "protein": 180,
@@ -91,16 +102,22 @@ Return a JSON object:
     {
       "name": "Breakfast",
       "time": "7:00 AM",
-      "calories": 600,
-      "protein": 40,
-      "carbs": 60,
-      "fat": 20,
-      "foods": ["food1", "food2"]
+      "calories": 480,
+      "protein": 36,
+      "carbs": 48,
+      "fat": 16,
+      "foods": [
+        { "item": "Greek yogurt (plain, full-fat)", "portion": "1 cup (227g)", "calories": 150, "protein": 17, "carbs": 9, "fat": 8 },
+        { "item": "Rolled oats", "portion": "1/2 cup dry", "calories": 150, "protein": 5, "carbs": 27, "fat": 3 },
+        { "item": "Blueberries", "portion": "1/2 cup", "calories": 42, "protein": 0, "carbs": 11, "fat": 0 },
+        { "item": "Almond butter", "portion": "1 tbsp", "calories": 98, "protein": 3, "carbs": 3, "fat": 9 }
+      ],
+      "microbiomeTip": "Greek yogurt provides probiotics for gut health"
     }
   ],
-  "notes": ["important note 1", "important note 2"]
+  "notes": ["Drink at least 3L of water daily", "Space meals 3-4 hours apart"]
 }
-Return ONLY valid JSON.`;
+Ensure the 5 meals add up to the daily calories exactly. Return ONLY valid JSON.`;
 
     const response = await client.chat.completions.create({
       model: "gpt-5.1",
@@ -113,6 +130,74 @@ Return ONLY valid JSON.`;
   } catch (err: any) {
     req.log?.error({ err }, "AI nutrition generation failed");
     return res.status(500).json({ error: "Failed to generate nutrition plan" });
+  }
+});
+
+router.post("/ai/nutrition/refresh-meals", async (req: Request, res: Response) => {
+  try {
+    const { calories, protein, carbs, fat, goal, avoidFoods = [], preferFoods = [], age, sex } = req.body;
+    const client = getOpenAIClient();
+
+    const avoidSection = avoidFoods.length > 0
+      ? `\n- AVOID these foods used recently (for variety): ${avoidFoods.join(", ")}`
+      : "";
+    const preferSection = preferFoods.length > 0
+      ? `\n- Prioritize these preferred foods: ${preferFoods.join(", ")}`
+      : "";
+
+    const prompt = `Create a FRESH 5-meal daily plan that hits these exact macro targets:
+- Daily Calories: ${calories} kcal
+- Protein: ${protein}g, Carbs: ${carbs}g, Fat: ${fat}g
+- Goal: ${goal}${age ? `, Age: ${age}, Sex: ${sex}` : ""}
+${avoidSection}${preferSection}
+
+Rules for microbiome diversity:
+- Use DIFFERENT whole foods than recently consumed
+- Include at least one fermented food (kefir, kimchi, sauerkraut, miso, tempeh, yogurt, kombucha)
+- Include at least one high-fiber food (legumes, cruciferous veg, whole grains, seeds)
+- Include colorful vegetables for polyphenols
+- Vary protein sources (fish, eggs, legumes, lean meats, dairy)
+
+Create EXACTLY 5 meals: Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner.
+Each food item must have an exact portion with grams or volume.
+
+Return JSON:
+{
+  "meals": [
+    {
+      "name": "Breakfast",
+      "time": "7:00 AM",
+      "calories": 450,
+      "protein": 35,
+      "carbs": 45,
+      "fat": 14,
+      "foods": [
+        { "item": "Scrambled eggs", "portion": "3 large eggs", "calories": 210, "protein": 18, "carbs": 2, "fat": 14 },
+        { "item": "Whole grain toast", "portion": "2 slices (60g)", "calories": 160, "protein": 6, "carbs": 30, "fat": 2 },
+        { "item": "Sliced avocado", "portion": "1/4 avocado (40g)", "calories": 64, "protein": 1, "carbs": 3, "fat": 6 }
+      ],
+      "microbiomeTip": "Avocado feeds beneficial gut bacteria with prebiotic fiber"
+    }
+  ],
+  "totalCalories": ${calories},
+  "totalProtein": ${protein},
+  "totalCarbs": ${carbs},
+  "totalFat": ${fat},
+  "varietyNote": "Brief note about why today's variety benefits the gut microbiome"
+}
+Return ONLY valid JSON.`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const plan = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(plan);
+  } catch (err: any) {
+    req.log?.error({ err }, "AI meal refresh failed");
+    return res.status(500).json({ error: "Failed to refresh meal plan" });
   }
 });
 

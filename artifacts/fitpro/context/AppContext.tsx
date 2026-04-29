@@ -41,6 +41,36 @@ export interface NutritionPlan {
   notes?: string[];
 }
 
+export interface MealFood {
+  item: string;
+  portion: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+export interface DailyMeal {
+  name: string;
+  time: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  foods: MealFood[];
+  microbiomeTip?: string;
+}
+
+export interface DailyMealPlan {
+  meals: DailyMeal[];
+  totalCalories: number;
+  totalProtein: number;
+  totalCarbs: number;
+  totalFat: number;
+  varietyNote?: string;
+  generatedDate?: string;
+}
+
 export interface WorkoutProgram {
   name: string;
   description: string;
@@ -54,11 +84,14 @@ interface AppContextType {
   userId: string | null;
   profile: UserProfile | null;
   nutritionPlan: NutritionPlan | null;
+  dailyMealPlan: DailyMealPlan | null;
+  recentFoods: string[];
   activeWorkout: WorkoutProgram | null;
   isLoading: boolean;
   isOnboarded: boolean;
   setProfile: (profile: UserProfile) => Promise<void>;
   setNutritionPlan: (plan: NutritionPlan) => Promise<void>;
+  setDailyMealPlan: (plan: DailyMealPlan) => Promise<void>;
   setActiveWorkout: (workout: WorkoutProgram) => Promise<void>;
   completeOnboarding: (profile: UserProfile) => Promise<void>;
   refreshSubscription: () => Promise<void>;
@@ -74,6 +107,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfileState] = useState<UserProfile | null>(null);
   const [nutritionPlan, setNutritionPlanState] = useState<NutritionPlan | null>(null);
+  const [dailyMealPlan, setDailyMealPlanState] = useState<DailyMealPlan | null>(null);
+  const [recentFoods, setRecentFoods] = useState<string[]>([]);
   const [activeWorkout, setActiveWorkoutState] = useState<WorkoutProgram | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOnboarded, setIsOnboarded] = useState(false);
@@ -85,13 +120,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   async function loadData() {
     try {
-      const [storedId, storedProfile, storedNutrition, storedWorkout, onboarded] =
+      const [storedId, storedProfile, storedNutrition, storedWorkout, onboarded, storedMealPlan, storedRecentFoods] =
         await Promise.all([
           AsyncStorage.getItem("@fitpro/userId"),
           AsyncStorage.getItem("@fitpro/profile"),
           AsyncStorage.getItem("@fitpro/nutritionPlan"),
           AsyncStorage.getItem("@fitpro/activeWorkout"),
           AsyncStorage.getItem("@fitpro/isOnboarded"),
+          AsyncStorage.getItem("@fitpro/dailyMealPlan"),
+          AsyncStorage.getItem("@fitpro/recentFoods"),
         ]);
 
       let id = storedId;
@@ -104,6 +141,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (storedProfile) setProfileState(JSON.parse(storedProfile));
       if (storedNutrition) setNutritionPlanState(JSON.parse(storedNutrition));
       if (storedWorkout) setActiveWorkoutState(JSON.parse(storedWorkout));
+      if (storedRecentFoods) setRecentFoods(JSON.parse(storedRecentFoods));
+      if (storedMealPlan) {
+        const parsed: DailyMealPlan = JSON.parse(storedMealPlan);
+        const today = new Date().toISOString().split("T")[0];
+        if (parsed.generatedDate === today) {
+          setDailyMealPlanState(parsed);
+        }
+      }
       setIsOnboarded(onboarded === "true");
     } catch (e) {
       console.error("Failed to load app data", e);
@@ -120,6 +165,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setNutritionPlan = useCallback(async (plan: NutritionPlan) => {
     setNutritionPlanState(plan);
     await AsyncStorage.setItem("@fitpro/nutritionPlan", JSON.stringify(plan));
+  }, []);
+
+  const setDailyMealPlan = useCallback(async (plan: DailyMealPlan) => {
+    const today = new Date().toISOString().split("T")[0];
+    const planWithDate = { ...plan, generatedDate: today };
+    setDailyMealPlanState(planWithDate);
+    await AsyncStorage.setItem("@fitpro/dailyMealPlan", JSON.stringify(planWithDate));
+    const allFoods = plan.meals.flatMap(m => m.foods.map(f => f.item));
+    const existing = await AsyncStorage.getItem("@fitpro/recentFoods");
+    const prev: string[] = existing ? JSON.parse(existing) : [];
+    const merged = [...new Set([...allFoods, ...prev])].slice(0, 40);
+    setRecentFoods(merged);
+    await AsyncStorage.setItem("@fitpro/recentFoods", JSON.stringify(merged));
   }, []);
 
   const setActiveWorkout = useCallback(async (workout: WorkoutProgram) => {
@@ -159,11 +217,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         userId,
         profile,
         nutritionPlan,
+        dailyMealPlan,
+        recentFoods,
         activeWorkout,
         isLoading,
         isOnboarded,
         setProfile,
         setNutritionPlan,
+        setDailyMealPlan,
         setActiveWorkout,
         completeOnboarding,
         refreshSubscription,

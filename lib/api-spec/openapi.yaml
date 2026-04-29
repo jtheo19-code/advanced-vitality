@@ -140,6 +140,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/NutritionPlan"
 
+  /ai/nutrition/refresh-meals:
+    post:
+      operationId: refreshDailyMeals
+      tags: [ai]
+      summary: Regenerate today's 5-meal plan for food variety
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshMealsRequest"
+      responses:
+        "200":
+          description: Fresh daily meal plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyMealPlan"
+
   /ai/supplements:
     post:
       operationId: generateSupplements
@@ -821,6 +840,94 @@ components:
         activityLevel:
           type: string
       required: [userId, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel]
+
+    MealFood:
+      type: object
+      properties:
+        item:
+          type: string
+        portion:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+      required: [item, portion, calories, protein, carbs, fat]
+
+    DetailedMeal:
+      type: object
+      properties:
+        name:
+          type: string
+        time:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        foods:
+          type: array
+          items:
+            $ref: "#/components/schemas/MealFood"
+        microbiomeTip:
+          type: string
+      required: [name, time, calories, protein, carbs, fat, foods]
+
+    DailyMealPlan:
+      type: object
+      properties:
+        meals:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetailedMeal"
+        totalCalories:
+          type: integer
+        totalProtein:
+          type: number
+        totalCarbs:
+          type: number
+        totalFat:
+          type: number
+        varietyNote:
+          type: string
+      required: [meals, totalCalories, totalProtein, totalCarbs, totalFat]
+
+    RefreshMealsRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        calories:
+          type: integer
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        goal:
+          type: string
+        avoidFoods:
+          type: array
+          items:
+            type: string
+        preferFoods:
+          type: array
+          items:
+            type: string
+        age:
+          type: integer
+        sex:
+          type: string
+      required: [userId, calories, protein, carbs, fat, goal]
 
     Supplement:
       type: object

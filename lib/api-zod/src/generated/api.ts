@@ -211,6 +211,51 @@ export const GenerateNutritionResponse = zod.object({
 });
 
 /**
+ * @summary Regenerate today's 5-meal plan for food variety
+ */
+export const RefreshDailyMealsBody = zod.object({
+  userId: zod.string(),
+  calories: zod.number(),
+  protein: zod.number(),
+  carbs: zod.number(),
+  fat: zod.number(),
+  goal: zod.string(),
+  avoidFoods: zod.array(zod.string()).optional(),
+  preferFoods: zod.array(zod.string()).optional(),
+  age: zod.number().optional(),
+  sex: zod.string().optional(),
+});
+
+export const RefreshDailyMealsResponse = zod.object({
+  meals: zod.array(
+    zod.object({
+      name: zod.string(),
+      time: zod.string(),
+      calories: zod.number(),
+      protein: zod.number(),
+      carbs: zod.number(),
+      fat: zod.number(),
+      foods: zod.array(
+        zod.object({
+          item: zod.string(),
+          portion: zod.string(),
+          calories: zod.number(),
+          protein: zod.number(),
+          carbs: zod.number(),
+          fat: zod.number(),
+        }),
+      ),
+      microbiomeTip: zod.string().optional(),
+    }),
+  ),
+  totalCalories: zod.number(),
+  totalProtein: zod.number(),
+  totalCarbs: zod.number(),
+  totalFat: zod.number(),
+  varietyNote: zod.string().optional(),
+});
+
+/**
  * @summary Get AI supplement recommendations based on goals
  */
 export const GenerateSupplementsBody = zod.object({

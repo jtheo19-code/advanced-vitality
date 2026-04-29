@@ -27,6 +27,7 @@ import type {
   CreatePostRequest,
   CreateReplyRequest,
   CreateUserRequest,
+  DailyMealPlan,
   DeleteFoodLog200,
   DeleteProgressPhoto200,
   FoodItem,
@@ -44,6 +45,7 @@ import type {
   LabAnalysis,
   NutritionPlan,
   ProgressPhoto,
+  RefreshMealsRequest,
   SaveLabResultRequest,
   SaveProgressPhotoRequest,
   SaveWorkoutRequest,
@@ -561,6 +563,92 @@ export const useGenerateNutrition = <
   TContext
 > => {
   return useMutation(getGenerateNutritionMutationOptions(options));
+};
+
+/**
+ * @summary Regenerate today's 5-meal plan for food variety
+ */
+export const getRefreshDailyMealsUrl = () => {
+  return `/api/ai/nutrition/refresh-meals`;
+};
+
+export const refreshDailyMeals = async (
+  refreshMealsRequest: RefreshMealsRequest,
+  options?: RequestInit,
+): Promise<DailyMealPlan> => {
+  return customFetch<DailyMealPlan>(getRefreshDailyMealsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(refreshMealsRequest),
+  });
+};
+
+export const getRefreshDailyMealsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshDailyMeals>>,
+    TError,
+    { data: BodyType<RefreshMealsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof refreshDailyMeals>>,
+  TError,
+  { data: BodyType<RefreshMealsRequest> },
+  TContext
+> => {
+  const mutationKey = ["refreshDailyMeals"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof refreshDailyMeals>>,
+    { data: BodyType<RefreshMealsRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return refreshDailyMeals(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RefreshDailyMealsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof refreshDailyMeals>>
+>;
+export type RefreshDailyMealsMutationBody = BodyType<RefreshMealsRequest>;
+export type RefreshDailyMealsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Regenerate today's 5-meal plan for food variety
+ */
+export const useRefreshDailyMeals = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshDailyMeals>>,
+    TError,
+    { data: BodyType<RefreshMealsRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof refreshDailyMeals>>,
+  TError,
+  { data: BodyType<RefreshMealsRequest> },
+  TContext
+> => {
+  return useMutation(getRefreshDailyMealsMutationOptions(options));
 };
 
 /**
