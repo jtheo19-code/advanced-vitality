@@ -39,28 +39,7 @@ export default function NutritionScreen() {
   const [customCarbs, setCustomCarbs] = useState("");
   const [customFat, setCustomFat] = useState("");
 
-  const generateNutrition = useGenerateNutrition({
-    mutation: {
-      onSuccess: async (data: any) => {
-        await setNutritionPlan(data);
-        if (data.meals && Array.isArray(data.meals)) {
-          await setDailyMealPlan({
-            meals: data.meals,
-            totalCalories: data.calories,
-            totalProtein: data.protein,
-            totalCarbs: data.carbs,
-            totalFat: data.fat,
-          });
-        }
-        setGenerating(false);
-        setExpandedMeal(null);
-      },
-      onError: () => {
-        setGenerating(false);
-        Alert.alert("Error", "Failed to generate nutrition plan.");
-      },
-    },
-  });
+  const generateNutrition = useGenerateNutrition();
 
   const refreshMeals = useRefreshDailyMeals({
     mutation: {
@@ -76,41 +55,57 @@ export default function NutritionScreen() {
     },
   });
 
-  function handleGeneratePlan() {
+  async function handleGeneratePlan() {
     if (!profile) return Alert.alert("Error", "Complete your profile first.");
     if (useCustom) {
       const cal = parseInt(customCalories);
       const pro = parseFloat(customProtein);
       const carb = parseFloat(customCarbs);
-      const fat = parseFloat(customFat);
-      if (!cal || !pro || !carb || !fat) {
+      const fatVal = parseFloat(customFat);
+      if (!cal || !pro || !carb || !fatVal) {
         return Alert.alert("Missing macros", "Please fill in all four custom macro fields.");
       }
     }
     setGenerating(true);
-    generateNutrition.reset();
-    generateNutrition.mutate({
-      data: {
-        userId: userId ?? "",
-        age: profile.age,
-        sex: profile.sex,
-        weightLbs: profile.weightLbs,
-        heightFt: profile.heightFt,
-        heightIn: profile.heightIn,
-        bodyFatPercent: profile.bodyFatPercent,
-        goal: profile.goal,
-        activityLevel: profile.activityLevel,
-        mealsPerDay,
-        ...(useCustom && customCalories && customProtein && customCarbs && customFat
-          ? {
-              customCalories: parseInt(customCalories),
-              customProtein: parseFloat(customProtein),
-              customCarbs: parseFloat(customCarbs),
-              customFat: parseFloat(customFat),
-            }
-          : {}),
-      },
-    });
+    try {
+      const data = await generateNutrition.mutateAsync({
+        data: {
+          userId: userId ?? "",
+          age: profile.age,
+          sex: profile.sex,
+          weightLbs: profile.weightLbs,
+          heightFt: profile.heightFt,
+          heightIn: profile.heightIn,
+          bodyFatPercent: profile.bodyFatPercent,
+          goal: profile.goal,
+          activityLevel: profile.activityLevel,
+          mealsPerDay,
+          ...(useCustom && customCalories && customProtein && customCarbs && customFat
+            ? {
+                customCalories: parseInt(customCalories),
+                customProtein: parseFloat(customProtein),
+                customCarbs: parseFloat(customCarbs),
+                customFat: parseFloat(customFat),
+              }
+            : {}),
+        },
+      });
+      await setNutritionPlan(data as any);
+      if ((data as any).meals && Array.isArray((data as any).meals)) {
+        await setDailyMealPlan({
+          meals: (data as any).meals,
+          totalCalories: (data as any).calories,
+          totalProtein: (data as any).protein,
+          totalCarbs: (data as any).carbs,
+          totalFat: (data as any).fat,
+        });
+      }
+      setExpandedMeal(null);
+    } catch (err: any) {
+      Alert.alert("Error", err?.message ?? "Failed to generate nutrition plan. Please try again.");
+    } finally {
+      setGenerating(false);
+    }
   }
 
   function handleRefreshMeals() {
