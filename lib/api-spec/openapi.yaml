@@ -144,7 +144,7 @@ paths:
     post:
       operationId: refreshDailyMeals
       tags: [ai]
-      summary: Regenerate today's 5-meal plan for food variety
+      summary: Regenerate today's daily meal plan for food variety
       requestBody:
         required: true
         content:
@@ -839,6 +839,8 @@ components:
           type: string
         activityLevel:
           type: string
+        mealsPerDay:
+          type: integer
       required: [userId, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel]
 
     MealFood:
@@ -927,6 +929,8 @@ components:
           type: integer
         sex:
           type: string
+        mealsPerDay:
+          type: integer
       required: [userId, calories, protein, carbs, fat, goal]
 
     Supplement:

@@ -566,7 +566,7 @@ export const useGenerateNutrition = <
 };
 
 /**
- * @summary Regenerate today's 5-meal plan for food variety
+ * @summary Regenerate today's daily meal plan for food variety
  */
 export const getRefreshDailyMealsUrl = () => {
   return `/api/ai/nutrition/refresh-meals`;
@@ -629,7 +629,7 @@ export type RefreshDailyMealsMutationBody = BodyType<RefreshMealsRequest>;
 export type RefreshDailyMealsMutationError = ErrorType<unknown>;
 
 /**
- * @summary Regenerate today's 5-meal plan for food variety
+ * @summary Regenerate today's daily meal plan for food variety
  */
 export const useRefreshDailyMeals = <
   TError = ErrorType<unknown>,

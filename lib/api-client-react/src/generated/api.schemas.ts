@@ -227,6 +227,7 @@ export interface GenerateNutritionRequest {
   bodyFatPercent: number;
   goal: string;
   activityLevel: string;
+  mealsPerDay?: number;
 }
 
 export interface MealFood {
@@ -269,6 +270,7 @@ export interface RefreshMealsRequest {
   preferFoods?: string[];
   age?: number;
   sex?: string;
+  mealsPerDay?: number;
 }
 
 export type SupplementPriority =

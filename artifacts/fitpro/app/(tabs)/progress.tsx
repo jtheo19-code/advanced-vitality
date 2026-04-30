@@ -31,6 +31,13 @@ interface ProgressPhoto {
   note?: string;
 }
 
+interface WeightEntry {
+  date: string;
+  weightLbs: number;
+}
+
+const todayStr = () => new Date().toISOString().split("T")[0];
+
 export default function ProgressScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -43,9 +50,13 @@ export default function ProgressScreen() {
   const [newWeight, setNewWeight] = useState(profile?.weightLbs ? String(profile.weightLbs) : "");
   const [newNote, setNewNote] = useState("");
   const [compareModal, setCompareModal] = useState(false);
+  const [weightEntries, setWeightEntries] = useState<WeightEntry[]>([]);
+  const [weightInput, setWeightInput] = useState("");
+  const [weightLogged, setWeightLogged] = useState(false);
 
   React.useEffect(() => {
     loadPhotos();
+    loadWeightEntries();
   }, []);
 
   async function loadPhotos() {
@@ -56,9 +67,58 @@ export default function ProgressScreen() {
     setLoaded(true);
   }
 
+  async function loadWeightEntries() {
+    try {
+      const stored = await AsyncStorage.getItem("@fitpro/weightEntries");
+      const entries: WeightEntry[] = stored ? JSON.parse(stored) : [];
+      setWeightEntries(entries);
+      const today = todayStr();
+      if (entries.find(e => e.date === today)) setWeightLogged(true);
+    } catch {}
+  }
+
   async function savePhotos(updated: ProgressPhoto[]) {
     setPhotos(updated);
     await AsyncStorage.setItem("@fitpro/progressPhotos", JSON.stringify(updated));
+  }
+
+  async function logWeight() {
+    const val = parseFloat(weightInput);
+    if (!val || val < 50 || val > 700) {
+      Alert.alert("Invalid weight", "Please enter a valid weight in lbs.");
+      return;
+    }
+    const today = todayStr();
+    const updated = [
+      ...weightEntries.filter(e => e.date !== today),
+      { date: today, weightLbs: val },
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    setWeightEntries(updated);
+    setWeightLogged(true);
+    setWeightInput("");
+    await AsyncStorage.setItem("@fitpro/weightEntries", JSON.stringify(updated));
+  }
+
+  function getWeeklyStats() {
+    const now = new Date();
+    const dayMs = 86400000;
+    const thisWeekStart = new Date(now.getTime() - 6 * dayMs);
+    const lastWeekStart = new Date(now.getTime() - 13 * dayMs);
+    const lastWeekEnd = new Date(now.getTime() - 7 * dayMs);
+
+    const thisWeek = weightEntries.filter(e => e.date >= thisWeekStart.toISOString().split("T")[0]);
+    const lastWeek = weightEntries.filter(e =>
+      e.date >= lastWeekStart.toISOString().split("T")[0] &&
+      e.date <= lastWeekEnd.toISOString().split("T")[0]
+    );
+
+    const avg = (arr: WeightEntry[]) =>
+      arr.length ? arr.reduce((s, e) => s + e.weightLbs, 0) / arr.length : null;
+
+    const thisAvg = avg(thisWeek);
+    const lastAvg = avg(lastWeek);
+
+    return { thisAvg, lastAvg, thisCount: thisWeek.length, lastCount: lastWeek.length };
   }
 
   async function handleAddPhoto() {
@@ -189,6 +249,92 @@ export default function ProgressScreen() {
           </View>
         </View>
 
+        {/* Weight Tracker */}
+        {(() => {
+          const { thisAvg, lastAvg, thisCount } = getWeeklyStats();
+          const diff = thisAvg && lastAvg ? thisAvg - lastAvg : null;
+          const todayEntry = weightEntries.find(e => e.date === todayStr());
+          return (
+            <View style={[styles.weightCard, { backgroundColor: colors.card }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                <Feather name="activity" size={16} color="#3B82F6" />
+                <Text style={{ color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_700Bold" }}>
+                  Daily Weight
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
+                <TextInput
+                  style={[styles.weightInput, { backgroundColor: colors.background, color: "#F1F5F9" }]}
+                  placeholder={todayEntry ? `Today: ${todayEntry.weightLbs} lbs` : "Enter today's weight (lbs)"}
+                  placeholderTextColor="#64748B"
+                  keyboardType="decimal-pad"
+                  value={weightInput}
+                  onChangeText={setWeightInput}
+                  returnKeyType="done"
+                  onSubmitEditing={logWeight}
+                />
+                <Pressable
+                  onPress={logWeight}
+                  style={({ pressed }) => [styles.logWeightBtn, { opacity: pressed ? 0.8 : 1 }]}
+                >
+                  <Text style={{ color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_700Bold" }}>
+                    {todayEntry ? "Update" : "Log"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {thisAvg !== null && (
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={[styles.weekStatBox, { backgroundColor: "#3B82F611", flex: 1 }]}>
+                    <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>
+                      This Week Avg
+                    </Text>
+                    <Text style={{ color: "#3B82F6", fontSize: 18, fontFamily: "Inter_700Bold" }}>
+                      {thisAvg.toFixed(1)}
+                    </Text>
+                    <Text style={{ color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular" }}>
+                      lbs · {thisCount} {thisCount === 1 ? "entry" : "entries"}
+                    </Text>
+                  </View>
+                  {diff !== null && (
+                    <View style={[styles.weekStatBox, {
+                      backgroundColor: diff < 0 ? "#10B98111" : diff > 0 ? "#EF444411" : "#1E293B",
+                      flex: 1,
+                    }]}>
+                      <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>
+                        vs Last Week
+                      </Text>
+                      <Text style={{
+                        fontSize: 18,
+                        fontFamily: "Inter_700Bold",
+                        color: diff < 0 ? "#10B981" : diff > 0 ? "#EF4444" : "#94A3B8",
+                      }}>
+                        {diff > 0 ? "+" : ""}{diff.toFixed(1)}
+                      </Text>
+                      <Text style={{
+                        fontSize: 10,
+                        fontFamily: "Inter_600SemiBold",
+                        color: diff < 0 ? "#10B981" : diff > 0 ? "#EF4444" : "#94A3B8",
+                      }}>
+                        {diff < 0 ? "lbs lost" : diff > 0 ? "lbs gained" : "no change"}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {thisAvg === null && weightEntries.length === 0 && (
+                <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 4 }}>
+                  Log your weight daily to see weekly averages and trends.
+                </Text>
+              )}
+            </View>
+          );
+        })()}
+
+        <View style={{ height: 16 }} />
+
         {compareMode && (
           <View style={[styles.compareHint, { backgroundColor: "#8B5CF622" }]}>
             <Feather name="info" size={14} color="#8B5CF6" />
@@ -309,4 +455,8 @@ const styles = StyleSheet.create({
   photoDate: { color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium" },
   photoWeight: { color: "#F59E0B", fontSize: 11, fontFamily: "Inter_600SemiBold" },
   photoNote: { color: "#94A3B8", fontSize: 11, fontFamily: "Inter_400Regular", paddingHorizontal: 8, paddingBottom: 8 },
+  weightCard: { borderRadius: 16, padding: 16, marginBottom: 0 },
+  weightInput: { flex: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15, fontFamily: "Inter_500Medium", borderWidth: 1, borderColor: "#1E293B" },
+  logWeightBtn: { backgroundColor: "#3B82F6", borderRadius: 10, paddingHorizontal: 18, justifyContent: "center", alignItems: "center" },
+  weekStatBox: { borderRadius: 12, padding: 12, alignItems: "center" },
 });

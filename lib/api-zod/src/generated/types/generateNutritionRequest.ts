@@ -16,4 +16,5 @@ export interface GenerateNutritionRequest {
   bodyFatPercent: number;
   goal: string;
   activityLevel: string;
+  mealsPerDay?: number;
 }

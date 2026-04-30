@@ -17,4 +17,5 @@ export interface RefreshMealsRequest {
   preferFoods?: string[];
   age?: number;
   sex?: string;
+  mealsPerDay?: number;
 }

@@ -187,6 +187,7 @@ export const GenerateNutritionBody = zod.object({
   bodyFatPercent: zod.number(),
   goal: zod.string(),
   activityLevel: zod.string(),
+  mealsPerDay: zod.number().optional(),
 });
 
 export const GenerateNutritionResponse = zod.object({
@@ -211,7 +212,7 @@ export const GenerateNutritionResponse = zod.object({
 });
 
 /**
- * @summary Regenerate today's 5-meal plan for food variety
+ * @summary Regenerate today's daily meal plan for food variety
  */
 export const RefreshDailyMealsBody = zod.object({
   userId: zod.string(),
@@ -224,6 +225,7 @@ export const RefreshDailyMealsBody = zod.object({
   preferFoods: zod.array(zod.string()).optional(),
   age: zod.number().optional(),
   sex: zod.string().optional(),
+  mealsPerDay: zod.number().optional(),
 });
 
 export const RefreshDailyMealsResponse = zod.object({

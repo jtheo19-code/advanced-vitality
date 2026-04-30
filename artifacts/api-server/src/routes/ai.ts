@@ -62,10 +62,18 @@ Return ONLY valid JSON, no markdown, no explanation.`;
   }
 });
 
+const MEAL_NAMES: Record<number, string[]> = {
+  3: ["Breakfast", "Lunch", "Dinner"],
+  4: ["Breakfast", "Lunch", "Afternoon Snack", "Dinner"],
+  5: ["Breakfast", "Mid-Morning Snack", "Lunch", "Afternoon Snack", "Dinner"],
+};
+
 router.post("/ai/nutrition", async (req: Request, res: Response) => {
   try {
-    const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel } = req.body;
+    const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, mealsPerDay } = req.body;
     const client = getOpenAIClient();
+    const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 5;
+    const mealNames = MEAL_NAMES[numMeals].join(", ");
 
     const heightInches = (heightFt * 12) + heightIn;
     const heightCm = heightInches * 2.54;
@@ -78,7 +86,7 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
       recomp: "body recomposition — eat at or slightly below TDEE",
     };
 
-    const prompt = `Calculate and create a precise nutrition plan + 5-meal day plan for:
+    const prompt = `Calculate and create a precise nutrition plan + ${numMeals}-meal day plan for:
 - Age: ${age}, Sex: ${sex}
 - Weight: ${weightLbs} lbs (${weightKg.toFixed(1)} kg), Height: ${heightFt}'${heightIn}" (${heightCm.toFixed(0)} cm)
 - Body Fat: ${bodyFatPercent}%
@@ -86,7 +94,7 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
 
 Use Mifflin-St Jeor formula for BMR, apply activity multiplier for TDEE, then adjust for goal.
 
-Create EXACTLY 5 meals (Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner) that hit the daily macro targets precisely.
+Create EXACTLY ${numMeals} meals (${mealNames}) that hit the daily macro targets precisely.
 Each meal must list specific real foods with exact portions (e.g. "6 oz grilled chicken breast", "1 cup cooked quinoa").
 For microbiome health, include diverse whole foods, fermented foods, and high-fiber options across the meals.
 
@@ -117,7 +125,7 @@ Return a JSON object with this exact structure:
   ],
   "notes": ["Drink at least 3L of water daily", "Space meals 3-4 hours apart"]
 }
-Ensure the 5 meals add up to the daily calories exactly. Return ONLY valid JSON.`;
+Ensure the ${numMeals} meals add up to the daily calories exactly. Return ONLY valid JSON.`;
 
     const response = await client.chat.completions.create({
       model: "gpt-5.1",
@@ -135,8 +143,10 @@ Ensure the 5 meals add up to the daily calories exactly. Return ONLY valid JSON.
 
 router.post("/ai/nutrition/refresh-meals", async (req: Request, res: Response) => {
   try {
-    const { calories, protein, carbs, fat, goal, avoidFoods = [], preferFoods = [], age, sex } = req.body;
+    const { calories, protein, carbs, fat, goal, avoidFoods = [], preferFoods = [], age, sex, mealsPerDay } = req.body;
     const client = getOpenAIClient();
+    const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 5;
+    const mealNames = MEAL_NAMES[numMeals].join(", ");
 
     const avoidSection = avoidFoods.length > 0
       ? `\n- AVOID these foods used recently (for variety): ${avoidFoods.join(", ")}`
@@ -145,7 +155,7 @@ router.post("/ai/nutrition/refresh-meals", async (req: Request, res: Response) =
       ? `\n- Prioritize these preferred foods: ${preferFoods.join(", ")}`
       : "";
 
-    const prompt = `Create a FRESH 5-meal daily plan that hits these exact macro targets:
+    const prompt = `Create a FRESH ${numMeals}-meal daily plan that hits these exact macro targets:
 - Daily Calories: ${calories} kcal
 - Protein: ${protein}g, Carbs: ${carbs}g, Fat: ${fat}g
 - Goal: ${goal}${age ? `, Age: ${age}, Sex: ${sex}` : ""}
@@ -158,7 +168,7 @@ Rules for microbiome diversity:
 - Include colorful vegetables for polyphenols
 - Vary protein sources (fish, eggs, legumes, lean meats, dairy)
 
-Create EXACTLY 5 meals: Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner.
+Create EXACTLY ${numMeals} meals: ${mealNames}.
 Each food item must have an exact portion with grams or volume.
 
 Return JSON:
