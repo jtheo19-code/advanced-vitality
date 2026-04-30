@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -29,6 +30,7 @@ export default function WorkoutsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { profile, activeWorkout, setActiveWorkout, userId } = useApp();
+  const router = useRouter();
   const [showModal, setShowModal] = useState(false);
   const [selectedDays, setSelectedDays] = useState(profile?.daysPerWeek ?? 4);
   const [selectedEquipment, setSelectedEquipment] = useState(profile?.equipment ?? "full_gym");
@@ -199,6 +201,31 @@ export default function WorkoutsScreen() {
             )}
           </>
         )}
+
+        <Pressable
+          onPress={() => router.push("/cardio")}
+          style={{ marginTop: 8, marginBottom: 20, borderRadius: 16, overflow: "hidden" }}
+        >
+          <LinearGradient
+            colors={["#0D2137", "#1A3A6B"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ flexDirection: "row", alignItems: "center", padding: 18, gap: 14 }}
+          >
+            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#3B82F622", justifyContent: "center", alignItems: "center" }}>
+              <Feather name="activity" size={24} color="#3B82F6" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_700Bold" }}>Cardio Plan</Text>
+              <Text style={{ color: "#93C5FD", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>
+                Zone 2 · HIIT · Steps · LISS
+              </Text>
+            </View>
+            <View style={{ backgroundColor: "#10B98122", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Text style={{ color: "#10B981", fontSize: 12, fontFamily: "Inter_700Bold" }}>AI Plan</Text>
+            </View>
+          </LinearGradient>
+        </Pressable>
       </ScrollView>
 
       <Modal visible={showModal} animationType="slide" presentationStyle="pageSheet">

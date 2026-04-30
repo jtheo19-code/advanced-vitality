@@ -61,17 +61,22 @@ export default function ProgressScreen() {
   }
 
   async function handleAddPhoto() {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      const mediaPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!mediaPerm.granted) {
-        Alert.alert("Permission needed", "Camera or photo library access is required.");
-        return;
-      }
+    const [cameraPerm, mediaPerm] = await Promise.all([
+      ImagePicker.requestCameraPermissionsAsync(),
+      ImagePicker.requestMediaLibraryPermissionsAsync(),
+    ]);
+
+    const canCamera = cameraPerm.granted;
+    const canLibrary = mediaPerm.granted;
+
+    if (!canCamera && !canLibrary) {
+      Alert.alert("Permission needed", "Please allow camera or photo library access in your device settings.");
+      return;
     }
 
-    Alert.alert("Add Progress Photo", "Choose source", [
-      {
+    const buttons: any[] = [];
+    if (canCamera) {
+      buttons.push({
         text: "Camera",
         onPress: async () => {
           const result = await ImagePicker.launchCameraAsync({
@@ -83,8 +88,10 @@ export default function ProgressScreen() {
             confirmPhoto(result.assets[0].uri);
           }
         },
-      },
-      {
+      });
+    }
+    if (canLibrary) {
+      buttons.push({
         text: "Photo Library",
         onPress: async () => {
           const result = await ImagePicker.launchImageLibraryAsync({
@@ -96,9 +103,11 @@ export default function ProgressScreen() {
             confirmPhoto(result.assets[0].uri);
           }
         },
-      },
-      { text: "Cancel", style: "cancel" },
-    ]);
+      });
+    }
+    buttons.push({ text: "Cancel", style: "cancel" });
+
+    Alert.alert("Add Progress Photo", "Choose source", buttons);
   }
 
   async function confirmPhoto(uri: string) {

@@ -1,8 +1,9 @@
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,19 +21,22 @@ import { useColors } from "@/hooks/useColors";
 import { useCreateCheckout, useGetStripeProducts } from "@workspace/api-client-react";
 
 const FEATURES = [
-  { icon: "users", text: "Access the premium community board" },
+  { icon: "users", text: "Access the Advanced Vitality community board" },
   { icon: "zap", text: "Unlimited AI workout & nutrition plans" },
   { icon: "activity", text: "Advanced lab analysis & tracking" },
-  { icon: "layers", text: "Personalized supplement recommendations" },
+  { icon: "layers", text: "NuEthix supplement recommendations" },
   { icon: "trending-up", text: "Progress analytics & insights" },
-  { icon: "refresh-cw", text: "Monthly program updates" },
+  { icon: "heart", text: "HRT & GLP-1 companion features" },
 ];
 
 export default function SubscriptionScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { userId, profile, refreshSubscription } = useApp();
+  const { userId, profile, refreshSubscription, redeemCode } = useApp();
+  const [showCodeEntry, setShowCodeEntry] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [redeemingCode, setRedeemingCode] = useState(false);
 
   const { data: productsData, isLoading: loadingProducts } = useGetStripeProducts();
 
@@ -69,6 +74,26 @@ export default function SubscriptionScreen() {
     }).format(unitAmount / 100);
   };
 
+  async function handleRedeemCode() {
+    if (!codeInput.trim()) return;
+    if (!profile) {
+      Alert.alert("Profile Required", "Please complete your profile first.");
+      return;
+    }
+    setRedeemingCode(true);
+    const success = await redeemCode(codeInput);
+    setRedeemingCode(false);
+    if (success) {
+      Alert.alert(
+        "Access Granted!",
+        "Welcome to Advanced Vitality! You now have full access to all features.",
+        [{ text: "Let's Go!", onPress: () => router.back() }]
+      );
+    } else {
+      Alert.alert("Invalid Code", "That access code is not valid. Please check with your provider.");
+    }
+  }
+
   function handleSubscribe() {
     if (!userId || !profile) {
       Alert.alert("Error", "Please complete your profile first.");
@@ -81,7 +106,7 @@ export default function SubscriptionScreen() {
     createCheckout.mutate({
       data: {
         userId,
-        email: profile.email || `${userId}@fitpro.app`,
+        email: profile.email || `${userId}@advancedvitality.app`,
         priceId: price.id,
       },
     });
@@ -93,10 +118,10 @@ export default function SubscriptionScreen() {
         <View style={[styles.premiumCard, { backgroundColor: "#10B98115" }]}>
           <Feather name="check-circle" size={48} color="#10B981" style={{ marginBottom: 16 }} />
           <Text style={{ color: "#10B981", fontSize: 22, fontFamily: "Inter_700Bold", marginBottom: 8 }}>
-            You're Premium!
+            Full Access Active
           </Text>
           <Text style={{ color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20 }}>
-            You have full access to all FitPro premium features including the community board, unlimited AI plans, and more.
+            You have complete access to all Advanced Vitality features.
           </Text>
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
             <Text style={{ color: "#10B981", fontSize: 15, fontFamily: "Inter_600SemiBold" }}>Go Back</Text>
@@ -113,20 +138,65 @@ export default function SubscriptionScreen() {
       showsVerticalScrollIndicator={false}
     >
       <LinearGradient
-        colors={["#1A3A6B", "#080C18"]}
+        colors={["#0A2A1A", "#080C18"]}
         style={styles.hero}
       >
-        <View style={[styles.iconRing, { backgroundColor: "#3B82F622" }]}>
-          <Feather name="zap" size={40} color="#F59E0B" />
-        </View>
-        <Text style={styles.heroTitle}>FitPro Premium</Text>
+        <Image
+          source={require("../assets/images/av-logo.jpg")}
+          style={{ width: 200, height: 80, marginBottom: 20 }}
+          contentFit="contain"
+        />
+        <Text style={styles.heroTitle}>Advanced Vitality</Text>
         <Text style={styles.heroSubtitle}>
-          Everything you need to transform your physique, all powered by AI
+          The complete AI health companion for HRT and GLP-1 patients
         </Text>
       </LinearGradient>
 
       <View style={{ paddingHorizontal: 20, marginTop: -20 }}>
-        <View style={[styles.priceCard, { backgroundColor: colors.card }]}>
+        <View style={[styles.codeBox, { backgroundColor: colors.card }]}>
+          <Pressable
+            onPress={() => setShowCodeEntry(!showCodeEntry)}
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "#10B98122", alignItems: "center", justifyContent: "center" }}>
+                <Feather name="key" size={16} color="#10B981" />
+              </View>
+              <View>
+                <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>Have an access code?</Text>
+                <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>Provided by your HRT or GLP-1 provider</Text>
+              </View>
+            </View>
+            <Feather name={showCodeEntry ? "chevron-up" : "chevron-down"} size={18} color="#64748B" />
+          </Pressable>
+
+          {showCodeEntry && (
+            <View style={{ marginTop: 16 }}>
+              <TextInput
+                style={[styles.codeInput, { backgroundColor: colors.background, color: "#F1F5F9", borderColor: colors.border }]}
+                placeholder="Enter access code"
+                placeholderTextColor="#64748B"
+                value={codeInput}
+                onChangeText={setCodeInput}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Pressable
+                onPress={handleRedeemCode}
+                disabled={redeemingCode || !codeInput.trim()}
+                style={[styles.redeemBtn, (redeemingCode || !codeInput.trim()) && { opacity: 0.5 }]}
+              >
+                {redeemingCode ? (
+                  <ActivityIndicator color="#000000" size="small" />
+                ) : (
+                  <Text style={styles.redeemBtnText}>Activate Access</Text>
+                )}
+              </Pressable>
+            </View>
+          )}
+        </View>
+
+        <View style={[styles.priceCard, { backgroundColor: colors.card, marginTop: 12 }]}>
           {loadingProducts ? (
             <View style={{ alignItems: "center", padding: 20 }}>
               <ActivityIndicator color="#3B82F6" size="small" />
@@ -134,8 +204,8 @@ export default function SubscriptionScreen() {
             </View>
           ) : price ? (
             <View style={{ alignItems: "center" }}>
-              <View style={[styles.priceBadge, { backgroundColor: "#3B82F622" }]}>
-                <Text style={{ color: "#3B82F6", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>MOST POPULAR</Text>
+              <View style={[styles.priceBadge, { backgroundColor: "#10B98122" }]}>
+                <Text style={{ color: "#10B981", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>MONTHLY PLAN</Text>
               </View>
               <Text style={{ color: "#F1F5F9", fontSize: 36, fontFamily: "Inter_700Bold", marginTop: 12 }}>
                 {formatPrice(price.unit_amount, price.currency)}
@@ -150,18 +220,17 @@ export default function SubscriptionScreen() {
           ) : (
             <View style={{ alignItems: "center", padding: 20 }}>
               <Text style={{ color: "#F1F5F9", fontSize: 28, fontFamily: "Inter_700Bold" }}>$9.99/mo</Text>
-              <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular" }}>No plans configured yet</Text>
             </View>
           )}
         </View>
 
         <View style={{ marginTop: 16, marginBottom: 24 }}>
-          <Text style={styles.featuresTitle}>What's included:</Text>
+          <Text style={styles.featuresTitle}>Everything included:</Text>
           <View style={{ gap: 10 }}>
             {FEATURES.map((f, i) => (
               <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <View style={[styles.featureIcon, { backgroundColor: "#3B82F622" }]}>
-                  <Feather name={f.icon as any} size={16} color="#3B82F6" />
+                <View style={[styles.featureIcon, { backgroundColor: "#10B98122" }]}>
+                  <Feather name={f.icon as any} size={16} color="#10B981" />
                 </View>
                 <Text style={{ color: "#F1F5F9", fontSize: 14, fontFamily: "Inter_400Regular", flex: 1 }}>
                   {f.text}
@@ -177,7 +246,7 @@ export default function SubscriptionScreen() {
           style={({ pressed }) => [styles.subscribeBtn, { opacity: pressed || createCheckout.isPending ? 0.7 : 1 }]}
         >
           <LinearGradient
-            colors={["#3B82F6", "#1D4ED8"]}
+            colors={["#10B981", "#059669"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.subscribeBtnInner}
@@ -204,10 +273,13 @@ export default function SubscriptionScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { padding: 32, paddingTop: 48, alignItems: "center" },
-  iconRing: { width: 80, height: 80, borderRadius: 40, justifyContent: "center", alignItems: "center", marginBottom: 16 },
-  heroTitle: { color: "#FFFFFF", fontSize: 28, fontFamily: "Inter_700Bold", textAlign: "center", marginBottom: 8 },
-  heroSubtitle: { color: "#93C5FD", fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22, maxWidth: 280 },
+  hero: { padding: 32, paddingTop: 60, alignItems: "center" },
+  heroTitle: { color: "#FFFFFF", fontSize: 26, fontFamily: "Inter_700Bold", textAlign: "center", marginBottom: 8 },
+  heroSubtitle: { color: "#6EE7B7", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 21, maxWidth: 280 },
+  codeBox: { borderRadius: 16, padding: 16 },
+  codeInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 10 },
+  redeemBtn: { backgroundColor: "#10B981", borderRadius: 10, paddingVertical: 13, alignItems: "center" },
+  redeemBtnText: { color: "#000000", fontSize: 14, fontFamily: "Inter_700Bold" },
   priceCard: { borderRadius: 20, padding: 24, alignItems: "center" },
   priceBadge: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 },
   featuresTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 14 },

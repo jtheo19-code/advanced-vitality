@@ -95,6 +95,7 @@ interface AppContextType {
   setActiveWorkout: (workout: WorkoutProgram) => Promise<void>;
   completeOnboarding: (profile: UserProfile) => Promise<void>;
   refreshSubscription: () => Promise<void>;
+  redeemCode: (code: string) => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -196,6 +197,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsOnboarded(true);
   }, []);
 
+  const redeemCode = useCallback(async (code: string): Promise<boolean> => {
+    const VALID_CODE = "AdvancedVitality123";
+    if (code.trim() === VALID_CODE) {
+      if (profile) {
+        const updated = { ...profile, isPremium: true };
+        setProfileState(updated);
+        await AsyncStorage.setItem("@fitpro/profile", JSON.stringify(updated));
+        await AsyncStorage.setItem("@fitpro/accessCode", code.trim());
+      }
+      return true;
+    }
+    return false;
+  }, [profile]);
+
   const refreshSubscription = useCallback(async () => {
     if (!userId) return;
     try {
@@ -228,6 +243,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveWorkout,
         completeOnboarding,
         refreshSubscription,
+        redeemCode,
       }}
     >
       {children}

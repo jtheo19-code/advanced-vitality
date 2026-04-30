@@ -130,7 +130,7 @@ export default function NutritionScreen() {
     if (permission?.status === "denied" || permission?.canAskAgain === false) {
       Alert.alert(
         "Camera permission needed",
-        "FitPro needs camera access to scan barcodes. Please enable it in your device Settings.",
+        "Advanced Vitality needs camera access to scan barcodes. Please enable it in your device Settings.",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Open Settings", onPress: () => Linking.openSettings() },

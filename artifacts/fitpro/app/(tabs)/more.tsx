@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React from "react";
@@ -21,12 +22,9 @@ interface MenuItemProps {
   color: string;
   onPress: () => void;
   badge?: string;
-  premium?: boolean;
-  isPremium?: boolean;
 }
 
-function MenuItem({ icon, label, description, color, onPress, badge, premium, isPremium }: MenuItemProps) {
-  const locked = premium && !isPremium;
+function MenuItem({ icon, label, description, color, onPress, badge }: MenuItemProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -41,12 +39,6 @@ function MenuItem({ icon, label, description, color, onPress, badge, premium, is
           {badge && (
             <View style={[styles.badge, { backgroundColor: color + "22" }]}>
               <Text style={{ color, fontSize: 10, fontFamily: "Inter_600SemiBold" }}>{badge}</Text>
-            </View>
-          )}
-          {locked && (
-            <View style={[styles.badge, { backgroundColor: "#F59E0B22" }]}>
-              <Feather name="lock" size={10} color="#F59E0B" />
-              <Text style={{ color: "#F59E0B", fontSize: 10, fontFamily: "Inter_600SemiBold", marginLeft: 3 }}>Premium</Text>
             </View>
           )}
         </View>
@@ -74,7 +66,13 @@ export default function MoreScreen() {
       }}
       showsVerticalScrollIndicator={false}
     >
-      <Text style={styles.screenTitle}>More</Text>
+      <View style={{ alignItems: "center", marginBottom: 24 }}>
+        <Image
+          source={require("../../assets/images/av-logo.jpg")}
+          style={{ width: 220, height: 88 }}
+          contentFit="contain"
+        />
+      </View>
 
       {!isPremium && (
         <Pressable
@@ -82,21 +80,21 @@ export default function MoreScreen() {
           style={{ marginBottom: 20, borderRadius: 16, overflow: "hidden" }}
         >
           <LinearGradient
-            colors={["#1A3A6B", "#3B82F6"]}
+            colors={["#0A2A1A", "#10B981"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.premiumBanner}
           >
             <View style={{ flex: 1 }}>
-              <Text style={{ color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" }}>Upgrade to Premium</Text>
-              <Text style={{ color: "#93C5FD", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>
-                Unlock community, AI insights & more
+              <Text style={{ color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" }}>Enter Your Access Code</Text>
+              <Text style={{ color: "#6EE7B7", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>
+                Provided by your HRT or GLP-1 provider
               </Text>
             </View>
             <View style={styles.premiumBadge}>
-              <Feather name="zap" size={14} color="#F59E0B" />
-              <Text style={{ color: "#F59E0B", fontSize: 13, fontFamily: "Inter_700Bold", marginLeft: 4 }}>
-                $9.99/mo
+              <Feather name="key" size={14} color="#10B981" />
+              <Text style={{ color: "#10B981", fontSize: 13, fontFamily: "Inter_700Bold", marginLeft: 4 }}>
+                Free
               </Text>
             </View>
           </LinearGradient>
@@ -107,7 +105,7 @@ export default function MoreScreen() {
         <View style={[styles.premiumCard, { backgroundColor: "#10B98115" }]}>
           <Feather name="check-circle" size={18} color="#10B981" />
           <Text style={{ color: "#10B981", fontSize: 14, fontFamily: "Inter_600SemiBold", marginLeft: 8 }}>
-            Premium Member
+            Advanced Vitality — Full Access
           </Text>
         </View>
       )}
@@ -117,7 +115,7 @@ export default function MoreScreen() {
         <MenuItem
           icon="layers"
           label="Supplement Stack"
-          description="AI-powered supplement recommendations"
+          description="NuEthix-powered supplement recommendations"
           color="#8B5CF6"
           onPress={() => router.push("/supplements")}
         />
@@ -135,18 +133,10 @@ export default function MoreScreen() {
         <MenuItem
           icon="users"
           label="Community Board"
-          description="Connect with other FitPro members"
+          description="Connect with other Advanced Vitality members"
           color="#3B82F6"
-          premium
-          isPremium={isPremium}
           badge="Live"
-          onPress={() => {
-            if (!isPremium) {
-              router.push("/subscription");
-            } else {
-              router.push("/community");
-            }
-          }}
+          onPress={() => router.push("/community")}
         />
       </View>
 
@@ -166,12 +156,17 @@ export default function MoreScreen() {
           <Feather name="chevron-right" size={16} color="#1E2D44" />
         </Pressable>
       </View>
+
+      <View style={{ alignItems: "center", marginTop: 8 }}>
+        <Text style={{ color: "#1E2D44", fontSize: 11, fontFamily: "Inter_400Regular" }}>
+          Powered by NuEthix Formulations · nuethix.com
+        </Text>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screenTitle: { color: "#F1F5F9", fontSize: 24, fontFamily: "Inter_700Bold", marginBottom: 20 },
   sectionTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 14, padding: 14 },
   menuIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center" },

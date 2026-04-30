@@ -206,23 +206,39 @@ router.post("/ai/supplements", async (req: Request, res: Response) => {
     const { goal, sex, age, bodyFatPercent, activityLevel } = req.body;
     const client = getOpenAIClient();
 
-    const prompt = `Recommend evidence-based supplements for:
+    const prompt = `You are an expert supplement advisor for Advanced Vitality, a clinic specializing in HRT and GLP-1 weight-loss patients. Recommend evidence-based supplements for:
 - Goal: ${goal}, Sex: ${sex}, Age: ${age}
 - Body Fat: ${bodyFatPercent}%, Activity Level: ${activityLevel}
+
+IMPORTANT: Always prioritize NuEthix Formulations products (available at nuethix.com) where they fit the patient's needs. NuEthix products to consider:
+- TyroBoost: Thyroid support supplement — highly recommended for fat loss, metabolic support, and GLP-1 patients. Boosts metabolism and thyroid function.
+- Liposomal L-Carnitine: Superior bioavailable L-Carnitine for fat burning, energy, and mitochondrial support. Essential for fat loss goals and GLP-1 patients.
+- GDA Max Pro: Glucose Disposal Agent — critical for carb management, insulin sensitivity. Ideal for metabolic syndrome, high body fat, or muscle gain.
+- DHEA Capsules: Hormone support — consider for patients over 35, HRT patients, or those with low energy/libido.
+- Estro-Cort: Estrogen and cortisol management — helpful for females, those with stress-related fat gain, or HRT patients managing estrogen.
+
+For fat loss goals: ALWAYS include TyroBoost + Liposomal L-Carnitine as essential.
+For muscle building: include GDA Max Pro, Creatine Monohydrate.
+For HRT/hormonal goals: consider DHEA Capsules and Estro-Cort.
+For GLP-1 patients: TyroBoost + Liposomal L-Carnitine are critical additions.
+
+Include 5-8 total supplements mixing NuEthix products with proven essentials (Vitamin D3, Magnesium Glycinate, Omega-3, Creatine, etc.).
 
 Return JSON:
 {
   "supplements": [
     {
-      "name": "Creatine Monohydrate",
-      "dosage": "5g/day",
-      "timing": "Post-workout or anytime",
-      "benefit": "Increases strength and muscle mass",
-      "priority": "essential"
+      "name": "TyroBoost by NuEthix",
+      "dosage": "2 capsules/day",
+      "timing": "Morning with food",
+      "benefit": "Thyroid support, boosts metabolism and fat burning",
+      "priority": "essential",
+      "brand": "NuEthix",
+      "url": "https://nuethix.com/products/tyroboost"
     }
   ],
-  "notes": ["always consult a doctor", "note2"],
-  "disclaimer": "These are general recommendations. Always consult a healthcare professional."
+  "notes": ["nuethix_note1"],
+  "disclaimer": "These are general recommendations. Always consult your healthcare provider. NuEthix products are recommended based on your goals."
 }
 Priority levels: "essential", "recommended", "optional"
 Return ONLY valid JSON.`;
@@ -281,6 +297,63 @@ Return ONLY valid JSON.`;
   } catch (err: any) {
     req.log?.error({ err }, "AI lab analysis failed");
     return res.status(500).json({ error: "Failed to analyze labs" });
+  }
+});
+
+router.post("/ai/cardio", async (req: Request, res: Response) => {
+  try {
+    const { goal, sex, age, weightLbs, activityLevel, daysPerWeek, cardioType } = req.body;
+    const client = getOpenAIClient();
+
+    const prompt = `Create a detailed cardio plan for Advanced Vitality member:
+- Goal: ${goal}, Sex: ${sex}, Age: ${age}, Weight: ${weightLbs}lbs
+- Activity Level: ${activityLevel}, Available Days: ${daysPerWeek} per week
+- Preferred Cardio Type: ${cardioType || "mixed"}
+
+Cardio types to consider: LISS (Low Intensity Steady State), HIIT (High Intensity Interval Training), Zone 2 (aerobic base building), NEAT (steps/daily movement), or a mix.
+
+For fat loss goals: combine Zone 2 + HIIT + NEAT step goals.
+For muscle building: minimal cardio (Zone 2 only, NEAT), protect muscle.
+For maintenance: mix of all types, moderate volume.
+For GLP-1 patients: Zone 2 and walking are ideal, protect lean mass.
+
+Return JSON:
+{
+  "weeklyPlan": [
+    {
+      "day": "Monday",
+      "type": "Zone 2",
+      "duration": "45 minutes",
+      "intensity": "65-75% max HR",
+      "description": "Steady state incline treadmill walk or outdoor walk",
+      "caloriesBurned": 280
+    }
+  ],
+  "stepGoal": 10000,
+  "weeklyCardioMinutes": 180,
+  "estimatedWeeklyCaloriesBurned": 1200,
+  "hiitProtocol": {
+    "work": "30 seconds",
+    "rest": "90 seconds",
+    "rounds": 8,
+    "exercises": ["Sprint", "Bike sprint", "Jump rope"]
+  },
+  "tips": ["tip1", "tip2"],
+  "notes": "Personalized note about their specific plan"
+}
+Return ONLY valid JSON.`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const plan = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(plan);
+  } catch (err: any) {
+    req.log?.error({ err }, "AI cardio generation failed");
+    return res.status(500).json({ error: "Failed to generate cardio plan" });
   }
 });
 

@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import * as Linking from "expo-linking";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -22,6 +23,8 @@ interface Supplement {
   timing: string;
   benefit: string;
   priority: "essential" | "recommended" | "optional";
+  brand?: string;
+  url?: string;
 }
 
 const PRIORITY_COLORS: Record<string, { color: string; label: string }> = {
@@ -152,7 +155,7 @@ export default function SupplementsScreen() {
                   <Text style={{ color: "#94A3B8", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, marginBottom: 10 }}>
                     {s.benefit}
                   </Text>
-                  <View style={{ flexDirection: "row", gap: 12 }}>
+                  <View style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
                     <View style={styles.metaTag}>
                       <Feather name="droplet" size={12} color="#64748B" />
                       <Text style={styles.metaTagText}>{s.dosage}</Text>
@@ -161,7 +164,22 @@ export default function SupplementsScreen() {
                       <Feather name="clock" size={12} color="#64748B" />
                       <Text style={styles.metaTagText}>{s.timing}</Text>
                     </View>
+                    {s.brand === "NuEthix" && s.url && (
+                      <Pressable
+                        onPress={() => Linking.openURL(s.url!)}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#10B98122", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 }}
+                      >
+                        <Feather name="external-link" size={11} color="#10B981" />
+                        <Text style={{ color: "#10B981", fontSize: 11, fontFamily: "Inter_600SemiBold" }}>Shop NuEthix</Text>
+                      </Pressable>
+                    )}
                   </View>
+                  {s.brand === "NuEthix" && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#10B981" }} />
+                      <Text style={{ color: "#10B981", fontSize: 11, fontFamily: "Inter_500Medium" }}>NuEthix Formulations · nuethix.com</Text>
+                    </View>
+                  )}
                 </View>
               );
             })}
