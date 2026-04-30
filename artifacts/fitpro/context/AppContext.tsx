@@ -221,14 +221,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const completeOnboarding = useCallback(async (newProfile: UserProfile) => {
-    await Promise.all([
+    // Check if any macro-relevant stats changed vs the stored profile
+    const prev = await AsyncStorage.getItem("@fitpro/profile");
+    let statsChanged = true; // default true for first-time onboarding
+    if (prev) {
+      const old = JSON.parse(prev) as UserProfile;
+      statsChanged =
+        old.goal !== newProfile.goal ||
+        old.weightLbs !== newProfile.weightLbs ||
+        old.activityLevel !== newProfile.activityLevel ||
+        old.bodyFatPercent !== newProfile.bodyFatPercent ||
+        old.age !== newProfile.age ||
+        old.sex !== newProfile.sex ||
+        old.heightFt !== newProfile.heightFt ||
+        old.heightIn !== newProfile.heightIn;
+    }
+
+    const writes: Promise<void>[] = [
       AsyncStorage.setItem("@fitpro/profile", JSON.stringify(newProfile)),
       AsyncStorage.setItem("@fitpro/userId", newProfile.id),
       AsyncStorage.setItem("@fitpro/isOnboarded", "true"),
-    ]);
+    ];
+
+    if (statsChanged) {
+      writes.push(
+        AsyncStorage.removeItem("@fitpro/nutritionPlan"),
+        AsyncStorage.removeItem("@fitpro/dailyMealPlan"),
+      );
+    }
+
+    await Promise.all(writes);
     setProfileState(newProfile);
     setUserId(newProfile.id);
     setIsOnboarded(true);
+    if (statsChanged) {
+      setNutritionPlanState(null);
+      setDailyMealPlanState(null);
+    }
   }, []);
 
   const redeemCode = useCallback(async (code: string): Promise<boolean> => {
