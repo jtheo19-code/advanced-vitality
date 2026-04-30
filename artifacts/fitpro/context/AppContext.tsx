@@ -214,8 +214,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const redeemCode = useCallback(async (code: string): Promise<boolean> => {
-    const VALID_CODE = "AdvancedVitality123";
-    if (code.trim() === VALID_CODE) {
+    const VALID_CODE = "advancedvitality123";
+    if (code.trim().toLowerCase() === VALID_CODE) {
       await AsyncStorage.setItem("@fitpro/isAuthorized", "true");
       await AsyncStorage.setItem("@fitpro/accessCode", code.trim());
       setIsAuthorized(true);
