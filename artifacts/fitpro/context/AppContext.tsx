@@ -175,8 +175,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setProfile = useCallback(async (newProfile: UserProfile) => {
+    // Read old profile BEFORE overwriting to detect goal/stat changes
+    const prev = await AsyncStorage.getItem("@fitpro/profile");
     setProfileState(newProfile);
     await AsyncStorage.setItem("@fitpro/profile", JSON.stringify(newProfile));
+    if (prev) {
+      const old = JSON.parse(prev) as UserProfile;
+      if (
+        old.goal !== newProfile.goal ||
+        old.weightLbs !== newProfile.weightLbs ||
+        old.activityLevel !== newProfile.activityLevel ||
+        old.bodyFatPercent !== newProfile.bodyFatPercent
+      ) {
+        setNutritionPlanState(null);
+        setDailyMealPlanState(null);
+        await Promise.all([
+          AsyncStorage.removeItem("@fitpro/nutritionPlan"),
+          AsyncStorage.removeItem("@fitpro/dailyMealPlan"),
+        ]);
+      }
+    }
   }, []);
 
   const setNutritionPlan = useCallback(async (plan: NutritionPlan) => {

@@ -68,6 +68,64 @@ const MEAL_NAMES: Record<number, string[]> = {
   5: ["Breakfast", "Mid-Morning Snack", "Lunch", "Afternoon Snack", "Dinner"],
 };
 
+function calcMacros(
+  age: number, sex: string, weightLbs: number,
+  heightFt: number, heightIn: number, bodyFatPercent: number,
+  goal: string, activityLevel: string,
+) {
+  const heightInches = heightFt * 12 + heightIn;
+  const heightCm = heightInches * 2.54;
+  const weightKg = weightLbs * 0.453592;
+
+  // Mifflin-St Jeor BMR
+  const bmr = sex === "male"
+    ? 10 * weightKg + 6.25 * heightCm - 5 * age + 5
+    : 10 * weightKg + 6.25 * heightCm - 5 * age - 161;
+
+  const activityMultipliers: Record<string, number> = {
+    sedentary: 1.2,
+    light: 1.375,
+    moderate: 1.55,
+    active: 1.725,
+    very_active: 1.9,
+  };
+  const tdee = Math.round(bmr * (activityMultipliers[activityLevel] ?? 1.55));
+
+  const lbm = weightLbs * (1 - (bodyFatPercent ?? 15) / 100);
+
+  let calories: number;
+  let protein: number;
+  let fatCalPct: number;
+
+  switch (goal) {
+    case "lose_fat":
+      calories = Math.round(tdee * 0.80);        // 20% deficit
+      protein  = Math.round(lbm * 1.1);          // 1.1 g/lb LBM – preserve muscle
+      fatCalPct = 0.25;
+      break;
+    case "build_muscle":
+      calories = Math.round(tdee * 1.10);        // 10% surplus
+      protein  = Math.round(lbm * 0.9);          // 0.9 g/lb LBM
+      fatCalPct = 0.28;
+      break;
+    case "recomp":
+      calories = Math.round(tdee * 0.95);        // small deficit
+      protein  = Math.round(lbm * 1.2);          // highest protein
+      fatCalPct = 0.25;
+      break;
+    default: // maintain
+      calories = tdee;
+      protein  = Math.round(lbm * 0.85);
+      fatCalPct = 0.30;
+  }
+
+  const fat   = Math.round((calories * fatCalPct) / 9);
+  const carbs = Math.max(0, Math.round((calories - protein * 4 - fat * 9) / 4));
+  const deficit = calories - tdee;
+
+  return { calories, protein, carbs, fat, tdee, deficit };
+}
+
 router.post("/ai/nutrition", async (req: Request, res: Response) => {
   try {
     const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, mealsPerDay } = req.body;
@@ -75,57 +133,56 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
     const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 5;
     const mealNames = MEAL_NAMES[numMeals].join(", ");
 
-    const heightInches = (heightFt * 12) + heightIn;
-    const heightCm = heightInches * 2.54;
-    const weightKg = weightLbs * 0.453592;
+    // Pre-calculate exact macros — do not let the AI guess these numbers
+    const { calories, protein, carbs, fat, tdee, deficit } = calcMacros(
+      age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel,
+    );
 
-    const goalMap: Record<string, string> = {
-      lose_fat: "lose body fat — use a moderate calorie deficit",
-      build_muscle: "build muscle — use a slight calorie surplus",
-      maintain: "maintain weight — eat at TDEE",
-      recomp: "body recomposition — eat at or slightly below TDEE",
+    const goalDescriptions: Record<string, string> = {
+      lose_fat: "fat loss (calorie deficit, high protein to preserve muscle)",
+      build_muscle: "muscle building (calorie surplus, moderate protein, higher carbs)",
+      maintain: "maintenance (balanced macros at TDEE)",
+      recomp: "body recomposition (slight deficit, very high protein)",
     };
 
-    const prompt = `Calculate and create a precise nutrition plan + ${numMeals}-meal day plan for:
-- Age: ${age}, Sex: ${sex}
-- Weight: ${weightLbs} lbs (${weightKg.toFixed(1)} kg), Height: ${heightFt}'${heightIn}" (${heightCm.toFixed(0)} cm)
-- Body Fat: ${bodyFatPercent}%
-- Goal: ${goalMap[goal] || goal}, Activity Level: ${activityLevel}
+    const prompt = `Create a ${numMeals}-meal daily plan that hits EXACTLY these pre-calculated macro targets:
+- Calories: ${calories} kcal/day
+- Protein: ${protein}g | Carbs: ${carbs}g | Fat: ${fat}g
+- Goal: ${goalDescriptions[goal] || goal}
+- Person: ${age}yo ${sex}, ${weightLbs} lbs, ${bodyFatPercent}% body fat
 
-Use Mifflin-St Jeor formula for BMR, apply activity multiplier for TDEE, then adjust for goal.
+STRICT RULES:
+1. Use EXACTLY ${numMeals} meals named: ${mealNames}
+2. Each food must list item, portion (with grams/oz), calories, protein, carbs, fat
+3. The ${numMeals} meals MUST sum to exactly ${calories} kcal, ${protein}g protein, ${carbs}g carbs, ${fat}g fat
+4. Include diverse whole foods, fermented foods for gut health
+5. Vary protein sources across meals
 
-Create EXACTLY ${numMeals} meals (${mealNames}) that hit the daily macro targets precisely.
-Each meal must list specific real foods with exact portions (e.g. "6 oz grilled chicken breast", "1 cup cooked quinoa").
-For microbiome health, include diverse whole foods, fermented foods, and high-fiber options across the meals.
-
-Return a JSON object with this exact structure:
+Return this JSON with NO deviation on the top-level calorie/macro numbers:
 {
-  "calories": 2400,
-  "protein": 180,
-  "carbs": 240,
-  "fat": 80,
-  "tdee": 2800,
-  "deficit": -400,
+  "calories": ${calories},
+  "protein": ${protein},
+  "carbs": ${carbs},
+  "fat": ${fat},
+  "tdee": ${tdee},
+  "deficit": ${deficit},
   "meals": [
     {
-      "name": "Breakfast",
+      "name": "${MEAL_NAMES[numMeals][0]}",
       "time": "7:00 AM",
-      "calories": 480,
-      "protein": 36,
-      "carbs": 48,
-      "fat": 16,
+      "calories": <number>,
+      "protein": <number>,
+      "carbs": <number>,
+      "fat": <number>,
       "foods": [
-        { "item": "Greek yogurt (plain, full-fat)", "portion": "1 cup (227g)", "calories": 150, "protein": 17, "carbs": 9, "fat": 8 },
-        { "item": "Rolled oats", "portion": "1/2 cup dry", "calories": 150, "protein": 5, "carbs": 27, "fat": 3 },
-        { "item": "Blueberries", "portion": "1/2 cup", "calories": 42, "protein": 0, "carbs": 11, "fat": 0 },
-        { "item": "Almond butter", "portion": "1 tbsp", "calories": 98, "protein": 3, "carbs": 3, "fat": 9 }
+        { "item": "Greek yogurt", "portion": "1 cup (227g)", "calories": 150, "protein": 17, "carbs": 9, "fat": 8 }
       ],
-      "microbiomeTip": "Greek yogurt provides probiotics for gut health"
+      "microbiomeTip": "<gut health note>"
     }
   ],
-  "notes": ["Drink at least 3L of water daily", "Space meals 3-4 hours apart"]
+  "notes": ["<tip1>", "<tip2>"]
 }
-Ensure the ${numMeals} meals add up to the daily calories exactly. Return ONLY valid JSON.`;
+Return ONLY valid JSON.`;
 
     const response = await client.chat.completions.create({
       model: "gpt-5.1",
@@ -134,7 +191,8 @@ Ensure the ${numMeals} meals add up to the daily calories exactly. Return ONLY v
     });
 
     const plan = JSON.parse(response.choices[0].message.content || "{}");
-    return res.json(plan);
+    // Always use server-calculated macros — never trust the AI's numbers
+    return res.json({ ...plan, calories, protein, carbs, fat, tdee, deficit });
   } catch (err: any) {
     req.log?.error({ err }, "AI nutrition generation failed");
     return res.status(500).json({ error: "Failed to generate nutrition plan" });
