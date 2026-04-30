@@ -188,6 +188,10 @@ export const GenerateNutritionBody = zod.object({
   goal: zod.string(),
   activityLevel: zod.string(),
   mealsPerDay: zod.number().optional(),
+  customCalories: zod.number().optional(),
+  customProtein: zod.number().optional(),
+  customCarbs: zod.number().optional(),
+  customFat: zod.number().optional(),
 });
 
 export const GenerateNutritionResponse = zod.object({

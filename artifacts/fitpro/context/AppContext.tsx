@@ -92,6 +92,7 @@ interface AppContextType {
   isAuthorized: boolean;
   setProfile: (profile: UserProfile) => Promise<void>;
   setNutritionPlan: (plan: NutritionPlan) => Promise<void>;
+  clearNutritionPlan: () => Promise<void>;
   setDailyMealPlan: (plan: DailyMealPlan) => Promise<void>;
   setActiveWorkout: (workout: WorkoutProgram) => Promise<void>;
   completeOnboarding: (profile: UserProfile) => Promise<void>;
@@ -202,6 +203,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("@fitpro/nutritionPlan", JSON.stringify(plan));
   }, []);
 
+  const clearNutritionPlan = useCallback(async () => {
+    setNutritionPlanState(null);
+    setDailyMealPlanState(null);
+    await Promise.all([
+      AsyncStorage.removeItem("@fitpro/nutritionPlan"),
+      AsyncStorage.removeItem("@fitpro/dailyMealPlan"),
+    ]);
+  }, []);
+
   const setDailyMealPlan = useCallback(async (plan: DailyMealPlan) => {
     const today = new Date().toISOString().split("T")[0];
     const planWithDate = { ...plan, generatedDate: today };
@@ -309,6 +319,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isAuthorized,
         setProfile,
         setNutritionPlan,
+        clearNutritionPlan,
         setDailyMealPlan,
         setActiveWorkout,
         completeOnboarding,

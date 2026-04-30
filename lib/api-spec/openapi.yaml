@@ -841,6 +841,14 @@ components:
           type: string
         mealsPerDay:
           type: integer
+        customCalories:
+          type: integer
+        customProtein:
+          type: number
+        customCarbs:
+          type: number
+        customFat:
+          type: number
       required: [userId, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel]
 
     MealFood:

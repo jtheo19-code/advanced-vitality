@@ -128,15 +128,21 @@ function calcMacros(
 
 router.post("/ai/nutrition", async (req: Request, res: Response) => {
   try {
-    const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, mealsPerDay } = req.body;
+    const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, mealsPerDay,
+      customCalories, customProtein, customCarbs, customFat } = req.body;
     const client = getOpenAIClient();
     const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 5;
     const mealNames = MEAL_NAMES[numMeals].join(", ");
 
-    // Pre-calculate exact macros — do not let the AI guess these numbers
-    const { calories, protein, carbs, fat, tdee, deficit } = calcMacros(
-      age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel,
-    );
+    // Use custom macros if provided, otherwise calculate from profile stats
+    const hasCustom = customCalories && customProtein && customCarbs && customFat;
+    const auto = hasCustom ? null : calcMacros(age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel);
+    const calories = hasCustom ? Number(customCalories) : auto!.calories;
+    const protein  = hasCustom ? Number(customProtein)  : auto!.protein;
+    const carbs    = hasCustom ? Number(customCarbs)    : auto!.carbs;
+    const fat      = hasCustom ? Number(customFat)      : auto!.fat;
+    const tdee     = auto?.tdee ?? calories;
+    const deficit  = hasCustom ? 0 : auto!.deficit;
 
     const goalDescriptions: Record<string, string> = {
       lose_fat: "fat loss (calorie deficit, high protein to preserve muscle)",

@@ -17,4 +17,8 @@ export interface GenerateNutritionRequest {
   goal: string;
   activityLevel: string;
   mealsPerDay?: number;
+  customCalories?: number;
+  customProtein?: number;
+  customCarbs?: number;
+  customFat?: number;
 }
