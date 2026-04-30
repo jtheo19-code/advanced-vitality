@@ -290,6 +290,26 @@ export default function NutritionScreen() {
             )}
           </Pressable>
         ) : (
+          <>
+            {useCustom && (
+              <Pressable
+                onPress={handleGeneratePlan}
+                disabled={generating}
+                style={[styles.applyCustomBtn, generating && { opacity: 0.6 }]}
+              >
+                {generating ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <ActivityIndicator color="#F59E0B" size="small" />
+                    <Text style={styles.applyCustomBtnText}>Rebuilding with your macros...</Text>
+                  </View>
+                ) : (
+                  <>
+                    <Feather name="check-circle" size={15} color="#F59E0B" />
+                    <Text style={styles.applyCustomBtnText}>Apply Custom Macros & Regenerate</Text>
+                  </>
+                )}
+              </Pressable>
+            )}
           <View style={{ marginBottom: 4 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
               <Text style={styles.sectionTitle}>Today's {mealsPerDay}-Meal Plan</Text>
@@ -409,6 +429,7 @@ export default function NutritionScreen() {
               Tap "New Meals" anytime for fresh food variety
             </Text>
           </View>
+          </>
         )}
       </ScrollView>
     </View>
@@ -439,6 +460,8 @@ const styles = StyleSheet.create({
   macroInput: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: "Inter_500Medium", borderWidth: 1, borderColor: "#1E293B" },
   generateBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#3B82F611", borderRadius: 14, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: "#3B82F622" },
   generateBtnText: { color: "#3B82F6", fontSize: 15, fontFamily: "Inter_700Bold" },
+  applyCustomBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#F59E0B11", borderRadius: 14, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: "#F59E0B33" },
+  applyCustomBtnText: { color: "#F59E0B", fontSize: 14, fontFamily: "Inter_700Bold" },
   refreshBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#10B98115", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
   refreshBtnText: { color: "#10B981", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   resetBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#1E293B", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
