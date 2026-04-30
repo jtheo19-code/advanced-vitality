@@ -63,15 +63,18 @@ export default function DashboardScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { profile, nutritionPlan, activeWorkout, isOnboarded } = useApp();
+  const { profile, nutritionPlan, activeWorkout, isOnboarded, isAuthorized, isLoading } = useApp();
 
   useEffect(() => {
-    if (!isOnboarded) {
+    if (isLoading) return;
+    if (!isAuthorized) {
+      router.replace("/access");
+    } else if (!isOnboarded) {
       router.replace("/onboarding");
     }
-  }, [isOnboarded]);
+  }, [isAuthorized, isOnboarded, isLoading]);
 
-  if (!isOnboarded) return null;
+  if (isLoading || !isAuthorized || !isOnboarded) return null;
 
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",

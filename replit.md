@@ -9,14 +9,24 @@ pnpm workspace monorepo. Mobile app: Expo (React Native) + Express 5 API. Target
 - Logo: `artifacts/fitpro/assets/images/av-logo.jpg`
 - Supplement partner: **NuEthix Formulations** (nuethix.com)
 
-### Access Code
-- Code `AdvancedVitality123` sets `isPremium: true` in profile/AsyncStorage
-- Entered on the Subscription screen → unlocks all features including community board
-- `redeemCode()` lives in `AppContext.tsx`
+### App Entry Flow
+1. App opens → checks `isAuthorized` (stored in `@fitpro/isAuthorized` in AsyncStorage)
+2. If not authorized → `/access` screen (branded entry wall)
+3. If authorized but not onboarded → `/onboarding`
+4. If authorized and onboarded → main tabs
+- Routing logic lives in `app/(tabs)/index.tsx` (useEffect on `isAuthorized`, `isOnboarded`, `isLoading`)
 
-### Community Board
-- Now open to ALL users (no premium gate in `more.tsx`)
-- Previously gated behind `isPremium` check
+### Access Wall (`app/access.tsx`)
+- Full branded entry screen — first thing user sees
+- Two options: Enter Access Code OR Subscribe $9.99/mo
+- Code `AdvancedVitality123` → `grantAccess()` + sets `isPremium: true`
+- Stripe subscription → `refreshSubscription()` → `grantAccess()` if active
+- After either succeeds → navigates to onboarding (or tabs if already onboarded)
+
+### `isAuthorized` in AppContext
+- Stored in `@fitpro/isAuthorized` (AsyncStorage)
+- Set to `true` by: valid code entry, active Stripe sub, or existing `isPremium` profile
+- `grantAccess()` function persists it to AsyncStorage
 
 ### NuEthix Supplement Recommendations
 - AI prompt in `artifacts/api-server/src/routes/ai.ts` (`/ai/supplements`) prioritizes NuEthix products

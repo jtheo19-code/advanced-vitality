@@ -89,6 +89,7 @@ interface AppContextType {
   activeWorkout: WorkoutProgram | null;
   isLoading: boolean;
   isOnboarded: boolean;
+  isAuthorized: boolean;
   setProfile: (profile: UserProfile) => Promise<void>;
   setNutritionPlan: (plan: NutritionPlan) => Promise<void>;
   setDailyMealPlan: (plan: DailyMealPlan) => Promise<void>;
@@ -96,6 +97,7 @@ interface AppContextType {
   completeOnboarding: (profile: UserProfile) => Promise<void>;
   refreshSubscription: () => Promise<void>;
   redeemCode: (code: string) => Promise<boolean>;
+  grantAccess: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -113,6 +115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeWorkout, setActiveWorkoutState] = useState<WorkoutProgram | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOnboarded, setIsOnboarded] = useState(false);
+  const [isAuthorized, setIsAuthorized] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -121,7 +124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   async function loadData() {
     try {
-      const [storedId, storedProfile, storedNutrition, storedWorkout, onboarded, storedMealPlan, storedRecentFoods] =
+      const [storedId, storedProfile, storedNutrition, storedWorkout, onboarded, storedMealPlan, storedRecentFoods, storedAuth] =
         await Promise.all([
           AsyncStorage.getItem("@fitpro/userId"),
           AsyncStorage.getItem("@fitpro/profile"),
@@ -130,6 +133,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem("@fitpro/isOnboarded"),
           AsyncStorage.getItem("@fitpro/dailyMealPlan"),
           AsyncStorage.getItem("@fitpro/recentFoods"),
+          AsyncStorage.getItem("@fitpro/isAuthorized"),
         ]);
 
       let id = storedId;
@@ -139,7 +143,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setUserId(id);
 
-      if (storedProfile) setProfileState(JSON.parse(storedProfile));
+      if (storedProfile) {
+        const parsed = JSON.parse(storedProfile);
+        setProfileState(parsed);
+        if (parsed.isPremium) {
+          setIsAuthorized(true);
+        }
+      }
       if (storedNutrition) setNutritionPlanState(JSON.parse(storedNutrition));
       if (storedWorkout) setActiveWorkoutState(JSON.parse(storedWorkout));
       if (storedRecentFoods) setRecentFoods(JSON.parse(storedRecentFoods));
@@ -151,12 +161,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setIsOnboarded(onboarded === "true");
+      if (storedAuth === "true") setIsAuthorized(true);
     } catch (e) {
       console.error("Failed to load app data", e);
     } finally {
       setIsLoading(false);
     }
   }
+
+  const grantAccess = useCallback(async () => {
+    setIsAuthorized(true);
+    await AsyncStorage.setItem("@fitpro/isAuthorized", "true");
+  }, []);
 
   const setProfile = useCallback(async (newProfile: UserProfile) => {
     setProfileState(newProfile);
@@ -200,11 +216,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const redeemCode = useCallback(async (code: string): Promise<boolean> => {
     const VALID_CODE = "AdvancedVitality123";
     if (code.trim() === VALID_CODE) {
+      await AsyncStorage.setItem("@fitpro/isAuthorized", "true");
+      await AsyncStorage.setItem("@fitpro/accessCode", code.trim());
+      setIsAuthorized(true);
       if (profile) {
         const updated = { ...profile, isPremium: true };
         setProfileState(updated);
         await AsyncStorage.setItem("@fitpro/profile", JSON.stringify(updated));
-        await AsyncStorage.setItem("@fitpro/accessCode", code.trim());
       }
       return true;
     }
@@ -217,6 +235,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const resp = await fetch(`${BASE_URL}/api/stripe/subscription?userId=${userId}`);
       if (resp.ok) {
         const data = await resp.json();
+        if (data.isActive) {
+          setIsAuthorized(true);
+          await AsyncStorage.setItem("@fitpro/isAuthorized", "true");
+        }
         if (profile && data.isActive !== profile.isPremium) {
           const updated = { ...profile, isPremium: data.isActive };
           setProfileState(updated);
@@ -237,6 +259,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeWorkout,
         isLoading,
         isOnboarded,
+        isAuthorized,
         setProfile,
         setNutritionPlan,
         setDailyMealPlan,
@@ -244,6 +267,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         completeOnboarding,
         refreshSubscription,
         redeemCode,
+        grantAccess,
       }}
     >
       {children}
