@@ -308,54 +308,56 @@ export default function NutritionScreen() {
             </View>
           </View>
 
-          {!nutritionPlan ? (
-            <View>
-              <Text style={{ color: "#94A3B8", fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 8 }}>
-                Meals per day
-              </Text>
-              <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
-                {([3, 4, 5] as const).map(n => (
-                  <Pressable
-                    key={n}
-                    onPress={() => setMealsPerDay(n)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 10,
-                      borderRadius: 10,
-                      alignItems: "center",
-                      backgroundColor: mealsPerDay === n ? "#3B82F6" : colors.card,
-                      borderWidth: 1,
-                      borderColor: mealsPerDay === n ? "#3B82F6" : "#1E293B",
-                    }}
-                  >
-                    <Text style={{
-                      color: mealsPerDay === n ? "#FFFFFF" : "#94A3B8",
-                      fontSize: 15,
-                      fontFamily: mealsPerDay === n ? "Inter_700Bold" : "Inter_500Medium",
-                    }}>
-                      {n} meals
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable
-                onPress={handleGeneratePlan}
-                disabled={generating || !profile}
-                style={[styles.generatePlanBtn, (generating || !profile) && { opacity: 0.6 }]}
-              >
-                {generating ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <ActivityIndicator color="#3B82F6" size="small" />
-                    <Text style={styles.generatePlanBtnText}>Generating with AI...</Text>
-                  </View>
-                ) : (
-                  <>
-                    <Feather name="zap" size={16} color="#3B82F6" />
-                    <Text style={styles.generatePlanBtnText}>Generate My Nutrition Plan</Text>
-                  </>
-                )}
-              </Pressable>
+          {/* Meals per day — always visible */}
+          <View style={{ marginBottom: 14 }}>
+            <Text style={{ color: "#94A3B8", fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 8 }}>
+              Meals per day
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {([3, 4, 5] as const).map(n => (
+                <Pressable
+                  key={n}
+                  onPress={() => setMealsPerDay(n)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                    alignItems: "center",
+                    backgroundColor: mealsPerDay === n ? "#3B82F6" : colors.card,
+                    borderWidth: 1,
+                    borderColor: mealsPerDay === n ? "#3B82F6" : "#1E293B",
+                  }}
+                >
+                  <Text style={{
+                    color: mealsPerDay === n ? "#FFFFFF" : "#94A3B8",
+                    fontSize: 15,
+                    fontFamily: mealsPerDay === n ? "Inter_700Bold" : "Inter_500Medium",
+                  }}>
+                    {n} meals
+                  </Text>
+                </Pressable>
+              ))}
             </View>
+          </View>
+
+          {!nutritionPlan ? (
+            <Pressable
+              onPress={handleGeneratePlan}
+              disabled={generating || !profile}
+              style={[styles.generatePlanBtn, (generating || !profile) && { opacity: 0.6 }]}
+            >
+              {generating ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <ActivityIndicator color="#3B82F6" size="small" />
+                  <Text style={styles.generatePlanBtnText}>Generating with AI...</Text>
+                </View>
+              ) : (
+                <>
+                  <Feather name="zap" size={16} color="#3B82F6" />
+                  <Text style={styles.generatePlanBtnText}>Generate My Nutrition Plan</Text>
+                </>
+              )}
+            </Pressable>
           ) : (
             <View style={{ marginBottom: 4 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
