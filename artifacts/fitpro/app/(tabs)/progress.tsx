@@ -6,6 +6,7 @@ import {
   Alert,
   Dimensions,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -61,53 +62,53 @@ export default function ProgressScreen() {
   }
 
   async function handleAddPhoto() {
-    const [cameraPerm, mediaPerm] = await Promise.all([
-      ImagePicker.requestCameraPermissionsAsync(),
-      ImagePicker.requestMediaLibraryPermissionsAsync(),
-    ]);
-
-    const canCamera = cameraPerm.granted;
-    const canLibrary = mediaPerm.granted;
-
-    if (!canCamera && !canLibrary) {
-      Alert.alert("Permission needed", "Please allow camera or photo library access in your device settings.");
+    if (Platform.OS === "web") {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsEditing: true,
+        aspect: [3, 4],
+        quality: 0.7,
+      });
+      if (!result.canceled && result.assets[0]) {
+        confirmPhoto(result.assets[0].uri);
+      }
       return;
     }
 
-    const buttons: any[] = [];
-    if (canCamera) {
-      buttons.push({
+    Alert.alert("Add Progress Photo", "Choose source", [
+      {
         text: "Camera",
         onPress: async () => {
+          const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+          if (!granted) {
+            Alert.alert("Permission needed", "Enable camera access in your device Settings.");
+            return;
+          }
           const result = await ImagePicker.launchCameraAsync({
             allowsEditing: true,
             aspect: [3, 4],
             quality: 0.7,
           });
-          if (!result.canceled && result.assets[0]) {
-            confirmPhoto(result.assets[0].uri);
-          }
+          if (!result.canceled && result.assets[0]) confirmPhoto(result.assets[0].uri);
         },
-      });
-    }
-    if (canLibrary) {
-      buttons.push({
+      },
+      {
         text: "Photo Library",
         onPress: async () => {
+          const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (!granted) {
+            Alert.alert("Permission needed", "Enable photo library access in your device Settings.");
+            return;
+          }
           const result = await ImagePicker.launchImageLibraryAsync({
             allowsEditing: true,
             aspect: [3, 4],
             quality: 0.7,
           });
-          if (!result.canceled && result.assets[0]) {
-            confirmPhoto(result.assets[0].uri);
-          }
+          if (!result.canceled && result.assets[0]) confirmPhoto(result.assets[0].uri);
         },
-      });
-    }
-    buttons.push({ text: "Cancel", style: "cancel" });
-
-    Alert.alert("Add Progress Photo", "Choose source", buttons);
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
   }
 
   async function confirmPhoto(uri: string) {
