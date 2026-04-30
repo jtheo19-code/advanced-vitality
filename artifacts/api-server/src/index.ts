@@ -34,10 +34,21 @@ async function initStripe() {
 
 await initStripe();
 
-app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
-  logger.info({ port }, "Server listening");
-});
+function startServer(retries = 3): void {
+  const server = app.listen(port, () => {
+    logger.info({ port }, "Server listening");
+  });
+
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE" && retries > 0) {
+      logger.warn({ port, retries }, "Port in use, retrying after delay...");
+      server.close();
+      setTimeout(() => startServer(retries - 1), 1500);
+    } else {
+      logger.error({ err }, "Error listening on port");
+      process.exit(1);
+    }
+  });
+}
+
+startServer();
