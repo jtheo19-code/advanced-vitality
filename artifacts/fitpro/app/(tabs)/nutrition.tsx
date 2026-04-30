@@ -88,6 +88,7 @@ export default function NutritionScreen() {
       }
     }
     setGenerating(true);
+    generateNutrition.reset();
     generateNutrition.mutate({
       data: {
         userId: userId ?? "",
