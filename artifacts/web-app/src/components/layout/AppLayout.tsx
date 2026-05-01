@@ -1,10 +1,11 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Home, Dumbbell, Utensils, TrendingUp, MoreHorizontal } from "lucide-react";
+import { Home, Dumbbell, Activity, Utensils, TrendingUp, MoreHorizontal } from "lucide-react";
 
 const tabs = [
   { name: "Home", href: "/home", icon: Home },
   { name: "Workouts", href: "/workouts", icon: Dumbbell },
+  { name: "Cardio", href: "/cardio", icon: Activity },
   { name: "Nutrition", href: "/nutrition", icon: Utensils },
   { name: "Progress", href: "/progress", icon: TrendingUp },
   { name: "More", href: "/more", icon: MoreHorizontal },

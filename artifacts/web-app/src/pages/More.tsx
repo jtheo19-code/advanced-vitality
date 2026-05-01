@@ -4,7 +4,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Droplets, FileText, Activity, Users, Settings, CreditCard, ChevronRight, User } from "lucide-react";
+import { Droplets, FileText, Users, Settings, CreditCard, ChevronRight, User } from "lucide-react";
 
 export default function More() {
   const { state, setAuthorized } = useAppContext();
@@ -18,7 +18,6 @@ export default function More() {
     { title: "My Profile", icon: User, href: "/profile", color: "text-blue-500", bg: "bg-blue-50" },
     { title: "Supplement Stack", icon: Droplets, href: "/supplements", color: "text-blue-500", bg: "bg-blue-50" },
     { title: "Lab Analyzer", icon: FileText, href: "/labs", color: "text-purple-500", bg: "bg-purple-50" },
-    { title: "Cardio Plan", icon: Activity, href: "/cardio", color: "text-rose-500", bg: "bg-rose-50" },
     { title: "Community", icon: Users, href: "/community", color: "text-orange-500", bg: "bg-orange-50" },
     { title: "Subscription", icon: CreditCard, href: "/subscription", color: "text-green-500", bg: "bg-green-50" },
   ];
