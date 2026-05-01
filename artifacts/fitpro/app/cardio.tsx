@@ -22,7 +22,7 @@ const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
   : "";
 
 const CARDIO_TYPES = [
-  { id: "mixed", label: "Mixed", icon: "shuffle", color: "#14B8A6", desc: "Balanced combination of all types" },
+  { id: "mixed", label: "Mixed", icon: "shuffle", color: "#06B6D4", desc: "Balanced combination of all types" },
   { id: "hiit", label: "HIIT", icon: "zap", color: "#F59E0B", desc: "High Intensity Intervals" },
   { id: "zone2", label: "Zone 2", icon: "heart", color: "#22C55E", desc: "Aerobic base building" },
   { id: "liss", label: "LISS", icon: "activity", color: "#8B5CF6", desc: "Low Intensity Steady State" },
@@ -34,8 +34,8 @@ const TYPE_COLORS: Record<string, string> = {
   "HIIT": "#F59E0B",
   "LISS": "#8B5CF6",
   "NEAT": "#EC4899",
-  "Rest": "#6EA8A4",
-  "Active Recovery": "#14B8A6",
+  "Rest": "#64748B",
+  "Active Recovery": "#06B6D4",
 };
 
 interface CardioPlan {
@@ -127,14 +127,14 @@ export default function CardioScreen() {
     for (const [key, color] of Object.entries(TYPE_COLORS)) {
       if (type.toLowerCase().includes(key.toLowerCase())) return color;
     }
-    return "#14B8A6";
+    return "#06B6D4";
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Feather name="arrow-left" size={22} color="#F0FDFA" />
+          <Feather name="arrow-left" size={22} color="#0F172A" />
         </Pressable>
         <Text style={styles.headerTitle}>Cardio Plan</Text>
         <View style={{ width: 40 }} />
@@ -152,7 +152,7 @@ export default function CardioScreen() {
               <Text style={styles.statLabel}>Daily Steps</Text>
             </View>
             <View style={[styles.statCard, { backgroundColor: colors.card }]}>
-              <Feather name="clock" size={20} color="#14B8A6" />
+              <Feather name="clock" size={20} color="#06B6D4" />
               <Text style={styles.statValue}>{plan.weeklyCardioMinutes}</Text>
               <Text style={styles.statLabel}>Weekly Mins</Text>
             </View>
@@ -196,7 +196,7 @@ export default function CardioScreen() {
           style={({ pressed }) => [styles.generateBtn, { opacity: pressed || loading ? 0.7 : 1 }]}
         >
           <LinearGradient
-            colors={["#14B8A6", "#22C55E"]}
+            colors={["#06B6D4", "#22C55E"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.generateBtnInner}
@@ -242,7 +242,7 @@ export default function CardioScreen() {
                       <Text style={{ color: "#F59E0B", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
                         ~{day.caloriesBurned}
                       </Text>
-                      <Text style={{ color: "#8EAAA7", fontSize: 10, fontFamily: "Inter_400Regular" }}>kcal</Text>
+                      <Text style={{ color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular" }}>kcal</Text>
                     </View>
                   </View>
                 );
@@ -262,9 +262,9 @@ export default function CardioScreen() {
                       <Text style={styles.hiitLabel}>Rest</Text>
                       <Text style={[styles.hiitValue, { color: "#22C55E" }]}>{plan.hiitProtocol.rest}</Text>
                     </View>
-                    <View style={[styles.hiitStat, { backgroundColor: "#14B8A622" }]}>
+                    <View style={[styles.hiitStat, { backgroundColor: "#06B6D422" }]}>
                       <Text style={styles.hiitLabel}>Rounds</Text>
-                      <Text style={[styles.hiitValue, { color: "#14B8A6" }]}>{plan.hiitProtocol.rounds}</Text>
+                      <Text style={[styles.hiitValue, { color: "#06B6D4" }]}>{plan.hiitProtocol.rounds}</Text>
                     </View>
                   </View>
                   <Text style={styles.hiitExTitle}>Exercises:</Text>
@@ -280,9 +280,9 @@ export default function CardioScreen() {
             )}
 
             {plan.notes && (
-              <View style={[styles.notesCard, { backgroundColor: "#14B8A611" }]}>
-                <Feather name="info" size={16} color="#14B8A6" style={{ marginRight: 8, marginTop: 2 }} />
-                <Text style={{ color: "#5EEAD4", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 19 }}>{plan.notes}</Text>
+              <View style={[styles.notesCard, { backgroundColor: "#06B6D411" }]}>
+                <Feather name="info" size={16} color="#06B6D4" style={{ marginRight: 8, marginTop: 2 }} />
+                <Text style={{ color: "#0D9488", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 19 }}>{plan.notes}</Text>
               </View>
             )}
 
@@ -295,7 +295,7 @@ export default function CardioScreen() {
                       <View style={[styles.tipBullet, { backgroundColor: "#22C55E22" }]}>
                         <Text style={{ color: "#22C55E", fontSize: 11, fontFamily: "Inter_700Bold" }}>{i + 1}</Text>
                       </View>
-                      <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 19 }}>{tip}</Text>
+                      <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 19 }}>{tip}</Text>
                     </View>
                   ))}
                 </View>
@@ -306,9 +306,9 @@ export default function CardioScreen() {
 
         {!plan && !loading && (
           <View style={styles.emptyState}>
-            <Feather name="activity" size={52} color="#1B3533" style={{ marginBottom: 16 }} />
-            <Text style={{ color: "#6EA8A4", fontSize: 16, fontFamily: "Inter_600SemiBold", marginBottom: 8 }}>No Cardio Plan Yet</Text>
-            <Text style={{ color: "#1B3533", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 19 }}>
+            <Feather name="activity" size={52} color="#D1E9E6" style={{ marginBottom: 16 }} />
+            <Text style={{ color: "#64748B", fontSize: 16, fontFamily: "Inter_600SemiBold", marginBottom: 8 }}>No Cardio Plan Yet</Text>
+            <Text style={{ color: "#D1E9E6", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 19 }}>
               Select your preferred cardio style above and tap "Generate AI Cardio Plan" to get a personalized weekly schedule.
             </Text>
           </View>
@@ -320,17 +320,17 @@ export default function CardioScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 16 },
-  headerTitle: { color: "#F0FDFA", fontSize: 20, fontFamily: "Inter_700Bold" },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#0C1918", justifyContent: "center", alignItems: "center" },
+  headerTitle: { color: "#0F172A", fontSize: 20, fontFamily: "Inter_700Bold" },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", justifyContent: "center", alignItems: "center" },
   statsRow: { flexDirection: "row", gap: 10, marginTop: 4, marginBottom: 20 },
   statCard: { flex: 1, borderRadius: 14, padding: 14, alignItems: "center", gap: 6 },
-  statValue: { color: "#F0FDFA", fontSize: 18, fontFamily: "Inter_700Bold" },
-  statLabel: { color: "#8EAAA7", fontSize: 10, fontFamily: "Inter_400Regular" },
-  sectionTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  statValue: { color: "#0F172A", fontSize: 18, fontFamily: "Inter_700Bold" },
+  statLabel: { color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular" },
+  sectionTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
   typeCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "transparent" },
   typeIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center" },
-  typeLabel: { color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  typeDesc: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  typeLabel: { color: "#0F172A", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  typeDesc: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
   generateBtn: { borderRadius: 16, overflow: "hidden", marginBottom: 24 },
   generateBtnInner: { paddingVertical: 18, alignItems: "center" },
   generateBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
@@ -338,15 +338,15 @@ const styles = StyleSheet.create({
   dayBadge: { width: 48, height: 48, borderRadius: 12, justifyContent: "center", alignItems: "center" },
   dayText: { fontSize: 12, fontFamily: "Inter_700Bold" },
   typePill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  dayDuration: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" },
-  dayDesc: { color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
-  dayIntensity: { color: "#6EA8A4", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  dayDuration: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" },
+  dayDesc: { color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  dayIntensity: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
   hiitCard: { borderRadius: 16, padding: 16, marginBottom: 20 },
   hiitRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
   hiitStat: { flex: 1, borderRadius: 12, padding: 12, alignItems: "center" },
-  hiitLabel: { color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular", marginBottom: 4 },
+  hiitLabel: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginBottom: 4 },
   hiitValue: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  hiitExTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  hiitExTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold" },
   exPill: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   notesCard: { flexDirection: "row", borderRadius: 12, padding: 14, marginBottom: 16 },
   tipBullet: { width: 24, height: 24, borderRadius: 12, justifyContent: "center", alignItems: "center", flexShrink: 0 },

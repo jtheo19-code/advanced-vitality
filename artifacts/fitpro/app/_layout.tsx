@@ -28,10 +28,10 @@ function RootLayoutNav() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: "#0C1918" },
-        headerTintColor: "#F0FDFA",
+        headerStyle: { backgroundColor: "#FFFFFF" },
+        headerTintColor: "#0F172A",
         headerBackTitle: "Back",
-        contentStyle: { backgroundColor: "#060D0C" },
+        contentStyle: { backgroundColor: "#F5F9F8" },
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

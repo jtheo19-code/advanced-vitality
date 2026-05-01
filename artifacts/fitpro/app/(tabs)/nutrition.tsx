@@ -135,15 +135,15 @@ export default function NutritionScreen() {
             <Text style={styles.cardLabel}>Your Daily Targets</Text>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginBottom: 12 }}>
               <Text style={styles.bigNumber}>{nutritionPlan.calories}</Text>
-              <Text style={{ color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_500Medium" }}>kcal / day</Text>
+              <Text style={{ color: "#64748B", fontSize: 14, fontFamily: "Inter_500Medium" }}>kcal / day</Text>
             </View>
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <MacroChip label="Protein" value={nutritionPlan.protein} color="#14B8A6" unit="g" />
+              <MacroChip label="Protein" value={nutritionPlan.protein} color="#06B6D4" unit="g" />
               <MacroChip label="Carbs" value={nutritionPlan.carbs} color="#F59E0B" unit="g" />
               <MacroChip label="Fat" value={nutritionPlan.fat} color="#EF4444" unit="g" />
             </View>
             {nutritionPlan.tdee != null && (
-              <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 10 }}>
+              <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 10 }}>
                 TDEE: {nutritionPlan.tdee} kcal
                 {(nutritionPlan.deficit ?? 0) < 0
                   ? ` · ${Math.abs(nutritionPlan.deficit ?? 0)} kcal deficit`
@@ -157,7 +157,7 @@ export default function NutritionScreen() {
 
         {/* Meals per day selector */}
         <View style={{ marginBottom: 14 }}>
-          <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 8 }}>
+          <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 8 }}>
             Meals per day
           </Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -170,13 +170,13 @@ export default function NutritionScreen() {
                   paddingVertical: 10,
                   borderRadius: 10,
                   alignItems: "center",
-                  backgroundColor: mealsPerDay === n ? "#14B8A6" : colors.card,
+                  backgroundColor: mealsPerDay === n ? "#06B6D4" : colors.card,
                   borderWidth: 1,
-                  borderColor: mealsPerDay === n ? "#14B8A6" : "#1E293B",
+                  borderColor: mealsPerDay === n ? "#06B6D4" : "#1E293B",
                 }}
               >
                 <Text style={{
-                  color: mealsPerDay === n ? "#FFFFFF" : "#8EAAA7",
+                  color: mealsPerDay === n ? "#FFFFFF" : "#64748B",
                   fontSize: 15,
                   fontFamily: mealsPerDay === n ? "Inter_700Bold" : "Inter_500Medium",
                 }}>
@@ -212,7 +212,7 @@ export default function NutritionScreen() {
               onPress={() => router.push("/custom-macros")}
               style={styles.secondaryBtn}
             >
-              <Feather name="sliders" size={15} color="#14B8A6" />
+              <Feather name="sliders" size={15} color="#06B6D4" />
               <Text style={styles.secondaryBtnText}>Use Custom Macros</Text>
             </Pressable>
           </View>
@@ -232,7 +232,7 @@ export default function NutritionScreen() {
                 onPress={() => router.push("/custom-macros")}
                 style={styles.actionBtnBlue}
               >
-                <Feather name="sliders" size={14} color="#14B8A6" />
+                <Feather name="sliders" size={14} color="#06B6D4" />
                 <Text style={styles.actionBtnBlueText}>Custom Macros</Text>
               </Pressable>
 
@@ -260,8 +260,8 @@ export default function NutritionScreen() {
 
             {meals.length === 0 && !refreshing && (
               <View style={[styles.emptyMeals, { backgroundColor: colors.card }]}>
-                <Feather name="coffee" size={28} color="#1B3533" />
-                <Text style={{ color: "#8EAAA7", fontFamily: "Inter_500Medium", fontSize: 13, marginTop: 8 }}>
+                <Feather name="coffee" size={28} color="#D1E9E6" />
+                <Text style={{ color: "#64748B", fontFamily: "Inter_500Medium", fontSize: 13, marginTop: 8 }}>
                   No meal plan yet — tap "New Meals" to generate one
                 </Text>
               </View>
@@ -285,12 +285,12 @@ export default function NutritionScreen() {
                       </View>
                       <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
                         <Text style={styles.mealMacro}>{meal.calories} kcal</Text>
-                        <Text style={[styles.mealMacro, { color: "#14B8A6" }]}>P {meal.protein}g</Text>
+                        <Text style={[styles.mealMacro, { color: "#06B6D4" }]}>P {meal.protein}g</Text>
                         <Text style={[styles.mealMacro, { color: "#F59E0B" }]}>C {meal.carbs}g</Text>
                         <Text style={[styles.mealMacro, { color: "#EF4444" }]}>F {meal.fat}g</Text>
                       </View>
                     </View>
-                    <Feather name={isExpanded ? "chevron-up" : "chevron-down"} size={18} color="#8EAAA7" />
+                    <Feather name={isExpanded ? "chevron-up" : "chevron-down"} size={18} color="#64748B" />
                   </View>
 
                   {isExpanded && (
@@ -325,13 +325,13 @@ export default function NutritionScreen() {
 
             {nutritionPlan?.notes && nutritionPlan.notes.length > 0 && (
               <View style={[styles.notesCard, { backgroundColor: colors.card }]}>
-                <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+                <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
                   Nutrition Notes
                 </Text>
                 {nutritionPlan.notes.map((note: string, i: number) => (
                   <View key={i} style={{ flexDirection: "row", gap: 8, marginBottom: 4 }}>
-                    <Text style={{ color: "#14B8A6", fontSize: 12 }}>•</Text>
-                    <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 }}>{note}</Text>
+                    <Text style={{ color: "#06B6D4", fontSize: 12 }}>•</Text>
+                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 }}>{note}</Text>
                   </View>
                 ))}
               </View>
@@ -349,39 +349,39 @@ function MacroChip({ label, value, color, unit }: { label: string; value: number
   return (
     <View style={{ flex: 1, backgroundColor: color + "18", borderRadius: 10, padding: 10, alignItems: "center" }}>
       <Text style={{ color, fontSize: 18, fontFamily: "Inter_700Bold" }}>{value}{unit}</Text>
-      <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 }}>{label}</Text>
+      <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 }}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screenTitle: { color: "#F0FDFA", fontSize: 24, fontFamily: "Inter_700Bold", marginBottom: 20 },
-  sectionTitle: { color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" },
+  screenTitle: { color: "#0F172A", fontSize: 24, fontFamily: "Inter_700Bold", marginBottom: 20 },
+  sectionTitle: { color: "#0F172A", fontSize: 16, fontFamily: "Inter_700Bold" },
   macroCard: { borderRadius: 16, padding: 16, marginBottom: 14 },
-  cardLabel: { color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 },
-  bigNumber: { color: "#F0FDFA", fontSize: 38, fontFamily: "Inter_700Bold" },
-  primaryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#14B8A6", borderRadius: 14, padding: 16 },
+  cardLabel: { color: "#64748B", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 },
+  bigNumber: { color: "#0F172A", fontSize: 38, fontFamily: "Inter_700Bold" },
+  primaryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#06B6D4", borderRadius: 14, padding: 16 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Inter_700Bold" },
-  secondaryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#14B8A611", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#14B8A622" },
-  secondaryBtnText: { color: "#14B8A6", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  secondaryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#06B6D411", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#06B6D422" },
+  secondaryBtnText: { color: "#06B6D4", fontSize: 14, fontFamily: "Inter_600SemiBold" },
   actionBtnRed: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#EF444415", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#EF444430" },
   actionBtnRedText: { color: "#EF4444", fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  actionBtnBlue: { flex: 1.4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#14B8A615", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#14B8A630" },
-  actionBtnBlueText: { color: "#14B8A6", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  actionBtnBlue: { flex: 1.4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#06B6D415", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#06B6D430" },
+  actionBtnBlueText: { color: "#06B6D4", fontSize: 13, fontFamily: "Inter_600SemiBold" },
   actionBtnGreen: { flex: 1.3, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#22C55E15", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#22C55E30" },
   actionBtnGreenText: { color: "#22C55E", fontSize: 13, fontFamily: "Inter_600SemiBold" },
   varietyBanner: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderRadius: 10, padding: 10, marginBottom: 10 },
   varietyBannerText: { color: "#22C55E", fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 },
-  varietyHint: { color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 8, marginBottom: 4, fontStyle: "italic" },
+  varietyHint: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 8, marginBottom: 4, fontStyle: "italic" },
   mealCard: { borderRadius: 14, padding: 14, marginBottom: 8 },
   mealCardHeader: { flexDirection: "row", alignItems: "center" },
-  mealCardName: { color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  mealCardTime: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" },
-  mealMacro: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_500Medium" },
+  mealCardName: { color: "#0F172A", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  mealCardTime: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" },
+  mealMacro: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" },
   foodRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 8 },
-  foodDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: "#14B8A6", marginTop: 6 },
-  foodItem: { color: "#F0FDFA", fontSize: 13, fontFamily: "Inter_500Medium" },
-  foodPortion: { color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  foodDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: "#06B6D4", marginTop: 6 },
+  foodItem: { color: "#0F172A", fontSize: 13, fontFamily: "Inter_500Medium" },
+  foodPortion: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
   foodCalories: { color: "#F59E0B", fontSize: 12, fontFamily: "Inter_600SemiBold", minWidth: 55, textAlign: "right" },
   microbiomeTip: { flexDirection: "row", alignItems: "flex-start", gap: 6, borderRadius: 8, padding: 8, marginTop: 8 },
   microbiomeTipText: { color: "#22C55E", fontSize: 11, fontFamily: "Inter_400Regular", flex: 1, fontStyle: "italic" },

@@ -120,7 +120,7 @@ export default function SubscriptionScreen() {
           <Text style={{ color: "#22C55E", fontSize: 22, fontFamily: "Inter_700Bold", marginBottom: 8 }}>
             Full Access Active
           </Text>
-          <Text style={{ color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20 }}>
+          <Text style={{ color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20 }}>
             You have complete access to all Advanced Vitality features.
           </Text>
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
@@ -138,7 +138,7 @@ export default function SubscriptionScreen() {
       showsVerticalScrollIndicator={false}
     >
       <LinearGradient
-        colors={["#062219", "#060D0C"]}
+        colors={["#0891B2", "#06B6D4"]}
         style={styles.hero}
       >
         <Image
@@ -163,19 +163,19 @@ export default function SubscriptionScreen() {
                 <Feather name="key" size={16} color="#22C55E" />
               </View>
               <View>
-                <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>Have an access code?</Text>
-                <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" }}>Provided by your HRT or GLP-1 provider</Text>
+                <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>Have an access code?</Text>
+                <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>Provided by your HRT or GLP-1 provider</Text>
               </View>
             </View>
-            <Feather name={showCodeEntry ? "chevron-up" : "chevron-down"} size={18} color="#8EAAA7" />
+            <Feather name={showCodeEntry ? "chevron-up" : "chevron-down"} size={18} color="#64748B" />
           </Pressable>
 
           {showCodeEntry && (
             <View style={{ marginTop: 16 }}>
               <TextInput
-                style={[styles.codeInput, { backgroundColor: colors.background, color: "#F0FDFA", borderColor: colors.border }]}
+                style={[styles.codeInput, { backgroundColor: colors.background, color: "#0F172A", borderColor: colors.border }]}
                 placeholder="Enter access code"
-                placeholderTextColor="#8EAAA7"
+                placeholderTextColor="#64748B"
                 value={codeInput}
                 onChangeText={setCodeInput}
                 autoCapitalize="none"
@@ -199,18 +199,18 @@ export default function SubscriptionScreen() {
         <View style={[styles.priceCard, { backgroundColor: colors.card, marginTop: 12 }]}>
           {loadingProducts ? (
             <View style={{ alignItems: "center", padding: 20 }}>
-              <ActivityIndicator color="#14B8A6" size="small" />
-              <Text style={{ color: "#8EAAA7", marginTop: 8, fontFamily: "Inter_400Regular" }}>Loading plans...</Text>
+              <ActivityIndicator color="#06B6D4" size="small" />
+              <Text style={{ color: "#64748B", marginTop: 8, fontFamily: "Inter_400Regular" }}>Loading plans...</Text>
             </View>
           ) : price ? (
             <View style={{ alignItems: "center" }}>
               <View style={[styles.priceBadge, { backgroundColor: "#22C55E22" }]}>
                 <Text style={{ color: "#22C55E", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>MONTHLY PLAN</Text>
               </View>
-              <Text style={{ color: "#F0FDFA", fontSize: 36, fontFamily: "Inter_700Bold", marginTop: 12 }}>
+              <Text style={{ color: "#0F172A", fontSize: 36, fontFamily: "Inter_700Bold", marginTop: 12 }}>
                 {formatPrice(price.unit_amount, price.currency)}
               </Text>
-              <Text style={{ color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 4 }}>
+              <Text style={{ color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 4 }}>
                 per month
               </Text>
               <Text style={{ color: "#22C55E", fontSize: 13, fontFamily: "Inter_500Medium" }}>
@@ -219,7 +219,7 @@ export default function SubscriptionScreen() {
             </View>
           ) : (
             <View style={{ alignItems: "center", padding: 20 }}>
-              <Text style={{ color: "#F0FDFA", fontSize: 28, fontFamily: "Inter_700Bold" }}>$9.99/mo</Text>
+              <Text style={{ color: "#0F172A", fontSize: 28, fontFamily: "Inter_700Bold" }}>$9.99/mo</Text>
             </View>
           )}
         </View>
@@ -232,7 +232,7 @@ export default function SubscriptionScreen() {
                 <View style={[styles.featureIcon, { backgroundColor: "#22C55E22" }]}>
                   <Feather name={f.icon as any} size={16} color="#22C55E" />
                 </View>
-                <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_400Regular", flex: 1 }}>
+                <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_400Regular", flex: 1 }}>
                   {f.text}
                 </Text>
               </View>
@@ -282,12 +282,12 @@ const styles = StyleSheet.create({
   redeemBtnText: { color: "#000000", fontSize: 14, fontFamily: "Inter_700Bold" },
   priceCard: { borderRadius: 20, padding: 24, alignItems: "center" },
   priceBadge: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 },
-  featuresTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 14 },
+  featuresTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 14 },
   featureIcon: { width: 36, height: 36, borderRadius: 18, justifyContent: "center", alignItems: "center" },
   subscribeBtn: { borderRadius: 16, overflow: "hidden", marginBottom: 12 },
   subscribeBtnInner: { paddingVertical: 18, alignItems: "center" },
   subscribeBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
-  legalText: { color: "#4A7B77", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 16 },
+  legalText: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 16 },
   premiumCard: { borderRadius: 20, padding: 32, alignItems: "center", width: "100%" },
   backBtn: { marginTop: 20, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12, backgroundColor: "#22C55E22" },
 });

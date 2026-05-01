@@ -112,7 +112,7 @@ export default function CustomMacrosScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={20} color="#8EAAA7" />
+          <Feather name="arrow-left" size={20} color="#64748B" />
           <Text style={styles.backText}>Nutrition</Text>
         </Pressable>
 
@@ -130,7 +130,7 @@ export default function CustomMacrosScreen() {
               value={protein}
               onChange={setProtein}
               placeholder="150"
-              color="#14B8A6"
+              color="#06B6D4"
             />
             <MacroField
               label="Carbs"
@@ -171,19 +171,19 @@ export default function CustomMacrosScreen() {
                 style={[
                   styles.mealCountBtn,
                   mealsPerDay === n
-                    ? { backgroundColor: "#14B8A6", borderColor: "#14B8A6" }
+                    ? { backgroundColor: "#06B6D4", borderColor: "#06B6D4" }
                     : { backgroundColor: colors.background, borderColor: "#1E293B" },
                 ]}
               >
                 <Text style={[
                   styles.mealCountNum,
-                  { color: mealsPerDay === n ? "#FFFFFF" : "#8EAAA7" },
+                  { color: mealsPerDay === n ? "#FFFFFF" : "#64748B" },
                 ]}>
                   {n}
                 </Text>
                 <Text style={[
                   styles.mealCountLabel,
-                  { color: mealsPerDay === n ? "#CCFBF1" : "#6EA8A4" },
+                  { color: mealsPerDay === n ? "#CFFAFE" : "#64748B" },
                 ]}>
                   meals
                 </Text>
@@ -234,11 +234,11 @@ function MacroField({
       <Text style={[styles.macroFieldLabel, { color }]}>{label}</Text>
       <View style={[styles.macroInputWrapper, { backgroundColor: colors.background, borderColor: "#1E293B" }]}>
         <TextInput
-          style={[styles.macroInput, { color: "#F0FDFA" }]}
+          style={[styles.macroInput, { color: "#0F172A" }]}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor="#2A5550"
+          placeholderTextColor="#94A3B8"
           keyboardType="decimal-pad"
           returnKeyType="done"
           maxLength={6}
@@ -251,24 +251,24 @@ function MacroField({
 
 const styles = StyleSheet.create({
   backBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 20 },
-  backText: { color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_500Medium" },
-  title: { color: "#F0FDFA", fontSize: 26, fontFamily: "Inter_700Bold", marginBottom: 6 },
-  subtitle: { color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20, marginBottom: 24 },
+  backText: { color: "#64748B", fontSize: 14, fontFamily: "Inter_500Medium" },
+  title: { color: "#0F172A", fontSize: 26, fontFamily: "Inter_700Bold", marginBottom: 6 },
+  subtitle: { color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20, marginBottom: 24 },
   card: { borderRadius: 16, padding: 16, marginBottom: 16 },
-  cardSectionLabel: { color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 14 },
+  cardSectionLabel: { color: "#64748B", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 14 },
   inputsGrid: { flexDirection: "row", gap: 12, marginBottom: 14 },
   macroField: { flex: 1, gap: 8 },
   macroFieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   macroInputWrapper: { borderRadius: 12, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 4 },
   macroInput: { flex: 1, fontSize: 22, fontFamily: "Inter_700Bold", textAlign: "center", minWidth: 0 },
-  macroUnit: { color: "#6EA8A4", fontSize: 12, fontFamily: "Inter_500Medium", alignSelf: "flex-end", paddingBottom: 2 },
+  macroUnit: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium", alignSelf: "flex-end", paddingBottom: 2 },
   calorieRow: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11 },
-  calorieLabel: { color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 },
+  calorieLabel: { color: "#64748B", fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 },
   calorieValue: { color: "#22C55E", fontSize: 16, fontFamily: "Inter_700Bold" },
   mealCountBtn: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: "center", borderWidth: 1.5 },
   mealCountNum: { fontSize: 20, fontFamily: "Inter_700Bold" },
   mealCountLabel: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
-  generateBtn: { backgroundColor: "#14B8A6", borderRadius: 16, paddingVertical: 17, alignItems: "center", justifyContent: "center", marginBottom: 14, marginTop: 4 },
+  generateBtn: { backgroundColor: "#06B6D4", borderRadius: 16, paddingVertical: 17, alignItems: "center", justifyContent: "center", marginBottom: 14, marginTop: 4 },
   generateBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
-  hint: { color: "#6EA8A4", fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 18 },
+  hint: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 18 },
 });

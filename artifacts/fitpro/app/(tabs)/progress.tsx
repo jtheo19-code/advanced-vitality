@@ -241,7 +241,7 @@ export default function ProgressScreen() {
                 onPress={() => { setCompareMode(!compareMode); setSelectedIds([]); }}
                 style={[styles.iconBtn, { backgroundColor: compareMode ? "#8B5CF622" : colors.card }]}
               >
-                <Feather name="columns" size={16} color={compareMode ? "#8B5CF6" : "#8EAAA7"} />
+                <Feather name="columns" size={16} color={compareMode ? "#8B5CF6" : "#64748B"} />
               </Pressable>
             )}
             <Pressable onPress={handleAddPhoto} style={styles.addBtn}>
@@ -272,14 +272,14 @@ export default function ProgressScreen() {
         {/* Weight tracker */}
         <View style={[styles.weightCard, { backgroundColor: colors.card }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
-            <Feather name="activity" size={16} color="#14B8A6" />
-            <Text style={{ color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_700Bold" }}>Daily Weight</Text>
+            <Feather name="activity" size={16} color="#06B6D4" />
+            <Text style={{ color: "#0F172A", fontSize: 15, fontFamily: "Inter_700Bold" }}>Daily Weight</Text>
           </View>
           <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
             <TextInput
-              style={[styles.weightInput, { backgroundColor: colors.background, color: "#F0FDFA" }]}
+              style={[styles.weightInput, { backgroundColor: colors.background, color: "#0F172A" }]}
               placeholder={todayEntry ? `Today: ${todayEntry.weightLbs} lbs` : "Enter today's weight (lbs)"}
-              placeholderTextColor="#8EAAA7"
+              placeholderTextColor="#64748B"
               keyboardType="decimal-pad"
               value={weightInput}
               onChangeText={setWeightInput}
@@ -294,27 +294,27 @@ export default function ProgressScreen() {
           </View>
           {thisAvg !== null ? (
             <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={[styles.weekStatBox, { backgroundColor: "#14B8A611", flex: 1 }]}>
-                <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>This Week Avg</Text>
-                <Text style={{ color: "#14B8A6", fontSize: 18, fontFamily: "Inter_700Bold" }}>{thisAvg.toFixed(1)}</Text>
-                <Text style={{ color: "#8EAAA7", fontSize: 10, fontFamily: "Inter_400Regular" }}>lbs · {thisCount} {thisCount === 1 ? "entry" : "entries"}</Text>
+              <View style={[styles.weekStatBox, { backgroundColor: "#06B6D411", flex: 1 }]}>
+                <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>This Week Avg</Text>
+                <Text style={{ color: "#06B6D4", fontSize: 18, fontFamily: "Inter_700Bold" }}>{thisAvg.toFixed(1)}</Text>
+                <Text style={{ color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular" }}>lbs · {thisCount} {thisCount === 1 ? "entry" : "entries"}</Text>
               </View>
               {diff !== null && (
                 <View style={[styles.weekStatBox, {
                   backgroundColor: diff < 0 ? "#22C55E11" : diff > 0 ? "#EF444411" : "#1E293B", flex: 1,
                 }]}>
-                  <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>vs Last Week</Text>
-                  <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: diff < 0 ? "#22C55E" : diff > 0 ? "#EF4444" : "#8EAAA7" }}>
+                  <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>vs Last Week</Text>
+                  <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: diff < 0 ? "#22C55E" : diff > 0 ? "#EF4444" : "#64748B" }}>
                     {diff > 0 ? "+" : ""}{diff.toFixed(1)}
                   </Text>
-                  <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: diff < 0 ? "#22C55E" : diff > 0 ? "#EF4444" : "#8EAAA7" }}>
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: diff < 0 ? "#22C55E" : diff > 0 ? "#EF4444" : "#64748B" }}>
                     {diff < 0 ? "lbs lost" : diff > 0 ? "lbs gained" : "no change"}
                   </Text>
                 </View>
               )}
             </View>
           ) : (
-            <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 4 }}>
+            <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 4 }}>
               Log your weight daily to see weekly trends.
             </Text>
           )}
@@ -323,11 +323,11 @@ export default function ProgressScreen() {
               onPress={() => router.push("/weight-history" as never)}
               style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#1E293B" }}
             >
-              <Feather name="list" size={14} color="#14B8A6" />
-              <Text style={{ color: "#14B8A6", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
+              <Feather name="list" size={14} color="#06B6D4" />
+              <Text style={{ color: "#06B6D4", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
                 View Full History ({weightEntries.length} {weightEntries.length === 1 ? "entry" : "entries"})
               </Text>
-              <Feather name="chevron-right" size={14} color="#14B8A6" />
+              <Feather name="chevron-right" size={14} color="#06B6D4" />
             </Pressable>
           )}
         </View>
@@ -365,7 +365,7 @@ export default function ProgressScreen() {
           <>
             {/* Photo streak info */}
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_500Medium" }}>
+              <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_500Medium" }}>
                 {photos.length} {photos.length === 1 ? "photo" : "photos"} saved
               </Text>
               {daysSinceLastPhoto !== null && daysSinceLastPhoto < 7 && (
@@ -406,7 +406,7 @@ export default function ProgressScreen() {
                           <Text style={styles.photoWeight}>{photo.weightLbs} lbs</Text>
                         )}
                       </View>
-                      <Text style={{ color: "#6EA8A4", fontSize: 10, fontFamily: "Inter_400Regular", paddingHorizontal: 8, paddingBottom: 6 }}>
+                      <Text style={{ color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular", paddingHorizontal: 8, paddingBottom: 6 }}>
                         Hold to delete
                       </Text>
                     </View>
@@ -451,24 +451,24 @@ export default function ProgressScreen() {
 }
 
 const styles = StyleSheet.create({
-  screenTitle: { color: "#F0FDFA", fontSize: 24, fontFamily: "Inter_700Bold" },
+  screenTitle: { color: "#0F172A", fontSize: 24, fontFamily: "Inter_700Bold" },
   iconBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center" },
   addBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#8B5CF6", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   addBtnText: { color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_600SemiBold" },
   reminderBanner: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 14, marginBottom: 16, borderWidth: 1 },
   compareHint: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, padding: 12, marginBottom: 14 },
   emptyCard: { borderRadius: 16, padding: 32, alignItems: "center", marginTop: 20 },
-  emptyTitle: { color: "#F0FDFA", fontSize: 20, fontFamily: "Inter_700Bold", marginBottom: 8 },
-  emptySubtitle: { color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20, marginBottom: 24 },
+  emptyTitle: { color: "#0F172A", fontSize: 20, fontFamily: "Inter_700Bold", marginBottom: 8 },
+  emptySubtitle: { color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20, marginBottom: 24 },
   primaryBtn: { backgroundColor: "#8B5CF6", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, alignItems: "center" },
   primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Inter_700Bold" },
-  photoCard: { borderRadius: 12, overflow: "hidden", backgroundColor: "#0C1918" },
+  photoCard: { borderRadius: 12, overflow: "hidden", backgroundColor: "#FFFFFF" },
   selectedOverlay: { position: "absolute", top: 8, right: 8, backgroundColor: "#FFFFFF22", borderRadius: 20, padding: 4 },
   photoMeta: { flexDirection: "row", justifyContent: "space-between", padding: 8 },
-  photoDate: { color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_500Medium" },
+  photoDate: { color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium" },
   photoWeight: { color: "#F59E0B", fontSize: 11, fontFamily: "Inter_600SemiBold" },
   weightCard: { borderRadius: 16, padding: 16 },
   weightInput: { flex: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15, fontFamily: "Inter_500Medium", borderWidth: 1, borderColor: "#1E293B" },
-  logWeightBtn: { backgroundColor: "#14B8A6", borderRadius: 10, paddingHorizontal: 18, justifyContent: "center", alignItems: "center" },
+  logWeightBtn: { backgroundColor: "#06B6D4", borderRadius: 10, paddingHorizontal: 18, justifyContent: "center", alignItems: "center" },
   weekStatBox: { borderRadius: 12, padding: 12, alignItems: "center" },
 });

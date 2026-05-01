@@ -79,7 +79,7 @@ export default function WorkoutsScreen() {
           <View>
             <Text style={styles.screenTitle}>Workouts</Text>
             {activeWorkout && (
-              <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular" }}>
+              <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular" }}>
                 {activeWorkout.daysPerWeek} days/week · {activeWorkout.durationWeeks} weeks
               </Text>
             )}
@@ -88,7 +88,7 @@ export default function WorkoutsScreen() {
             onPress={() => setShowModal(true)}
             style={({ pressed }) => [styles.newProgramBtn, { opacity: pressed ? 0.7 : 1 }]}
           >
-            <Feather name="zap" size={14} color="#14B8A6" />
+            <Feather name="zap" size={14} color="#06B6D4" />
             <Text style={styles.newProgramBtnText}>New</Text>
           </Pressable>
         </View>
@@ -96,10 +96,10 @@ export default function WorkoutsScreen() {
         {!activeWorkout ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.card }]}>
             <LinearGradient
-              colors={["#073B3522", "#14B8A600"]}
+              colors={["#0891B222", "#06B6D400"]}
               style={{ position: "absolute", inset: 0, borderRadius: 16 }}
             />
-            <Feather name="activity" size={40} color="#14B8A6" style={{ marginBottom: 16 }} />
+            <Feather name="activity" size={40} color="#06B6D4" style={{ marginBottom: 16 }} />
             <Text style={styles.emptyTitle}>No Workout Program</Text>
             <Text style={styles.emptySubtitle}>
               Let AI build you a personalized workout program based on your goals, schedule, and equipment.
@@ -114,32 +114,32 @@ export default function WorkoutsScreen() {
         ) : (
           <>
             <LinearGradient
-              colors={["#073B35", "#0C1918"]}
+              colors={["#0891B2", "#FFFFFF"]}
               style={[styles.programHeader, { borderRadius: 16, padding: 20, marginBottom: 16 }]}
             >
-              <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>
+              <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>
                 Active Program
               </Text>
               <Text style={{ color: "#FFFFFF", fontSize: 22, fontFamily: "Inter_700Bold", marginBottom: 6 }}>
                 {activeWorkout.name}
               </Text>
-              <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", marginBottom: 12 }}>
+              <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", marginBottom: 12 }}>
                 {activeWorkout.description}
               </Text>
               <View style={{ flexDirection: "row", gap: 12 }}>
                 <View style={styles.programStat}>
                   <Text style={{ color: "#FFFFFF", fontSize: 18, fontFamily: "Inter_700Bold" }}>{activeWorkout.daysPerWeek}</Text>
-                  <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular" }}>Days/Week</Text>
+                  <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular" }}>Days/Week</Text>
                 </View>
                 <View style={styles.programStat}>
                   <Text style={{ color: "#FFFFFF", fontSize: 18, fontFamily: "Inter_700Bold" }}>{activeWorkout.durationWeeks}</Text>
-                  <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular" }}>Weeks</Text>
+                  <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular" }}>Weeks</Text>
                 </View>
                 <View style={styles.programStat}>
                   <Text style={{ color: "#FFFFFF", fontSize: 18, fontFamily: "Inter_700Bold" }}>
                     {activeWorkout.days?.reduce((acc: number, d: any) => acc + (d.exercises?.length || 0), 0)}
                   </Text>
-                  <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular" }}>Exercises</Text>
+                  <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular" }}>Exercises</Text>
                 </View>
               </View>
             </LinearGradient>
@@ -152,36 +152,36 @@ export default function WorkoutsScreen() {
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: "#14B8A6", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase" }}>
+                    <Text style={{ color: "#06B6D4", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase" }}>
                       {day.day}
                     </Text>
-                    <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold", marginTop: 2 }}>
+                    <Text style={{ color: "#0F172A", fontSize: 16, fontFamily: "Inter_700Bold", marginTop: 2 }}>
                       {day.name}
                     </Text>
-                    <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
+                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
                       {day.focus} · {day.exercises?.length || 0} exercises
                     </Text>
                   </View>
                   <Feather
                     name={expandedDay === idx ? "chevron-up" : "chevron-down"}
                     size={18}
-                    color="#8EAAA7"
+                    color="#64748B"
                   />
                 </View>
 
                 {expandedDay === idx && day.exercises?.map((ex: any, i: number) => (
                   <View key={i} style={[styles.exerciseRow, { backgroundColor: colors.cardElevated }]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{ex.name}</Text>
+                      <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{ex.name}</Text>
                       {ex.notes && (
-                        <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>{ex.notes}</Text>
+                        <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>{ex.notes}</Text>
                       )}
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
-                      <Text style={{ color: "#14B8A6", fontSize: 13, fontFamily: "Inter_700Bold" }}>
+                      <Text style={{ color: "#06B6D4", fontSize: 13, fontFamily: "Inter_700Bold" }}>
                         {ex.sets}×{ex.reps}
                       </Text>
-                      <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular" }}>{ex.rest}</Text>
+                      <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular" }}>{ex.rest}</Text>
                     </View>
                   </View>
                 ))}
@@ -194,7 +194,7 @@ export default function WorkoutsScreen() {
                 {activeWorkout.tips.map((tip: string, i: number) => (
                   <View key={i} style={{ flexDirection: "row", gap: 8, marginBottom: 6 }}>
                     <Text style={{ color: "#22C55E", marginTop: 1 }}>•</Text>
-                    <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 }}>{tip}</Text>
+                    <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 }}>{tip}</Text>
                   </View>
                 ))}
               </View>
@@ -207,17 +207,17 @@ export default function WorkoutsScreen() {
           style={{ marginTop: 8, marginBottom: 20, borderRadius: 16, overflow: "hidden" }}
         >
           <LinearGradient
-            colors={["#062A27", "#073B35"]}
+            colors={["#0891B2", "#0891B2"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={{ flexDirection: "row", alignItems: "center", padding: 18, gap: 14 }}
           >
-            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#14B8A622", justifyContent: "center", alignItems: "center" }}>
-              <Feather name="activity" size={24} color="#14B8A6" />
+            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#06B6D422", justifyContent: "center", alignItems: "center" }}>
+              <Feather name="activity" size={24} color="#06B6D4" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" }}>Cardio Plan</Text>
-              <Text style={{ color: "#5EEAD4", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>
+              <Text style={{ color: "#0F172A", fontSize: 16, fontFamily: "Inter_700Bold" }}>Cardio Plan</Text>
+              <Text style={{ color: "#0D9488", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>
                 Zone 2 · HIIT · Steps · LISS
               </Text>
             </View>
@@ -233,7 +233,7 @@ export default function WorkoutsScreen() {
           <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
             <Text style={styles.modalTitle}>Generate Workout</Text>
             <Pressable onPress={() => setShowModal(false)}>
-              <Feather name="x" size={22} color="#8EAAA7" />
+              <Feather name="x" size={22} color="#64748B" />
             </Pressable>
           </View>
 
@@ -261,12 +261,12 @@ export default function WorkoutsScreen() {
                   onPress={() => setSelectedEquipment(opt.key as "full_gym" | "home_gym" | "bodyweight")}
                   style={[styles.equipmentOption, { backgroundColor: colors.card }, selectedEquipment === opt.key && styles.equipmentOptionSelected]}
                 >
-                  <Feather name={opt.icon as any} size={20} color={selectedEquipment === opt.key ? "#14B8A6" : "#8EAAA7"} />
-                  <Text style={[styles.equipmentLabel, selectedEquipment === opt.key && { color: "#14B8A6" }]}>
+                  <Feather name={opt.icon as any} size={20} color={selectedEquipment === opt.key ? "#06B6D4" : "#64748B"} />
+                  <Text style={[styles.equipmentLabel, selectedEquipment === opt.key && { color: "#06B6D4" }]}>
                     {opt.label}
                   </Text>
                   {selectedEquipment === opt.key && (
-                    <Feather name="check-circle" size={18} color="#14B8A6" style={{ marginLeft: "auto" }} />
+                    <Feather name="check-circle" size={18} color="#06B6D4" style={{ marginLeft: "auto" }} />
                   )}
                 </Pressable>
               ))}
@@ -301,29 +301,29 @@ export default function WorkoutsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  screenTitle: { color: "#F0FDFA", fontSize: 24, fontFamily: "Inter_700Bold", marginBottom: 2 },
-  newProgramBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#14B8A622", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
-  newProgramBtnText: { color: "#14B8A6", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  screenTitle: { color: "#0F172A", fontSize: 24, fontFamily: "Inter_700Bold", marginBottom: 2 },
+  newProgramBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#06B6D422", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+  newProgramBtnText: { color: "#06B6D4", fontSize: 13, fontFamily: "Inter_600SemiBold" },
   emptyCard: { borderRadius: 16, padding: 32, alignItems: "center", overflow: "hidden", marginTop: 60 },
-  emptyTitle: { color: "#F0FDFA", fontSize: 20, fontFamily: "Inter_700Bold", marginBottom: 8 },
-  emptySubtitle: { color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20, marginBottom: 24 },
-  primaryBtn: { backgroundColor: "#14B8A6", borderRadius: 14, paddingVertical: 16, paddingHorizontal: 24, alignItems: "center" },
+  emptyTitle: { color: "#0F172A", fontSize: 20, fontFamily: "Inter_700Bold", marginBottom: 8 },
+  emptySubtitle: { color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20, marginBottom: 24 },
+  primaryBtn: { backgroundColor: "#06B6D4", borderRadius: 14, paddingVertical: 16, paddingHorizontal: 24, alignItems: "center" },
   primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Inter_700Bold" },
   programHeader: {},
   programStat: { backgroundColor: "#FFFFFF11", borderRadius: 10, padding: 12, alignItems: "center", flex: 1 },
   dayCard: { borderRadius: 16, padding: 16, marginBottom: 12 },
   exerciseRow: { borderRadius: 10, padding: 12, marginTop: 10, flexDirection: "row", alignItems: "center" },
   tipsCard: { borderRadius: 16, padding: 16, marginBottom: 12 },
-  tipsTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  tipsTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
   modalContainer: { flex: 1 },
   modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 20, borderBottomWidth: 1 },
-  modalTitle: { color: "#F0FDFA", fontSize: 18, fontFamily: "Inter_700Bold" },
-  optionLabel: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 },
-  optionChip: { padding: 12, borderRadius: 10, backgroundColor: "#0C1918", alignItems: "center", borderWidth: 1, borderColor: "#1B3533" },
-  optionChipSelected: { backgroundColor: "#14B8A622", borderColor: "#14B8A6" },
-  optionChipText: { color: "#8EAAA7", fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  optionChipTextSelected: { color: "#14B8A6" },
-  equipmentOption: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#1B3533" },
-  equipmentOptionSelected: { borderColor: "#14B8A6" },
-  equipmentLabel: { color: "#8EAAA7", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  modalTitle: { color: "#0F172A", fontSize: 18, fontFamily: "Inter_700Bold" },
+  optionLabel: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 },
+  optionChip: { padding: 12, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", borderWidth: 1, borderColor: "#D1E9E6" },
+  optionChipSelected: { backgroundColor: "#06B6D422", borderColor: "#06B6D4" },
+  optionChipText: { color: "#64748B", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  optionChipTextSelected: { color: "#06B6D4" },
+  equipmentOption: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#D1E9E6" },
+  equipmentOptionSelected: { borderColor: "#06B6D4" },
+  equipmentLabel: { color: "#64748B", fontSize: 15, fontFamily: "Inter_600SemiBold" },
 });

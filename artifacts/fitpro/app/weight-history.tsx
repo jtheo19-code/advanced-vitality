@@ -119,12 +119,12 @@ export default function WeightHistoryScreen() {
           paddingHorizontal: 16,
         }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#14B8A6" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#06B6D4" />}
       >
         {/* Header */}
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Feather name="arrow-left" size={20} color="#F0FDFA" />
+            <Feather name="arrow-left" size={20} color="#0F172A" />
           </Pressable>
           <Text style={styles.screenTitle}>Weight History</Text>
           <View style={{ width: 40 }} />
@@ -132,7 +132,7 @@ export default function WeightHistoryScreen() {
 
         {entries.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.card }]}>
-            <Feather name="bar-chart-2" size={40} color="#14B8A6" style={{ marginBottom: 16 }} />
+            <Feather name="bar-chart-2" size={40} color="#06B6D4" style={{ marginBottom: 16 }} />
             <Text style={styles.emptyTitle}>No Entries Yet</Text>
             <Text style={styles.emptySubtitle}>
               Log your weight on the Progress screen and it will appear here.
@@ -159,12 +159,12 @@ export default function WeightHistoryScreen() {
                 }]}>
                   <Text style={styles.statLabel}>Total Change</Text>
                   <Text style={[styles.statValue, {
-                    color: totalChange < 0 ? "#22C55E" : totalChange > 0 ? "#EF4444" : "#8EAAA7",
+                    color: totalChange < 0 ? "#22C55E" : totalChange > 0 ? "#EF4444" : "#64748B",
                   }]}>
                     {totalChange > 0 ? "+" : ""}{totalChange.toFixed(1)}
                   </Text>
                   <Text style={[styles.statUnit, {
-                    color: totalChange < 0 ? "#22C55E" : totalChange > 0 ? "#EF4444" : "#8EAAA7",
+                    color: totalChange < 0 ? "#22C55E" : totalChange > 0 ? "#EF4444" : "#64748B",
                   }]}>
                     {totalChange < 0 ? "lbs lost" : totalChange > 0 ? "lbs gained" : "no change"}
                   </Text>
@@ -199,20 +199,20 @@ export default function WeightHistoryScreen() {
                   <Polyline
                     points={polylinePoints}
                     fill="none"
-                    stroke="#14B8A6"
+                    stroke="#06B6D4"
                     strokeWidth={2}
                     strokeLinejoin="round"
                     strokeLinecap="round"
                   />
                   {points.map((p, i) => (
-                    <Circle key={i} cx={p.x} cy={p.y} r={3} fill="#14B8A6" />
+                    <Circle key={i} cx={p.x} cy={p.y} r={3} fill="#06B6D4" />
                   ))}
                   {labelIndices.map(i => (
                     <SvgText
                       key={i}
                       x={points[i].x}
                       y={CHART_H - PAD.bottom + 14}
-                      fill="#8EAAA7"
+                      fill="#64748B"
                       fontSize={9}
                       textAnchor="middle"
                       fontFamily="Inter_400Regular"
@@ -223,7 +223,7 @@ export default function WeightHistoryScreen() {
                   <SvgText
                     x={PAD.left}
                     y={PAD.top + 4}
-                    fill="#8EAAA7"
+                    fill="#64748B"
                     fontSize={9}
                     textAnchor="start"
                     fontFamily="Inter_400Regular"
@@ -233,7 +233,7 @@ export default function WeightHistoryScreen() {
                   <SvgText
                     x={PAD.left}
                     y={CHART_H - PAD.bottom - 4}
-                    fill="#8EAAA7"
+                    fill="#64748B"
                     fontSize={9}
                     textAnchor="start"
                     fontFamily="Inter_400Regular"
@@ -247,7 +247,7 @@ export default function WeightHistoryScreen() {
             {/* Entry list */}
             <View style={[styles.listCard, { backgroundColor: colors.card }]}>
               <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>All Entries</Text>
-              <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 14 }}>
+              <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 14 }}>
                 Long-press an entry to delete it
               </Text>
               {newestFirst.map((entry, idx) => {
@@ -267,7 +267,7 @@ export default function WeightHistoryScreen() {
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                       {delta !== null && (
                         <Text style={[styles.entryDelta, {
-                          color: delta < 0 ? "#22C55E" : delta > 0 ? "#EF4444" : "#8EAAA7",
+                          color: delta < 0 ? "#22C55E" : delta > 0 ? "#EF4444" : "#64748B",
                         }]}>
                           {delta > 0 ? "+" : ""}{delta.toFixed(1)}
                         </Text>
@@ -295,12 +295,12 @@ const styles = StyleSheet.create({
   backBtn: {
     width: 40, height: 40,
     borderRadius: 12,
-    backgroundColor: "#0C1918",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },
   screenTitle: {
-    color: "#F0FDFA",
+    color: "#0F172A",
     fontSize: 20,
     fontFamily: "Inter_700Bold",
   },
@@ -311,13 +311,13 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   emptyTitle: {
-    color: "#F0FDFA",
+    color: "#0F172A",
     fontSize: 18,
     fontFamily: "Inter_700Bold",
     marginBottom: 8,
   },
   emptySubtitle: {
-    color: "#8EAAA7",
+    color: "#64748B",
     fontSize: 14,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
@@ -329,19 +329,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   statLabel: {
-    color: "#8EAAA7",
+    color: "#64748B",
     fontSize: 11,
     fontFamily: "Inter_500Medium",
     marginBottom: 4,
   },
   statValue: {
-    color: "#F0FDFA",
+    color: "#0F172A",
     fontSize: 22,
     fontFamily: "Inter_700Bold",
     lineHeight: 26,
   },
   statUnit: {
-    color: "#8EAAA7",
+    color: "#64748B",
     fontSize: 11,
     fontFamily: "Inter_400Regular",
     marginTop: 2,
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   sectionTitle: {
-    color: "#F0FDFA",
+    color: "#0F172A",
     fontSize: 15,
     fontFamily: "Inter_700Bold",
     marginBottom: 14,
@@ -373,12 +373,12 @@ const styles = StyleSheet.create({
     borderBottomColor: "#1E293B",
   },
   entryDate: {
-    color: "#F0FDFA",
+    color: "#0F172A",
     fontSize: 14,
     fontFamily: "Inter_500Medium",
   },
   entryWeight: {
-    color: "#14B8A6",
+    color: "#06B6D4",
     fontSize: 15,
     fontFamily: "Inter_700Bold",
   },

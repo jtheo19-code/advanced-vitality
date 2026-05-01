@@ -202,7 +202,7 @@ export default function LabsScreen() {
     });
   }
 
-  const getStatusColor = (status: string) => STATUS_COLORS[status] || "#8EAAA7";
+  const getStatusColor = (status: string) => STATUS_COLORS[status] || "#64748B";
   const getStatusLabel = (status: string) => STATUS_LABELS[status] || status;
 
   const canAnalyze = labText.trim().length > 0 && !parsingPdf && !analyzing;
@@ -212,16 +212,16 @@ export default function LabsScreen() {
       <View style={{ flexDirection: "row", padding: 16, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
         <Pressable
           onPress={() => setView("input")}
-          style={[styles.tabBtn, view === "input" && { backgroundColor: "#14B8A622" }]}
+          style={[styles.tabBtn, view === "input" && { backgroundColor: "#06B6D422" }]}
         >
-          <Text style={[styles.tabBtnText, view === "input" && { color: "#14B8A6" }]}>Analyze</Text>
+          <Text style={[styles.tabBtnText, view === "input" && { color: "#06B6D4" }]}>Analyze</Text>
         </Pressable>
         <Pressable
           onPress={() => setView("result")}
           disabled={!analysisResult}
-          style={[styles.tabBtn, view === "result" && { backgroundColor: "#14B8A622" }, !analysisResult && { opacity: 0.4 }]}
+          style={[styles.tabBtn, view === "result" && { backgroundColor: "#06B6D422" }, !analysisResult && { opacity: 0.4 }]}
         >
-          <Text style={[styles.tabBtnText, view === "result" && { color: "#14B8A6" }]}>Results</Text>
+          <Text style={[styles.tabBtnText, view === "result" && { color: "#06B6D4" }]}>Results</Text>
         </Pressable>
       </View>
 
@@ -230,7 +230,7 @@ export default function LabsScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, marginBottom: 20 }}>
+          <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, marginBottom: 20 }}>
             Attach your lab PDF from Quest Diagnostics, LabCorp, or any blood panel — our AI will analyze every marker and give you fitness-specific insights.
           </Text>
 
@@ -255,15 +255,15 @@ export default function LabsScreen() {
               onPress={() => { setInputMode("pdf"); clearPdf(); }}
               style={[styles.modeChip, inputMode === "pdf" && styles.modeChipSelected]}
             >
-              <Feather name="file-text" size={14} color={inputMode === "pdf" ? "#22C55E" : "#8EAAA7"} />
+              <Feather name="file-text" size={14} color={inputMode === "pdf" ? "#22C55E" : "#64748B"} />
               <Text style={[styles.modeChipText, inputMode === "pdf" && { color: "#22C55E" }]}>Attach PDF</Text>
             </Pressable>
             <Pressable
               onPress={() => { setInputMode("manual"); clearPdf(); }}
               style={[styles.modeChip, inputMode === "manual" && styles.modeChipSelected]}
             >
-              <Feather name="edit-3" size={14} color={inputMode === "manual" ? "#14B8A6" : "#8EAAA7"} />
-              <Text style={[styles.modeChipText, inputMode === "manual" && { color: "#14B8A6" }]}>Paste Text</Text>
+              <Feather name="edit-3" size={14} color={inputMode === "manual" ? "#06B6D4" : "#64748B"} />
+              <Text style={[styles.modeChipText, inputMode === "manual" && { color: "#06B6D4" }]}>Paste Text</Text>
             </Pressable>
           </View>
 
@@ -287,10 +287,10 @@ export default function LabsScreen() {
                       <View style={styles.pdfIconBg}>
                         <Feather name="file-text" size={28} color="#22C55E" />
                       </View>
-                      <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_600SemiBold", marginTop: 14, marginBottom: 6 }}>
+                      <Text style={{ color: "#0F172A", fontSize: 16, fontFamily: "Inter_600SemiBold", marginTop: 14, marginBottom: 6 }}>
                         Tap to attach lab PDF
                       </Text>
-                      <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+                      <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" }}>
                         Supports PDFs from Quest Diagnostics, LabCorp, and most lab portals
                       </Text>
                       <View style={styles.pdfBtnInline}>
@@ -306,20 +306,20 @@ export default function LabsScreen() {
                     <Feather name="check-circle" size={22} color="#22C55E" />
                   </View>
                   <View style={{ flex: 1, marginLeft: 14 }}>
-                    <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_600SemiBold" }} numberOfLines={1}>
+                    <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_600SemiBold" }} numberOfLines={1}>
                       {pdfName}
                     </Text>
                     <Text style={{ color: "#22C55E", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 }}>
                       {pdfPages ? `${pdfPages} page${pdfPages > 1 ? "s" : ""} extracted` : "Text extracted"}
                       {" · "}
-                      <Text style={{ color: "#8EAAA7" }}>Ready to analyze</Text>
+                      <Text style={{ color: "#64748B" }}>Ready to analyze</Text>
                     </Text>
                   </View>
                   <Pressable onPress={handlePickPdf} style={{ padding: 6 }}>
-                    <Feather name="refresh-cw" size={16} color="#8EAAA7" />
+                    <Feather name="refresh-cw" size={16} color="#64748B" />
                   </Pressable>
                   <Pressable onPress={clearPdf} style={{ padding: 6 }}>
-                    <Feather name="x" size={16} color="#8EAAA7" />
+                    <Feather name="x" size={16} color="#64748B" />
                   </Pressable>
                 </View>
               )}
@@ -330,9 +330,9 @@ export default function LabsScreen() {
             <>
               <Text style={styles.sectionLabel}>Paste Your Lab Results</Text>
               <TextInput
-                style={[styles.textarea, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
+                style={[styles.textarea, { backgroundColor: colors.card, color: "#0F172A", borderColor: colors.border }]}
                 placeholder={`Example:\nTestosterone: 650 ng/dL (300-1000)\nVitamin D, 25-OH: 28 ng/mL (30-100)\nHbA1c: 5.2% (<5.7)\n...`}
-                placeholderTextColor="#1B3533"
+                placeholderTextColor="#D1E9E6"
                 multiline
                 numberOfLines={10}
                 textAlignVertical="top"
@@ -376,10 +376,10 @@ export default function LabsScreen() {
                 >
                   <Feather name="file-text" size={16} color="#F59E0B" />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{lab.labType}</Text>
-                    <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" }}>{lab.date ?? lab.labDate}</Text>
+                    <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{lab.labType}</Text>
+                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>{lab.date ?? lab.labDate}</Text>
                   </View>
-                  <Feather name="chevron-right" size={16} color="#1B3533" />
+                  <Feather name="chevron-right" size={16} color="#D1E9E6" />
                 </Pressable>
               ))}
             </View>
@@ -394,7 +394,7 @@ export default function LabsScreen() {
         >
           <View style={[styles.summaryCard, { backgroundColor: colors.card }]}>
             <Text style={styles.sectionLabel}>Summary</Text>
-            <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>
+            <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>
               {analysisResult.summary}
             </Text>
           </View>
@@ -421,21 +421,21 @@ export default function LabsScreen() {
                 <View key={i} style={[styles.markerRow, { backgroundColor: colors.card }]}>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                      <Text style={{ color: "#F0FDFA", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{marker.name}</Text>
+                      <Text style={{ color: "#0F172A", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>{marker.name}</Text>
                       <View style={[styles.statusBadge, { backgroundColor: statusColor + "22" }]}>
                         <Text style={{ color: statusColor, fontSize: 10, fontFamily: "Inter_600SemiBold" }}>
                           {getStatusLabel(marker.status)}
                         </Text>
                       </View>
                     </View>
-                    <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" }}>
+                    <Text style={{ color: "#0F172A", fontSize: 16, fontFamily: "Inter_700Bold" }}>
                       {marker.value} {marker.unit}
                     </Text>
-                    <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
+                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>
                       Ref: {marker.referenceRange}
                     </Text>
                     {marker.interpretation && (
-                      <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 4, lineHeight: 17 }}>
+                      <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 4, lineHeight: 17 }}>
                         {marker.interpretation}
                       </Text>
                     )}
@@ -450,8 +450,8 @@ export default function LabsScreen() {
               <Text style={styles.sectionLabel}>Recommendations</Text>
               {analysisResult.recommendations.map((rec: string, i: number) => (
                 <View key={i} style={{ flexDirection: "row", gap: 8, marginBottom: 6 }}>
-                  <Text style={{ color: "#14B8A6", marginTop: 1 }}>•</Text>
-                  <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 }}>{rec}</Text>
+                  <Text style={{ color: "#06B6D4", marginTop: 1 }}>•</Text>
+                  <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 }}>{rec}</Text>
                 </View>
               ))}
             </View>
@@ -471,8 +471,8 @@ export default function LabsScreen() {
             disabled={saveLabResult.isPending}
             style={[styles.saveBtn, saveLabResult.isPending && { opacity: 0.6 }]}
           >
-            <Feather name="save" size={16} color="#14B8A6" />
-            <Text style={{ color: "#14B8A6", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
+            <Feather name="save" size={16} color="#06B6D4" />
+            <Text style={{ color: "#06B6D4", fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
               {saveLabResult.isPending ? "Saving..." : "Save to History"}
             </Text>
           </Pressable>
@@ -484,15 +484,15 @@ export default function LabsScreen() {
 
 const styles = StyleSheet.create({
   tabBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: "center" },
-  tabBtnText: { color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  sectionLabel: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
-  typeChip: { flex: 1, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#0C1918", alignItems: "center", borderWidth: 1, borderColor: "#1B3533" },
-  typeChipSelected: { backgroundColor: "#14B8A622", borderColor: "#14B8A6" },
-  typeChipText: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_500Medium" },
-  typeChipTextSelected: { color: "#14B8A6" },
-  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#0C1918", borderWidth: 1, borderColor: "#1B3533" },
+  tabBtnText: { color: "#64748B", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  sectionLabel: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  typeChip: { flex: 1, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", borderWidth: 1, borderColor: "#D1E9E6" },
+  typeChipSelected: { backgroundColor: "#06B6D422", borderColor: "#06B6D4" },
+  typeChipText: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" },
+  typeChipTextSelected: { color: "#06B6D4" },
+  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D1E9E6" },
   modeChipSelected: { borderColor: "#22C55E", backgroundColor: "#22C55E11" },
-  modeChipText: { color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_500Medium" },
+  modeChipText: { color: "#64748B", fontSize: 13, fontFamily: "Inter_500Medium" },
   pdfDropzone: { borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", padding: 36, alignItems: "center", marginBottom: 20 },
   pdfIconBg: { width: 60, height: 60, borderRadius: 16, backgroundColor: "#22C55E22", alignItems: "center", justifyContent: "center" },
   pdfBtnInline: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 20, backgroundColor: "#22C55E22", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
@@ -507,5 +507,5 @@ const styles = StyleSheet.create({
   statusBadge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   recsCard: { borderRadius: 14, padding: 16, marginBottom: 12 },
   disclaimer: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderRadius: 12, padding: 14, marginBottom: 12 },
-  saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, padding: 14, backgroundColor: "#14B8A611" },
+  saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, padding: 14, backgroundColor: "#06B6D411" },
 });

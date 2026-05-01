@@ -112,8 +112,8 @@ export default function AccessScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <LinearGradient
-        colors={["#020A04", "#040D1A", "#060D0C"]}
-        locations={[0, 0.4, 1]}
+        colors={["#FFFFFF", "#F0FDFC", "#F5F9F8"]}
+        locations={[0, 0.5, 1]}
         style={{ flex: 1 }}
       >
         <ScrollView
@@ -148,7 +148,7 @@ export default function AccessScreen() {
               <TextInput
                 style={[styles.input, codeError ? styles.inputError : null]}
                 placeholder="Enter your access code"
-                placeholderTextColor="#2A5550"
+                placeholderTextColor="#94A3B8"
                 value={codeInput}
                 onChangeText={(t) => { setCodeInput(t); setCodeError(""); }}
                 autoCapitalize="none"
@@ -226,27 +226,27 @@ export default function AccessScreen() {
 const styles = StyleSheet.create({
   scroll: { alignItems: "center", paddingHorizontal: 24 },
   logo: { width: 220, height: 88 },
-  appName: { color: "#F0FDFA", fontSize: 28, fontFamily: "Inter_700Bold", marginTop: 12, letterSpacing: -0.5 },
-  tagline: { color: "#6EA8A4", fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22, marginTop: 8 },
-  card: { backgroundColor: "#0C1918", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "#1B3533", width: "100%" },
+  appName: { color: "#0F172A", fontSize: 28, fontFamily: "Inter_700Bold", marginTop: 12, letterSpacing: -0.5 },
+  tagline: { color: "#64748B", fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22, marginTop: 8 },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "#D1E9E6", width: "100%" },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 },
   sectionIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center" },
-  sectionTitle: { color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" },
-  sectionSub: { color: "#6EA8A4", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
-  input: { backgroundColor: "#060D0C", borderRadius: 12, borderWidth: 1, borderColor: "#1B3533", paddingHorizontal: 16, paddingVertical: 14, color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 10 },
+  sectionTitle: { color: "#0F172A", fontSize: 16, fontFamily: "Inter_700Bold" },
+  sectionSub: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  input: { backgroundColor: "#F5F9F8", borderRadius: 12, borderWidth: 1, borderColor: "#D1E9E6", paddingHorizontal: 16, paddingVertical: 14, color: "#0F172A", fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 10 },
   inputError: { borderColor: "#EF4444" },
   errorText: { color: "#EF4444", fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 10, marginLeft: 4 },
   codeBtn: { backgroundColor: "#22C55E", borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   codeBtnText: { color: "#000000", fontSize: 15, fontFamily: "Inter_700Bold" },
   orRow: { flexDirection: "row", alignItems: "center", marginVertical: 20, gap: 12 },
-  orLine: { flex: 1, height: 1, backgroundColor: "#1B3533" },
-  orText: { color: "#2A5550", fontSize: 13, fontFamily: "Inter_500Medium" },
+  orLine: { flex: 1, height: 1, backgroundColor: "#D1E9E6" },
+  orText: { color: "#94A3B8", fontSize: 13, fontFamily: "Inter_500Medium" },
   subBtnWrap: { borderRadius: 16, overflow: "hidden", width: "100%" },
   subBtn: { paddingVertical: 18, alignItems: "center", justifyContent: "center" },
   subBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
   perksRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16, justifyContent: "center" },
   perkPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#22C55E11", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
   perkText: { color: "#22C55E", fontSize: 11, fontFamily: "Inter_500Medium" },
-  footerText: { color: "#4A7B77", fontSize: 12, fontFamily: "Inter_400Regular" },
-  footerUrl: { color: "#4A7B77", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  footerText: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" },
+  footerUrl: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
 });

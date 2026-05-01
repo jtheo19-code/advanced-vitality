@@ -20,12 +20,12 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
   return (
     <View style={{ marginBottom: 8 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
-        <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_500Medium" }}>{label}</Text>
-        <Text style={{ color: "#F0FDFA", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+        <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" }}>{label}</Text>
+        <Text style={{ color: "#0F172A", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
           {current}g / {target}g
         </Text>
       </View>
-      <View style={{ height: 6, backgroundColor: "#1B3533", borderRadius: 3 }}>
+      <View style={{ height: 6, backgroundColor: "#D1E9E6", borderRadius: 3 }}>
         <View style={{ height: 6, backgroundColor: color, borderRadius: 3, width: `${pct * 100}%` }} />
       </View>
     </View>
@@ -51,10 +51,10 @@ function QuickAction({ icon, label, onPress, color }: { icon: string; label: str
 
 function StatItem({ label, value, icon, color }: { label: string; value: string; icon: string; color: string }) {
   return (
-    <View style={[styles.statItem, { backgroundColor: "#0C1918" }]}>
+    <View style={[styles.statItem, { backgroundColor: "#FFFFFF" }]}>
       <Feather name={icon as any} size={16} color={color} />
-      <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold", marginTop: 6 }}>{value}</Text>
-      <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 }}>{label}</Text>
+      <Text style={{ color: "#0F172A", fontSize: 16, fontFamily: "Inter_700Bold", marginTop: 6 }}>{value}</Text>
+      <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 }}>{label}</Text>
     </View>
   );
 }
@@ -109,7 +109,7 @@ export default function DashboardScreen() {
       </View>
 
       <LinearGradient
-        colors={["#073B35", "#0C1918"]}
+        colors={["#0891B2", "#06B6D4"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.calorieCard}
@@ -123,8 +123,8 @@ export default function DashboardScreen() {
             </Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" }}>Goal</Text>
-            <Text style={{ color: "#22C55E", fontSize: 14, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" }}>
+            <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, fontFamily: "Inter_400Regular" }}>Goal</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 14, fontFamily: "Inter_600SemiBold", textTransform: "capitalize" }}>
               {profile?.goal?.replace("_", " ") || "—"}
             </Text>
           </View>
@@ -132,7 +132,7 @@ export default function DashboardScreen() {
 
         {nutritionPlan && (
           <View style={{ marginTop: 16 }}>
-            <MacroBar label="Protein" current={0} target={nutritionPlan.protein} color="#14B8A6" />
+            <MacroBar label="Protein" current={0} target={nutritionPlan.protein} color="#06B6D4" />
             <MacroBar label="Carbs" current={0} target={nutritionPlan.carbs} color="#F59E0B" />
             <MacroBar label="Fat" current={0} target={nutritionPlan.fat} color="#EF4444" />
           </View>
@@ -157,16 +157,16 @@ export default function DashboardScreen() {
             </View>
           </View>
           <Text style={styles.workoutName}>{activeWorkout.name}</Text>
-          <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 4 }}>
+          <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 4 }}>
             {activeWorkout.daysPerWeek} days/week · {activeWorkout.durationWeeks} weeks
           </Text>
           {todayWorkout && (
             <View style={[styles.todayWorkout, { backgroundColor: colors.cardElevated }]}>
-              <Text style={{ color: "#14B8A6", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>TODAY</Text>
-              <Text style={{ color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_600SemiBold", marginTop: 2 }}>
+              <Text style={{ color: "#06B6D4", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>TODAY</Text>
+              <Text style={{ color: "#0F172A", fontSize: 15, fontFamily: "Inter_600SemiBold", marginTop: 2 }}>
                 {todayWorkout.name}
               </Text>
-              <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" }}>
+              <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>
                 {todayWorkout.focus} · {todayWorkout.exercises?.length || 0} exercises
               </Text>
             </View>
@@ -175,7 +175,7 @@ export default function DashboardScreen() {
       ) : (
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <Text style={styles.cardTitle}>No Active Program</Text>
-          <Text style={{ color: "#8EAAA7", fontSize: 13, marginTop: 4, fontFamily: "Inter_400Regular" }}>
+          <Text style={{ color: "#64748B", fontSize: 13, marginTop: 4, fontFamily: "Inter_400Regular" }}>
             Generate an AI-powered workout program tailored to your goals.
           </Text>
           <Pressable
@@ -188,7 +188,7 @@ export default function DashboardScreen() {
       )}
 
       <View style={styles.statsRow}>
-        <StatItem label="Weight" value={profile?.weightLbs ? `${profile.weightLbs} lbs` : "—"} icon="target" color="#14B8A6" />
+        <StatItem label="Weight" value={profile?.weightLbs ? `${profile.weightLbs} lbs` : "—"} icon="target" color="#06B6D4" />
         <StatItem label="Body Fat" value={profile?.bodyFatPercent ? `${profile.bodyFatPercent}%` : "—"} icon="percent" color="#F59E0B" />
         <StatItem label="Days/Week" value={profile?.daysPerWeek ? `${profile.daysPerWeek}x` : "—"} icon="calendar" color="#22C55E" />
       </View>
@@ -196,7 +196,7 @@ export default function DashboardScreen() {
       <Text style={[styles.sectionTitle, { marginTop: 8 }]}>Quick Actions</Text>
       <View style={styles.quickActions}>
         <QuickAction icon="camera" label="Add Photo" onPress={() => router.push("/(tabs)/progress")} color="#8B5CF6" />
-        <QuickAction icon="search" label="Scan Food" onPress={() => router.push("/(tabs)/nutrition")} color="#14B8A6" />
+        <QuickAction icon="search" label="Scan Food" onPress={() => router.push("/(tabs)/nutrition")} color="#06B6D4" />
         <QuickAction icon="activity" label="Labs" onPress={() => router.push("/labs")} color="#F59E0B" />
         <QuickAction icon="users" label="Community" onPress={() => router.push("/community")} color="#22C55E" />
       </View>
@@ -206,23 +206,23 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  date: { color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", marginBottom: 4 },
-  greeting: { color: "#F0FDFA", fontSize: 24, fontFamily: "Inter_700Bold" },
+  date: { color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", marginBottom: 4 },
+  greeting: { color: "#0F172A", fontSize: 24, fontFamily: "Inter_700Bold" },
   calorieCard: { borderRadius: 16, padding: 20, marginBottom: 16 },
-  calorieLabel: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_500Medium", marginBottom: 4 },
+  calorieLabel: { color: "rgba(255,255,255,0.75)", fontSize: 12, fontFamily: "Inter_500Medium", marginBottom: 4 },
   calorieValue: { color: "#FFFFFF", fontSize: 36, fontFamily: "Inter_700Bold" },
   card: { borderRadius: 16, padding: 16, marginBottom: 16 },
-  cardTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
-  workoutName: { color: "#F0FDFA", fontSize: 18, fontFamily: "Inter_700Bold", marginTop: 4 },
+  cardTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
+  workoutName: { color: "#0F172A", fontSize: 18, fontFamily: "Inter_700Bold", marginTop: 4 },
   todayWorkout: { borderRadius: 12, padding: 12, marginTop: 12 },
   badge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  generateBtn: { backgroundColor: "#14B8A622", borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, marginTop: 8, alignSelf: "flex-start" },
-  generateBtnText: { color: "#14B8A6", fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  sectionTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 },
+  generateBtn: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, marginTop: 8, alignSelf: "flex-start" },
+  generateBtnText: { color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  sectionTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 },
   statsRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
   statItem: { flex: 1, borderRadius: 12, padding: 14, alignItems: "center" },
   quickActions: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
-  quickAction: { flex: 1, minWidth: "45%", backgroundColor: "#0C1918", borderRadius: 12, padding: 16, alignItems: "center" },
+  quickAction: { flex: 1, minWidth: "45%", backgroundColor: "#FFFFFF", borderRadius: 12, padding: 16, alignItems: "center" },
   quickActionIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center", marginBottom: 8 },
-  quickActionLabel: { color: "#F0FDFA", fontSize: 13, fontFamily: "Inter_500Medium" },
+  quickActionLabel: { color: "#0F172A", fontSize: 13, fontFamily: "Inter_500Medium" },
 });
