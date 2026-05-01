@@ -55,6 +55,7 @@ export default function LabsScreen() {
   const [pdfPages, setPdfPages] = useState<number | null>(null);
   const [parsingPdf, setParsingPdf] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeProgress, setAnalyzeProgress] = useState(0);
 
   const labType = LAB_TYPE_OPTIONS.find(o => o.label === labTypeLabel)?.value ?? "other";
   const domain = process.env.EXPO_PUBLIC_DOMAIN ?? "";
@@ -141,6 +142,7 @@ export default function LabsScreen() {
       return;
     }
     setAnalyzing(true);
+    setAnalyzeProgress(0);
     try {
       const resp = await fetch(`${apiBase}/ai/analyze-labs`, {
         method: "POST",
@@ -176,6 +178,8 @@ export default function LabsScreen() {
               setAnalysisResult(event.data);
               setView("result");
               resolved = true;
+            } else if (event.type === "progress") {
+              setAnalyzeProgress(p => p + 1);
             } else if (event.type === "error") {
               Alert.alert("Error", event.error ?? "Failed to analyze lab results.");
               resolved = true;
@@ -350,7 +354,11 @@ export default function LabsScreen() {
             {analyzing ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <ActivityIndicator color="#000000" size="small" />
-                <Text style={styles.analyzeBtnText}>Analyzing with AI... (15–30 sec)</Text>
+                <Text style={styles.analyzeBtnText}>
+                  {analyzeProgress === 0
+                    ? "Reading labs..."
+                    : `Analyzing${".".repeat((analyzeProgress % 3) + 1)}`}
+                </Text>
               </View>
             ) : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

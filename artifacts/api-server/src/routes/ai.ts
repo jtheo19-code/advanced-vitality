@@ -356,7 +356,6 @@ router.post("/ai/analyze-labs", async (req: Request, res: Response) => {
   res.flushHeaders();
 
   const send = (data: object) => res.write(`data: ${JSON.stringify(data)}\n\n`);
-  const keepAlive = setInterval(() => res.write(": heartbeat\n\n"), 10000);
 
   try {
     const { labText, labType, goal, age, sex } = req.body;
@@ -388,19 +387,33 @@ Return JSON:
 Status options: "normal", "low", "high", "critical_low", "critical_high"
 Return ONLY valid JSON.`;
 
-    const response = await client.chat.completions.create({
+    // Use OpenAI streaming so real token data flows continuously — no proxy can time out an active stream
+    const stream = await client.chat.completions.create({
       model: "gpt-4.1-mini",
       messages: [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
       max_tokens: 4000,
+      stream: true,
     });
 
-    clearInterval(keepAlive);
-    const analysis = JSON.parse(response.choices[0].message.content || "{}");
+    let fullContent = "";
+    let chunksSinceLastPing = 0;
+
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta?.content ?? "";
+      fullContent += delta;
+      chunksSinceLastPing++;
+      // Send a real data event every 25 chunks so the proxy sees live traffic
+      if (chunksSinceLastPing >= 25) {
+        send({ type: "progress" });
+        chunksSinceLastPing = 0;
+      }
+    }
+
+    const analysis = JSON.parse(fullContent || "{}");
     send({ type: "result", data: analysis });
     res.end();
   } catch (err: any) {
-    clearInterval(keepAlive);
     req.log?.error({ err }, "AI lab analysis failed");
     send({ type: "error", error: "Failed to analyze labs" });
     res.end();
