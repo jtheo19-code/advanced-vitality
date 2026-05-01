@@ -38,10 +38,7 @@ export default function Access() {
     <div className="flex min-h-[100dvh] bg-background">
       <div className="hidden md:flex flex-col flex-1 bg-gradient-to-br from-[#0891B2] to-[#06B6D4] text-white p-12 justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center p-1.5">
-            <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-full h-full object-contain" />
-          </div>
-          <span className="font-bold text-lg tracking-tight">Advanced Vitality</span>
+          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="h-12 w-auto object-contain" />
         </div>
 
         <div className="space-y-8">
@@ -70,8 +67,8 @@ export default function Access() {
       <div className="flex flex-col items-center justify-center w-full md:w-[480px] md:shrink-0 px-8 py-12 bg-background">
         <div className="w-full max-w-sm space-y-8">
           <div className="flex flex-col items-center md:items-start space-y-4">
-            <div className="md:hidden w-20 h-20 rounded-2xl bg-white shadow-xl flex items-center justify-center p-2 mb-2">
-              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-full h-full object-contain" />
+            <div className="md:hidden flex flex-col items-center mb-4">
+              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-52 h-auto object-contain" />
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome back</h1>
@@ -95,13 +92,6 @@ export default function Access() {
               Unlock Access
             </Button>
           </form>
-
-          <div className="text-center md:text-left space-y-3">
-            <p className="text-sm text-muted-foreground">Don't have an access code?</p>
-            <Button variant="outline" className="w-full h-11 text-primary border-primary/30 hover:bg-primary/5 rounded-xl" onClick={() => setLocation("/subscription")}>
-              Subscribe for Access
-            </Button>
-          </div>
         </div>
       </div>
     </div>
