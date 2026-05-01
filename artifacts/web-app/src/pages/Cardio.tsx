@@ -28,7 +28,11 @@ export default function Cardio() {
         body: JSON.stringify({
           userId,
           goal: profile.goal,
+          sex: profile.sex,
+          age: profile.age,
+          weightLbs: profile.weightLbs,
           activityLevel: profile.activityLevel,
+          daysPerWeek: 3,
           cardioType
         })
       });
@@ -116,18 +120,50 @@ export default function Cardio() {
           </Button>
         </div>
 
+        {cardioPlan.weeklyCardioMinutes && (
+          <div className="flex gap-4">
+            <Card className="flex-1">
+              <CardContent className="p-4 text-center">
+                <p className="text-2xl font-bold text-primary">{cardioPlan.weeklyCardioMinutes}</p>
+                <p className="text-xs text-muted-foreground mt-1">Min/Week</p>
+              </CardContent>
+            </Card>
+            {cardioPlan.stepGoal && (
+              <Card className="flex-1">
+                <CardContent className="p-4 text-center">
+                  <p className="text-2xl font-bold text-primary">{cardioPlan.stepGoal.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Daily Steps</p>
+                </CardContent>
+              </Card>
+            )}
+            {cardioPlan.estimatedWeeklyCaloriesBurned && (
+              <Card className="flex-1">
+                <CardContent className="p-4 text-center">
+                  <p className="text-2xl font-bold text-primary">{cardioPlan.estimatedWeeklyCaloriesBurned.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Cal/Week</p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
         <div className="space-y-4">
           <h2 className="text-xl font-bold">Weekly Schedule</h2>
-          {cardioPlan.weeklySchedule.map((day: any, i: number) => (
+          {(cardioPlan.weeklyPlan ?? cardioPlan.weeklySchedule ?? []).map((day: any, i: number) => (
             <Card key={i}>
               <CardContent className="p-4 flex items-start">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center font-bold shrink-0 mr-4">
-                  D{i + 1}
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center font-bold shrink-0 mr-4 text-sm">
+                  {i + 1}
                 </div>
-                <div>
-                  <h3 className="font-bold text-foreground">{day.type}</h3>
-                  <p className="text-sm font-medium text-primary">{day.duration} mins</p>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-foreground">{day.type}</h3>
+                    {day.day && <span className="text-xs text-muted-foreground">{day.day}</span>}
+                  </div>
+                  <p className="text-sm font-medium text-primary">{day.duration}</p>
+                  {day.intensity && <p className="text-xs text-muted-foreground">{day.intensity}</p>}
                   <p className="text-sm text-muted-foreground mt-1">{day.description}</p>
+                  {day.caloriesBurned && <p className="text-xs text-rose-500 mt-1">~{day.caloriesBurned} cal</p>}
                 </div>
               </CardContent>
             </Card>
@@ -139,11 +175,14 @@ export default function Cardio() {
             <h2 className="text-xl font-bold">HIIT Protocol</h2>
             <Card className="bg-rose-50 border-rose-200">
               <CardContent className="p-5 space-y-2 text-rose-900">
-                <p><span className="font-bold">Warmup:</span> {cardioPlan.hiitProtocol.warmup}</p>
-                <p><span className="font-bold">Work:</span> {cardioPlan.hiitProtocol.workInterval} at max effort</p>
-                <p><span className="font-bold">Rest:</span> {cardioPlan.hiitProtocol.restInterval} active recovery</p>
+                {cardioPlan.hiitProtocol.warmup && <p><span className="font-bold">Warmup:</span> {cardioPlan.hiitProtocol.warmup}</p>}
+                <p><span className="font-bold">Work:</span> {cardioPlan.hiitProtocol.work ?? cardioPlan.hiitProtocol.workInterval} at max effort</p>
+                <p><span className="font-bold">Rest:</span> {cardioPlan.hiitProtocol.rest ?? cardioPlan.hiitProtocol.restInterval} active recovery</p>
                 <p><span className="font-bold">Rounds:</span> {cardioPlan.hiitProtocol.rounds}</p>
-                <p><span className="font-bold">Cooldown:</span> {cardioPlan.hiitProtocol.cooldown}</p>
+                {cardioPlan.hiitProtocol.cooldown && <p><span className="font-bold">Cooldown:</span> {cardioPlan.hiitProtocol.cooldown}</p>}
+                {cardioPlan.hiitProtocol.exercises?.length > 0 && (
+                  <p><span className="font-bold">Exercises:</span> {cardioPlan.hiitProtocol.exercises.join(", ")}</p>
+                )}
               </CardContent>
             </Card>
           </div>
