@@ -7,7 +7,6 @@ import workoutsRouter from "./workouts.js";
 import progressRouter from "./progress.js";
 import labsRouter from "./labs.js";
 import communityRouter from "./community.js";
-import stripeRouter from "./stripe.js";
 
 const router: IRouter = Router();
 
@@ -19,6 +18,5 @@ router.use(workoutsRouter);
 router.use(progressRouter);
 router.use(labsRouter);
 router.use(communityRouter);
-router.use(stripeRouter);
 
 export default router;
