@@ -131,39 +131,15 @@ export default function ProgressScreen() {
   }
 
   async function handleAddPhoto() {
-    if (Platform.OS === "web") {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        allowsEditing: true, aspect: [3, 4], quality: 0.8,
-      });
-      if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
+    const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!granted) {
+      Alert.alert("Permission needed", "Enable photo library access in Settings.");
       return;
     }
-
-    Alert.alert("Add Progress Photo", "Choose source", [
-      {
-        text: "Camera",
-        onPress: async () => {
-          const { granted } = await ImagePicker.requestCameraPermissionsAsync();
-          if (!granted) return Alert.alert("Permission needed", "Enable camera access in Settings.");
-          const result = await ImagePicker.launchCameraAsync({
-            allowsEditing: true, aspect: [3, 4], quality: 0.8,
-          });
-          if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
-        },
-      },
-      {
-        text: "Photo Library",
-        onPress: async () => {
-          const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (!granted) return Alert.alert("Permission needed", "Enable photo access in Settings.");
-          const result = await ImagePicker.launchImageLibraryAsync({
-            allowsEditing: true, aspect: [3, 4], quality: 0.8,
-          });
-          if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
-        },
-      },
-      { text: "Cancel", style: "cancel" },
-    ]);
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true, aspect: [3, 4], quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
   }
 
   async function confirmPhoto(tempUri: string) {
