@@ -141,8 +141,6 @@ export default function LabsScreen() {
       return;
     }
     setAnalyzing(true);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 60000);
     try {
       const resp = await fetch(`${apiBase}/ai/analyze-labs`, {
         method: "POST",
@@ -155,24 +153,38 @@ export default function LabsScreen() {
           age: profile.age,
           sex: profile.sex,
         }),
-        signal: controller.signal,
       });
-      clearTimeout(timeout);
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({}));
-        Alert.alert("Error", (err as any).error ?? "Failed to analyze lab results. Please try again.");
+      if (!resp.ok || !resp.body) {
+        Alert.alert("Error", "Failed to connect to analysis server. Please try again.");
         return;
       }
-      const data = await resp.json();
-      setAnalysisResult(data);
-      setView("result");
-    } catch (e: any) {
-      clearTimeout(timeout);
-      if (e?.name === "AbortError") {
-        Alert.alert("Taking too long", "The analysis timed out. Please try again — it usually takes 15–30 seconds.");
-      } else {
-        Alert.alert("Error", "Failed to analyze lab results. Please try again.");
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let resolved = false;
+      while (!resolved) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            if (event.type === "result") {
+              setAnalysisResult(event.data);
+              setView("result");
+              resolved = true;
+            } else if (event.type === "error") {
+              Alert.alert("Error", event.error ?? "Failed to analyze lab results.");
+              resolved = true;
+            }
+          } catch {}
+        }
       }
+    } catch (e: any) {
+      Alert.alert("Error", "Failed to analyze lab results. Please try again.");
     } finally {
       setAnalyzing(false);
     }

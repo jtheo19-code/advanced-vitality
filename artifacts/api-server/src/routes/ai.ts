@@ -350,17 +350,25 @@ Priority: "essential" | "recommended" | "optional". Return ONLY valid JSON.`;
 });
 
 router.post("/ai/analyze-labs", async (req: Request, res: Response) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  const send = (data: object) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+  const keepAlive = setInterval(() => res.write(": heartbeat\n\n"), 10000);
+
   try {
     const { labText, labType, goal, age, sex } = req.body;
     const client = getOpenAIClient();
-
     const truncatedText = typeof labText === "string" ? labText.slice(0, 15000) : labText;
 
     const prompt = `You are an expert medical lab analyzer. Analyze these ${labType} lab results for:
 - Patient: ${sex}, age ${age}, fitness goal: ${goal}
 - Lab text: ${truncatedText}
 
-Extract all lab markers and provide analysis. Return JSON:
+Extract all lab markers and provide analysis. Be concise — one sentence per interpretation.
+Return JSON:
 {
   "markers": [
     {
@@ -372,7 +380,7 @@ Extract all lab markers and provide analysis. Return JSON:
       "interpretation": "Within optimal range for a male"
     }
   ],
-  "summary": "Overall health summary",
+  "summary": "Overall health summary in 2-3 sentences",
   "recommendations": ["recommendation1", "recommendation2"],
   "urgentFlags": ["any critical values that need immediate attention"],
   "disclaimer": "This analysis is for informational purposes only and not medical advice."
@@ -387,11 +395,15 @@ Return ONLY valid JSON.`;
       max_tokens: 4000,
     });
 
+    clearInterval(keepAlive);
     const analysis = JSON.parse(response.choices[0].message.content || "{}");
-    return res.json(analysis);
+    send({ type: "result", data: analysis });
+    res.end();
   } catch (err: any) {
+    clearInterval(keepAlive);
     req.log?.error({ err }, "AI lab analysis failed");
-    return res.status(500).json({ error: "Failed to analyze labs" });
+    send({ type: "error", error: "Failed to analyze labs" });
+    res.end();
   }
 });
 
