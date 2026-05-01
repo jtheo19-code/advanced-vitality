@@ -60,14 +60,6 @@ function RootLayoutNav() {
         options={{ title: "Lab Analyzer", headerShown: true }}
       />
       <Stack.Screen
-        name="subscription"
-        options={{
-          title: "Advanced Vitality",
-          headerShown: true,
-          presentation: "modal",
-        }}
-      />
-      <Stack.Screen
         name="cardio"
         options={{ headerShown: false }}
       />

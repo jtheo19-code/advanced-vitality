@@ -27,7 +27,6 @@ export interface UserProfile {
   equipment: Equipment;
   daysPerWeek: number;
   isPremium: boolean;
-  stripeCustomerId?: string;
 }
 
 export interface NutritionPlan {
@@ -96,7 +95,6 @@ interface AppContextType {
   setDailyMealPlan: (plan: DailyMealPlan) => Promise<void>;
   setActiveWorkout: (workout: WorkoutProgram) => Promise<void>;
   completeOnboarding: (profile: UserProfile) => Promise<void>;
-  refreshSubscription: () => Promise<void>;
   redeemCode: (code: string) => Promise<boolean>;
   grantAccess: () => Promise<void>;
 }
@@ -286,25 +284,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return false;
   }, [profile]);
 
-  const refreshSubscription = useCallback(async () => {
-    if (!userId) return;
-    try {
-      const resp = await fetch(`${BASE_URL}/api/stripe/subscription?userId=${userId}`);
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data.isActive) {
-          setIsAuthorized(true);
-          await AsyncStorage.setItem("@fitpro/isAuthorized", "true");
-        }
-        if (profile && data.isActive !== profile.isPremium) {
-          const updated = { ...profile, isPremium: data.isActive };
-          setProfileState(updated);
-          await AsyncStorage.setItem("@fitpro/profile", JSON.stringify(updated));
-        }
-      }
-    } catch (e) {}
-  }, [userId, profile]);
-
   return (
     <AppContext.Provider
       value={{
@@ -323,7 +302,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDailyMealPlan,
         setActiveWorkout,
         completeOnboarding,
-        refreshSubscription,
         redeemCode,
         grantAccess,
       }}

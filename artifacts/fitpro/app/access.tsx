@@ -1,12 +1,10 @@
 import { Feather } from "@expo/vector-icons";
-import * as WebBrowser from "expo-web-browser";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Keyboard,
   KeyboardAvoidingView,
@@ -21,12 +19,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useApp } from "@/context/AppContext";
-import { useCreateCheckout, useGetStripeProducts } from "@workspace/api-client-react";
 
 export default function AccessScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { userId, isOnboarded, isAuthorized, redeemCode, refreshSubscription } = useApp();
+  const { isOnboarded, isAuthorized, redeemCode } = useApp();
 
   const [codeInput, setCodeInput] = useState("");
   const [codeError, setCodeError] = useState("");
@@ -52,33 +49,6 @@ export default function AccessScreen() {
     }
   }, [isAuthorized, isOnboarded]);
 
-  const { data: productsData } = useGetStripeProducts();
-  const products = (productsData as any)?.data ?? [];
-  const mainProduct = products.find((p: any) => p.prices?.length > 0) || products[0];
-  const price = mainProduct?.prices?.[0];
-
-  const priceLabel = price
-    ? new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: price.currency?.toUpperCase() || "USD",
-        minimumFractionDigits: 2,
-      }).format(price.unit_amount / 100) + "/mo"
-    : "$9.99/mo";
-
-  const createCheckout = useCreateCheckout({
-    mutation: {
-      onSuccess: async (data) => {
-        const url = (data as any).url;
-        if (!url) { Alert.alert("Error", "No checkout URL received."); return; }
-        const result = await WebBrowser.openBrowserAsync(url);
-        if (result.type === "cancel" || result.type === "dismiss") {
-          await refreshSubscription();
-        }
-      },
-      onError: () => Alert.alert("Error", "Could not start checkout. Please try again."),
-    },
-  });
-
   async function handleRedeemCode() {
     Keyboard.dismiss();
     if (!codeInput.trim()) { setCodeError("Please enter an access code."); return; }
@@ -89,21 +59,6 @@ export default function AccessScreen() {
     if (!success) {
       setCodeError("Invalid access code. Please check with your provider.");
     }
-  }
-
-  function handleSubscribe() {
-    const tempUserId = userId || `guest_${Date.now()}`;
-    if (!price?.id) {
-      Alert.alert("Not available", "No subscription plan is available yet. Please try again shortly.");
-      return;
-    }
-    createCheckout.mutate({
-      data: {
-        userId: tempUserId,
-        email: `${tempUserId}@advancedvitality.app`,
-        priceId: price.id,
-      },
-    });
   }
 
   return (
@@ -172,37 +127,6 @@ export default function AccessScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.orRow}>
-              <View style={styles.orLine} />
-              <Text style={styles.orText}>or</Text>
-              <View style={styles.orLine} />
-            </View>
-
-            <Pressable
-              onPress={handleSubscribe}
-              disabled={createCheckout.isPending}
-              style={({ pressed }) => [styles.subBtnWrap, { opacity: pressed || createCheckout.isPending ? 0.75 : 1 }]}
-            >
-              <LinearGradient
-                colors={["#0D9488", "#22C55E"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.subBtn}
-              >
-                {createCheckout.isPending ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                    <Text style={styles.subBtnText}>Opening checkout...</Text>
-                  </View>
-                ) : (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Feather name="credit-card" size={18} color="#FFFFFF" />
-                    <Text style={styles.subBtnText}>Subscribe — {priceLabel}</Text>
-                  </View>
-                )}
-              </LinearGradient>
-            </Pressable>
-
             <View style={styles.perksRow}>
               {["AI workout & diet plans", "Lab result analyzer", "NuEthix supplements", "Community board"].map((perk, i) => (
                 <View key={i} style={styles.perkPill}>
@@ -238,12 +162,6 @@ const styles = StyleSheet.create({
   errorText: { color: "#EF4444", fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 10, marginLeft: 4 },
   codeBtn: { backgroundColor: "#22C55E", borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   codeBtnText: { color: "#000000", fontSize: 15, fontFamily: "Inter_700Bold" },
-  orRow: { flexDirection: "row", alignItems: "center", marginVertical: 20, gap: 12 },
-  orLine: { flex: 1, height: 1, backgroundColor: "#D1E9E6" },
-  orText: { color: "#94A3B8", fontSize: 13, fontFamily: "Inter_500Medium" },
-  subBtnWrap: { borderRadius: 16, overflow: "hidden", width: "100%" },
-  subBtn: { paddingVertical: 18, alignItems: "center", justifyContent: "center" },
-  subBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
   perksRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16, justifyContent: "center" },
   perkPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#22C55E11", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
   perkText: { color: "#22C55E", fontSize: 11, fontFamily: "Inter_500Medium" },
