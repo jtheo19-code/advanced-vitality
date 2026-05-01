@@ -38,7 +38,7 @@ export default function Access() {
     <div className="flex min-h-[100dvh] bg-background">
       <div className="hidden md:flex flex-col flex-1 bg-gradient-to-br from-[#0891B2] to-[#06B6D4] text-white p-12 justify-between">
         <div className="flex items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="h-12 w-auto object-contain" />
+          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="h-20 w-auto object-contain" />
         </div>
 
         <div className="space-y-8">
@@ -68,7 +68,7 @@ export default function Access() {
         <div className="w-full max-w-sm space-y-8">
           <div className="flex flex-col items-center md:items-start space-y-4">
             <div className="md:hidden flex flex-col items-center mb-4">
-              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-52 h-auto object-contain" />
+              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-72 h-auto object-contain" />
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome back</h1>
