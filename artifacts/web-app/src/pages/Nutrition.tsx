@@ -1,0 +1,223 @@
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
+import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Droplets, Leaf } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
+
+export default function Nutrition() {
+  const { state, setNutritionPlan, setDailyMealPlan } = useAppContext();
+  const { profile, nutritionPlan, dailyMealPlan, userId } = state;
+  const generateNutrition = useGenerateNutrition();
+  const refreshMeals = useRefreshDailyMeals();
+  const { toast } = useToast();
+
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [expandedMeal, setExpandedMeal] = useState<string | null>(null);
+
+  const [mealsPerDay, setMealsPerDay] = useState("3");
+
+  const handleGenerate = () => {
+    if (!profile) return;
+    setIsGenerating(true);
+    
+    generateNutrition.mutate({
+      data: {
+        userId,
+        age: profile.age,
+        sex: profile.sex,
+        weightLbs: profile.weightLbs,
+        heightFt: profile.heightFt,
+        heightIn: profile.heightIn,
+        bodyFatPercent: profile.bodyFatPercent,
+        goal: profile.goal,
+        activityLevel: profile.activityLevel,
+        mealsPerDay: parseInt(mealsPerDay),
+      }
+    }, {
+      onSuccess: (plan) => {
+        setNutritionPlan(plan);
+        setDailyMealPlan({ meals: plan.meals, totalCalories: plan.calories, totalProtein: plan.protein, totalCarbs: plan.carbs, totalFat: plan.fat });
+        setIsGenerating(false);
+      },
+      onError: () => {
+        toast({ title: "Failed to generate plan", variant: "destructive" });
+        setIsGenerating(false);
+      }
+    });
+  };
+
+  const handleRefreshMeals = () => {
+    if (!profile || !nutritionPlan) return;
+    setIsRefreshing(true);
+
+    refreshMeals.mutate({
+      data: {
+        userId,
+        calories: nutritionPlan.calories,
+        protein: nutritionPlan.protein,
+        carbs: nutritionPlan.carbs,
+        fat: nutritionPlan.fat,
+        goal: profile.goal,
+        mealsPerDay: parseInt(mealsPerDay),
+      }
+    }, {
+      onSuccess: (dailyPlan) => {
+        setDailyMealPlan(dailyPlan);
+        setIsRefreshing(false);
+        toast({ title: "Meals refreshed for variety!" });
+      },
+      onError: () => {
+        toast({ title: "Failed to refresh meals", variant: "destructive" });
+        setIsRefreshing(false);
+      }
+    });
+  };
+
+  if (!nutritionPlan || !dailyMealPlan) {
+    return (
+      <AppLayout>
+        <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Nutrition</h1>
+            <p className="text-muted-foreground">Fuel your body for your goals.</p>
+          </div>
+
+          <Card>
+            <CardContent className="p-6 space-y-6">
+              <div className="space-y-2">
+                <Label>Meals Per Day</Label>
+                <Select value={mealsPerDay} onValueChange={setMealsPerDay}>
+                  <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2">2 Meals (Intermittent Fasting)</SelectItem>
+                    <SelectItem value="3">3 Meals</SelectItem>
+                    <SelectItem value="4">4 Meals</SelectItem>
+                    <SelectItem value="5">5 Meals (Small frequent)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Button 
+                className="w-full h-12 text-lg font-semibold shadow-md" 
+                onClick={handleGenerate}
+                disabled={isGenerating}
+              >
+                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Utensils className="w-5 h-5 mr-2" />}
+                Generate AI Meal Plan
+              </Button>
+              
+              <div className="pt-4 border-t border-border text-center">
+                <p className="text-sm text-muted-foreground mb-4">Or set your own targets</p>
+                <Link href="/custom-macros">
+                  <Button variant="outline" className="w-full h-12">Set Custom Macros</Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Today's Fuel</h1>
+            <p className="text-muted-foreground">TDEE: {nutritionPlan.tdee} kcal &bull; Deficit: {nutritionPlan.deficit} kcal</p>
+          </div>
+          <Button variant="outline" size="icon" onClick={handleRefreshMeals} disabled={isRefreshing} title="Refresh daily meals">
+            {isRefreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-4 gap-2">
+          <Card className="bg-primary/5 border-primary/20">
+            <CardContent className="p-3 text-center">
+              <p className="text-xs text-muted-foreground font-medium uppercase">Kcal</p>
+              <p className="text-lg font-bold text-primary">{dailyMealPlan.totalCalories}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 text-center">
+              <p className="text-xs text-muted-foreground font-medium uppercase">Pro</p>
+              <p className="text-lg font-bold">{dailyMealPlan.totalProtein}g</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 text-center">
+              <p className="text-xs text-muted-foreground font-medium uppercase">Carbs</p>
+              <p className="text-lg font-bold">{dailyMealPlan.totalCarbs}g</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 text-center">
+              <p className="text-xs text-muted-foreground font-medium uppercase">Fat</p>
+              <p className="text-lg font-bold">{dailyMealPlan.totalFat}g</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          {dailyMealPlan.meals.map((meal: any, index: number) => (
+            <Card key={index} className={`overflow-hidden transition-all duration-200 ${expandedMeal === meal.name ? 'ring-2 ring-primary/20' : ''}`}>
+              <div 
+                className="p-4 flex items-center justify-between cursor-pointer bg-white"
+                onClick={() => setExpandedMeal(expandedMeal === meal.name ? null : meal.name)}
+              >
+                <div className="flex items-center space-x-4">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold">
+                    {index + 1}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold">{meal.name}</h3>
+                    <p className="text-xs text-muted-foreground">{meal.time} &bull; {meal.calories} kcal</p>
+                  </div>
+                </div>
+                {expandedMeal === meal.name ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+              </div>
+              
+              {expandedMeal === meal.name && (
+                <div className="px-4 pb-4 bg-gray-50 border-t border-border">
+                  <div className="flex gap-4 text-xs font-medium text-muted-foreground my-3 bg-white p-2 rounded border">
+                    <span>P: {meal.protein}g</span>
+                    <span>C: {meal.carbs}g</span>
+                    <span>F: {meal.fat}g</span>
+                  </div>
+                  <ul className="space-y-2 mt-2">
+                    {meal.foods.map((food: any, i: number) => (
+                      <li key={i} className="text-sm flex items-center justify-between">
+                        <span className="font-medium text-foreground">{typeof food === 'string' ? food : food.item}</span>
+                        <span className="text-muted-foreground">{typeof food === 'string' ? '' : food.portion}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {meal.microbiomeTip && (
+                    <div className="mt-4 p-3 bg-accent/10 rounded-lg flex gap-2 items-start text-xs text-accent-foreground">
+                      <Leaf className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                      <span>{meal.microbiomeTip}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+
+        <div className="flex justify-center pt-4 pb-8">
+           <Button variant="outline" className="w-full text-muted-foreground" onClick={() => { setNutritionPlan(null); setDailyMealPlan(null); }}>
+             Recalculate Plan
+           </Button>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
