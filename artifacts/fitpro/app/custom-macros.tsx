@@ -24,7 +24,6 @@ export default function CustomMacrosScreen() {
   const insets = useSafeAreaInsets();
   const { profile, setNutritionPlan, setDailyMealPlan, userId } = useApp();
 
-  const [calories, setCalories] = useState("");
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
   const [fat, setFat] = useState("");
@@ -33,34 +32,30 @@ export default function CustomMacrosScreen() {
 
   const generateNutrition = useGenerateNutrition();
 
+  const proNum = parseFloat(protein) || 0;
+  const carbNum = parseFloat(carbs) || 0;
+  const fatNum = parseFloat(fat) || 0;
+  const derivedCalories = Math.round(proNum * 4 + carbNum * 4 + fatNum * 9);
+
   function validate() {
-    const cal = parseInt(calories);
-    const pro = parseFloat(protein);
-    const carb = parseFloat(carbs);
-    const fatVal = parseFloat(fat);
-    if (!cal || cal < 500 || cal > 10000) {
-      Alert.alert("Invalid Calories", "Enter a calorie target between 500 and 10,000.");
-      return null;
+    if (!proNum || proNum < 10) {
+      Alert.alert("Missing Protein", "Enter a protein amount of at least 10g.");
+      return false;
     }
-    if (!pro || pro < 10) {
-      Alert.alert("Invalid Protein", "Enter a protein amount of at least 10g.");
-      return null;
+    if (!carbNum) {
+      Alert.alert("Missing Carbs", "Enter your carb target.");
+      return false;
     }
-    if (!carb || carb < 0) {
-      Alert.alert("Invalid Carbs", "Enter a carb amount.");
-      return null;
+    if (!fatNum || fatNum < 5) {
+      Alert.alert("Missing Fat", "Enter a fat amount of at least 5g.");
+      return false;
     }
-    if (!fatVal || fatVal < 5) {
-      Alert.alert("Invalid Fat", "Enter a fat amount of at least 5g.");
-      return null;
-    }
-    return { cal, pro, carb, fatVal };
+    return true;
   }
 
   async function handleGenerate() {
     if (!profile) return Alert.alert("Error", "Complete your profile first.");
-    const vals = validate();
-    if (!vals) return;
+    if (!validate()) return;
 
     setGenerating(true);
     try {
@@ -76,10 +71,10 @@ export default function CustomMacrosScreen() {
           goal: profile.goal,
           activityLevel: profile.activityLevel,
           mealsPerDay,
-          customCalories: vals.cal,
-          customProtein: vals.pro,
-          customCarbs: vals.carb,
-          customFat: vals.fatVal,
+          customCalories: derivedCalories,
+          customProtein: proNum,
+          customCarbs: carbNum,
+          customFat: fatNum,
         },
       });
       await setNutritionPlan(data as any);
@@ -94,19 +89,13 @@ export default function CustomMacrosScreen() {
       }
       router.back();
     } catch (err: any) {
-      Alert.alert("Error", err?.message ?? "Failed to generate plan. Check your connection and try again.");
+      Alert.alert("Error", err?.message ?? "Failed to generate plan. Please try again.");
     } finally {
       setGenerating(false);
     }
   }
 
-  const calNum = parseInt(calories) || 0;
-  const proNum = parseFloat(protein) || 0;
-  const carbNum = parseFloat(carbs) || 0;
-  const fatNum = parseFloat(fat) || 0;
-  const macroCalCheck = proNum * 4 + carbNum * 4 + fatNum * 9;
-  const calDiff = calNum > 0 ? Math.abs(calNum - macroCalCheck) : 0;
-  const showCalWarning = calNum > 0 && macroCalCheck > 0 && calDiff > 50;
+  const allFilled = proNum > 0 && carbNum > 0 && fatNum > 0;
 
   return (
     <KeyboardAvoidingView
@@ -129,111 +118,73 @@ export default function CustomMacrosScreen() {
 
         <Text style={styles.title}>Custom Macros</Text>
         <Text style={styles.subtitle}>
-          Enter your exact daily targets and we'll build meals around them.
+          Enter your daily macro targets and we'll build a full meal plan around them.
         </Text>
 
+        {/* Macro inputs */}
         <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={styles.cardTitle}>Daily Macro Targets</Text>
+          <View style={styles.inputsGrid}>
+            <MacroField
+              label="Protein"
+              unit="g"
+              value={protein}
+              onChange={setProtein}
+              placeholder="150"
+              color="#3B82F6"
+            />
+            <MacroField
+              label="Carbs"
+              unit="g"
+              value={carbs}
+              onChange={setCarbs}
+              placeholder="180"
+              color="#F59E0B"
+            />
+            <MacroField
+              label="Fat"
+              unit="g"
+              value={fat}
+              onChange={setFat}
+              placeholder="65"
+              color="#EF4444"
+            />
+          </View>
 
-          <MacroInput
-            label="Calories"
-            unit="kcal"
-            value={calories}
-            onChange={setCalories}
-            placeholder="e.g. 1800"
-            keyboardType="number-pad"
-            color="#F1F5F9"
-          />
-          <MacroInput
-            label="Protein"
-            unit="g"
-            value={protein}
-            onChange={setProtein}
-            placeholder="e.g. 150"
-            keyboardType="decimal-pad"
-            color="#3B82F6"
-          />
-          <MacroInput
-            label="Carbohydrates"
-            unit="g"
-            value={carbs}
-            onChange={setCarbs}
-            placeholder="e.g. 180"
-            keyboardType="decimal-pad"
-            color="#F59E0B"
-          />
-          <MacroInput
-            label="Fat"
-            unit="g"
-            value={fat}
-            onChange={setFat}
-            placeholder="e.g. 65"
-            keyboardType="decimal-pad"
-            color="#EF4444"
-            last
-          />
-
-          {showCalWarning && (
-            <View style={styles.warningRow}>
-              <Feather name="alert-circle" size={13} color="#F59E0B" />
-              <Text style={styles.warningText}>
-                Your macros add up to ~{Math.round(macroCalCheck)} kcal but you entered {calNum} kcal.
-              </Text>
-            </View>
-          )}
-
-          {calNum > 0 && proNum > 0 && carbNum > 0 && fatNum > 0 && !showCalWarning && (
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryChip}>
-                <Text style={[styles.summaryChipVal, { color: "#3B82F6" }]}>{proNum}g</Text>
-                <Text style={styles.summaryChipLabel}>P</Text>
-              </View>
-              <View style={styles.summaryChip}>
-                <Text style={[styles.summaryChipVal, { color: "#F59E0B" }]}>{carbNum}g</Text>
-                <Text style={styles.summaryChipLabel}>C</Text>
-              </View>
-              <View style={styles.summaryChip}>
-                <Text style={[styles.summaryChipVal, { color: "#EF4444" }]}>{fatNum}g</Text>
-                <Text style={styles.summaryChipLabel}>F</Text>
-              </View>
-              <View style={[styles.summaryChip, { flex: 1.5 }]}>
-                <Text style={[styles.summaryChipVal, { color: "#10B981" }]}>{calNum}</Text>
-                <Text style={styles.summaryChipLabel}>kcal</Text>
-              </View>
-            </View>
-          )}
+          {/* Auto-calculated calories */}
+          <View style={[styles.calorieRow, { backgroundColor: colors.background }]}>
+            <Feather name="zap" size={14} color="#10B981" />
+            <Text style={styles.calorieLabel}>Calculated Calories</Text>
+            <Text style={styles.calorieValue}>
+              {allFilled ? `${derivedCalories} kcal` : "— kcal"}
+            </Text>
+          </View>
         </View>
 
+        {/* Meals per day */}
         <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={styles.cardTitle}>Meals Per Day</Text>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
+          <Text style={styles.cardSectionLabel}>Meals Per Day</Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
             {([3, 4, 5] as const).map(n => (
               <Pressable
                 key={n}
                 onPress={() => setMealsPerDay(n)}
-                style={{
-                  flex: 1,
-                  paddingVertical: 12,
-                  borderRadius: 12,
-                  alignItems: "center",
-                  backgroundColor: mealsPerDay === n ? "#3B82F6" : colors.background,
-                  borderWidth: 1.5,
-                  borderColor: mealsPerDay === n ? "#3B82F6" : "#1E293B",
-                }}
+                style={[
+                  styles.mealCountBtn,
+                  mealsPerDay === n
+                    ? { backgroundColor: "#3B82F6", borderColor: "#3B82F6" }
+                    : { backgroundColor: colors.background, borderColor: "#1E293B" },
+                ]}
               >
-                <Text style={{
-                  color: mealsPerDay === n ? "#FFFFFF" : "#64748B",
-                  fontSize: 16,
-                  fontFamily: mealsPerDay === n ? "Inter_700Bold" : "Inter_500Medium",
-                }}>
+                <Text style={[
+                  styles.mealCountNum,
+                  { color: mealsPerDay === n ? "#FFFFFF" : "#94A3B8" },
+                ]}>
                   {n}
                 </Text>
-                <Text style={{
-                  color: mealsPerDay === n ? "#DBEAFE" : "#475569",
-                  fontSize: 11,
-                  fontFamily: "Inter_400Regular",
-                  marginTop: 2,
-                }}>
+                <Text style={[
+                  styles.mealCountLabel,
+                  { color: mealsPerDay === n ? "#DBEAFE" : "#475569" },
+                ]}>
                   meals
                 </Text>
               </Pressable>
@@ -260,44 +211,39 @@ export default function CustomMacrosScreen() {
         </Pressable>
 
         <Text style={styles.hint}>
-          AI will build meals that hit your exact targets. No macro math — just real food.
+          Calories are calculated automatically from your macros.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function MacroInput({
-  label, unit, value, onChange, placeholder, keyboardType, color, last,
+function MacroField({
+  label, unit, value, onChange, placeholder, color,
 }: {
   label: string;
   unit: string;
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
-  keyboardType: "number-pad" | "decimal-pad";
   color: string;
-  last?: boolean;
 }) {
   const colors = useColors();
   return (
-    <View style={[styles.inputRow, !last && styles.inputRowBorder]}>
-      <View style={[styles.inputColorBar, { backgroundColor: color }]} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.inputLabel}>{label}</Text>
-      </View>
-      <View style={styles.inputWrapper}>
+    <View style={styles.macroField}>
+      <Text style={[styles.macroFieldLabel, { color }]}>{label}</Text>
+      <View style={[styles.macroInputWrapper, { backgroundColor: colors.background, borderColor: "#1E293B" }]}>
         <TextInput
-          style={[styles.input, { backgroundColor: colors.background, color: "#F1F5F9" }]}
+          style={[styles.macroInput, { color: "#F1F5F9" }]}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
           placeholderTextColor="#334155"
-          keyboardType={keyboardType}
+          keyboardType="decimal-pad"
           returnKeyType="done"
-          maxLength={7}
+          maxLength={6}
         />
-        <Text style={styles.inputUnit}>{unit}</Text>
+        <Text style={styles.macroUnit}>{unit}</Text>
       </View>
     </View>
   );
@@ -309,21 +255,20 @@ const styles = StyleSheet.create({
   title: { color: "#F1F5F9", fontSize: 26, fontFamily: "Inter_700Bold", marginBottom: 6 },
   subtitle: { color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20, marginBottom: 24 },
   card: { borderRadius: 16, padding: 16, marginBottom: 16 },
-  cardTitle: { color: "#94A3B8", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 14 },
-  inputRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 12 },
-  inputRowBorder: { borderBottomWidth: 1, borderBottomColor: "#0F1626" },
-  inputColorBar: { width: 3, height: 28, borderRadius: 2 },
-  inputLabel: { color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_500Medium" },
-  inputWrapper: { flexDirection: "row", alignItems: "center", gap: 6 },
-  input: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16, fontFamily: "Inter_600SemiBold", minWidth: 90, textAlign: "right", borderWidth: 1, borderColor: "#1E293B" },
-  inputUnit: { color: "#475569", fontSize: 13, fontFamily: "Inter_500Medium", minWidth: 30 },
-  warningRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: "#F59E0B10", borderRadius: 10, padding: 10, marginTop: 12 },
-  warningText: { color: "#F59E0B", fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 17 },
-  summaryRow: { flexDirection: "row", gap: 8, marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: "#1E293B" },
-  summaryChip: { flex: 1, backgroundColor: "#0F1626", borderRadius: 10, paddingVertical: 8, alignItems: "center" },
-  summaryChipVal: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  summaryChipLabel: { color: "#475569", fontSize: 10, fontFamily: "Inter_500Medium", marginTop: 1 },
-  generateBtn: { backgroundColor: "#3B82F6", borderRadius: 16, paddingVertical: 16, alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  cardSectionLabel: { color: "#94A3B8", fontSize: 11, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 14 },
+  inputsGrid: { flexDirection: "row", gap: 12, marginBottom: 14 },
+  macroField: { flex: 1, gap: 8 },
+  macroFieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
+  macroInputWrapper: { borderRadius: 12, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 4 },
+  macroInput: { flex: 1, fontSize: 22, fontFamily: "Inter_700Bold", textAlign: "center", minWidth: 0 },
+  macroUnit: { color: "#475569", fontSize: 12, fontFamily: "Inter_500Medium", alignSelf: "flex-end", paddingBottom: 2 },
+  calorieRow: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  calorieLabel: { color: "#94A3B8", fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 },
+  calorieValue: { color: "#10B981", fontSize: 16, fontFamily: "Inter_700Bold" },
+  mealCountBtn: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: "center", borderWidth: 1.5 },
+  mealCountNum: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  mealCountLabel: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  generateBtn: { backgroundColor: "#3B82F6", borderRadius: 16, paddingVertical: 17, alignItems: "center", justifyContent: "center", marginBottom: 14, marginTop: 4 },
   generateBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
   hint: { color: "#475569", fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 18 },
 });
