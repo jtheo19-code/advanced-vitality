@@ -23,8 +23,6 @@ tags:
     description: Community message board
   - name: labs
     description: Lab work analysis
-  - name: stripe
-    description: Subscription and payments
 paths:
   /healthz:
     get:
@@ -513,67 +511,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/CommunityReply"
 
-  /stripe/products-with-prices:
-    get:
-      operationId: getStripeProducts
-      tags: [stripe]
-      summary: List subscription plans
-      responses:
-        "200":
-          description: Products with prices
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/StripeProduct"
-                required: [data]
-
-  /stripe/checkout:
-    post:
-      operationId: createCheckout
-      tags: [stripe]
-      summary: Create a Stripe checkout session
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CheckoutRequest"
-      responses:
-        "200":
-          description: Checkout session URL
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  url:
-                    type: string
-                required: [url]
-
-  /stripe/subscription:
-    get:
-      operationId: getSubscription
-      tags: [stripe]
-      summary: Get user subscription status
-      parameters:
-        - name: userId
-          in: query
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Subscription status
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubscriptionStatus"
-
 components:
   schemas:
     HealthStatus:
@@ -613,8 +550,6 @@ components:
           enum: [sedentary, light, moderate, active, very_active]
         isPremium:
           type: boolean
-        stripeCustomerId:
-          type: string
         createdAt:
           type: string
       required: [id, name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, isPremium, createdAt]
@@ -1267,61 +1202,3 @@ components:
           type: string
       required: [userId, username, content]
 
-    StripePrice:
-      type: object
-      properties:
-        id:
-          type: string
-        unit_amount:
-          type: integer
-        currency:
-          type: string
-        recurring:
-          type: object
-          additionalProperties: true
-        active:
-          type: boolean
-      required: [id, unit_amount, currency, active]
-
-    StripeProduct:
-      type: object
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        description:
-          type: string
-        active:
-          type: boolean
-        prices:
-          type: array
-          items:
-            $ref: "#/components/schemas/StripePrice"
-      required: [id, name, active, prices]
-
-    CheckoutRequest:
-      type: object
-      properties:
-        userId:
-          type: string
-        email:
-          type: string
-        priceId:
-          type: string
-      required: [userId, email, priceId]
-
-    SubscriptionStatus:
-      type: object
-      properties:
-        isActive:
-          type: boolean
-        status:
-          type: string
-        currentPeriodEnd:
-          type: string
-        priceId:
-          type: string
-        cancelAtPeriodEnd:
-          type: boolean
-      required: [isActive, status]

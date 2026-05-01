@@ -15,8 +15,6 @@ export const usersTable = pgTable("users", {
   goal: text("goal").notNull(),
   activityLevel: text("activity_level").notNull(),
   isPremium: boolean("is_premium").notNull().default(false),
-  stripeCustomerId: text("stripe_customer_id"),
-  stripeSubscriptionId: text("stripe_subscription_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

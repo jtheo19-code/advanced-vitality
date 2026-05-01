@@ -56,7 +56,6 @@ export const CreateUserResponse = zod.object({
     "very_active",
   ]),
   isPremium: zod.boolean(),
-  stripeCustomerId: zod.string().optional(),
   createdAt: zod.string(),
 });
 
@@ -86,7 +85,6 @@ export const GetUserResponse = zod.object({
     "very_active",
   ]),
   isPremium: zod.boolean(),
-  stripeCustomerId: zod.string().optional(),
   createdAt: zod.string(),
 });
 
@@ -131,7 +129,6 @@ export const UpdateUserResponse = zod.object({
     "very_active",
   ]),
   isPremium: zod.boolean(),
-  stripeCustomerId: zod.string().optional(),
   createdAt: zod.string(),
 });
 
@@ -676,55 +673,4 @@ export const CreateReplyBody = zod.object({
   userId: zod.string(),
   username: zod.string(),
   content: zod.string(),
-});
-
-/**
- * @summary List subscription plans
- */
-export const GetStripeProductsResponse = zod.object({
-  data: zod.array(
-    zod.object({
-      id: zod.string(),
-      name: zod.string(),
-      description: zod.string().optional(),
-      active: zod.boolean(),
-      prices: zod.array(
-        zod.object({
-          id: zod.string(),
-          unit_amount: zod.number(),
-          currency: zod.string(),
-          recurring: zod.record(zod.string(), zod.unknown()).optional(),
-          active: zod.boolean(),
-        }),
-      ),
-    }),
-  ),
-});
-
-/**
- * @summary Create a Stripe checkout session
- */
-export const CreateCheckoutBody = zod.object({
-  userId: zod.string(),
-  email: zod.string(),
-  priceId: zod.string(),
-});
-
-export const CreateCheckoutResponse = zod.object({
-  url: zod.string(),
-});
-
-/**
- * @summary Get user subscription status
- */
-export const GetSubscriptionQueryParams = zod.object({
-  userId: zod.coerce.string(),
-});
-
-export const GetSubscriptionResponse = zod.object({
-  isActive: zod.boolean(),
-  status: zod.string(),
-  currentPeriodEnd: zod.string().optional(),
-  priceId: zod.string().optional(),
-  cancelAtPeriodEnd: zod.boolean().optional(),
 });

@@ -49,7 +49,6 @@ export interface User {
   goal: UserGoal;
   activityLevel: UserActivityLevel;
   isPremium: boolean;
-  stripeCustomerId?: string;
   createdAt: string;
 }
 
@@ -513,38 +512,6 @@ export interface CreateReplyRequest {
   content: string;
 }
 
-export type StripePriceRecurring = { [key: string]: unknown };
-
-export interface StripePrice {
-  id: string;
-  unit_amount: number;
-  currency: string;
-  recurring?: StripePriceRecurring;
-  active: boolean;
-}
-
-export interface StripeProduct {
-  id: string;
-  name: string;
-  description?: string;
-  active: boolean;
-  prices: StripePrice[];
-}
-
-export interface CheckoutRequest {
-  userId: string;
-  email: string;
-  priceId: string;
-}
-
-export interface SubscriptionStatus {
-  isActive: boolean;
-  status: string;
-  currentPeriodEnd?: string;
-  priceId?: string;
-  cancelAtPeriodEnd?: boolean;
-}
-
 export type GetFoodLogsParams = {
   userId: string;
   date?: string;
@@ -574,16 +541,4 @@ export type GetCommunityPostsParams = {
   category?: string;
   limit?: number;
   offset?: number;
-};
-
-export type GetStripeProducts200 = {
-  data: StripeProduct[];
-};
-
-export type CreateCheckout200 = {
-  url: string;
-};
-
-export type GetSubscriptionParams = {
-  userId: string;
 };

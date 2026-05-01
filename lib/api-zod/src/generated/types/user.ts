@@ -22,6 +22,5 @@ export interface User {
   goal: UserGoal;
   activityLevel: UserActivityLevel;
   isPremium: boolean;
-  stripeCustomerId?: string;
   createdAt: string;
 }
