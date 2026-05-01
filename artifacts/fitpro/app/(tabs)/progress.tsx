@@ -78,7 +78,11 @@ export default function ProgressScreen() {
       if (stored) {
         const parsed: ProgressPhoto[] = JSON.parse(stored);
         if (Platform.OS === "web") {
-          setPhotos(parsed);
+          const valid = parsed.filter(p => p.uri.startsWith("data:") || p.uri.startsWith("http"));
+          if (valid.length !== parsed.length) {
+            await AsyncStorage.setItem(PHOTOS_KEY, JSON.stringify(valid));
+          }
+          setPhotos(valid);
         } else {
           const valid: ProgressPhoto[] = [];
           for (const p of parsed) {
@@ -124,7 +128,17 @@ export default function ProgressScreen() {
   }
 
   async function persistPhoto(tempUri: string): Promise<string> {
-    if (Platform.OS === "web") return tempUri;
+    if (Platform.OS === "web") {
+      if (tempUri.startsWith("data:")) return tempUri;
+      const resp = await fetch(tempUri);
+      const blob = await resp.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
     const filename = `photo_${Date.now()}.jpg`;
     const dest = `${PHOTOS_DIR}${filename}`;
     await FileSystem.copyAsync({ from: tempUri, to: dest });
