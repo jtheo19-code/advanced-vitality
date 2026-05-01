@@ -67,7 +67,7 @@ export default function MoreScreen() {
     >
       <View style={{ alignItems: "center", marginBottom: 24 }}>
         <Image
-          source={require("../../assets/images/av-logo.jpg")}
+          source={require("../../assets/images/av-logo.png")}
           style={{ width: 220, height: 88 }}
           contentFit="contain"
         />

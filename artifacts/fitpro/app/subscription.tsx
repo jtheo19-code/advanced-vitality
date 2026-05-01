@@ -142,7 +142,7 @@ export default function SubscriptionScreen() {
         style={styles.hero}
       >
         <Image
-          source={require("../assets/images/av-logo.jpg")}
+          source={require("../assets/images/av-logo.png")}
           style={{ width: 200, height: 80, marginBottom: 20 }}
           contentFit="contain"
         />

@@ -157,7 +157,7 @@ export default function OnboardingScreen() {
         {step === 0 && (
           <View>
             <Image
-              source={require("../assets/images/av-logo.jpg")}
+              source={require("../assets/images/av-logo.png")}
               style={{ width: 200, height: 80, marginBottom: 20 }}
               contentFit="contain"
             />

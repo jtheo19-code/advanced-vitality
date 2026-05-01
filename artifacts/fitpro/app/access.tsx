@@ -123,7 +123,7 @@ export default function AccessScreen() {
         >
           <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }], alignItems: "center" }}>
             <Image
-              source={require("../assets/images/av-logo.jpg")}
+              source={require("../assets/images/av-logo.png")}
               style={styles.logo}
               contentFit="contain"
             />
