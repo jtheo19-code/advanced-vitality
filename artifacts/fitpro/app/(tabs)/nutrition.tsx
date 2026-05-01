@@ -203,36 +203,38 @@ export default function NutritionScreen() {
           </View>
         ) : (
           <View style={{ marginBottom: 4 }}>
-            {/* Plan header */}
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <Text style={styles.sectionTitle}>Today's {mealsPerDay}-Meal Plan</Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <Pressable onPress={clearNutritionPlan} style={styles.ghostBtn}>
-                  <Feather name="rotate-ccw" size={12} color="#64748B" />
-                  <Text style={styles.ghostBtnText}>Reset</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleRefreshMeals}
-                  disabled={refreshing}
-                  style={[styles.refreshBtn, refreshing && { opacity: 0.6 }]}
-                >
-                  {refreshing
-                    ? <ActivityIndicator color="#10B981" size="small" />
-                    : <><Feather name="refresh-cw" size={13} color="#10B981" /><Text style={styles.refreshBtnText}>New Meals</Text></>
-                  }
-                </Pressable>
-              </View>
+            {/* Action row — Reset + Custom Macros + New Meals */}
+            <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+              <Pressable
+                onPress={clearNutritionPlan}
+                style={styles.actionBtnRed}
+              >
+                <Feather name="rotate-ccw" size={14} color="#EF4444" />
+                <Text style={styles.actionBtnRedText}>Reset</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.push("/custom-macros")}
+                style={styles.actionBtnBlue}
+              >
+                <Feather name="sliders" size={14} color="#3B82F6" />
+                <Text style={styles.actionBtnBlueText}>Custom Macros</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleRefreshMeals}
+                disabled={refreshing}
+                style={[styles.actionBtnGreen, refreshing && { opacity: 0.6 }]}
+              >
+                {refreshing
+                  ? <ActivityIndicator color="#10B981" size="small" />
+                  : <><Feather name="refresh-cw" size={14} color="#10B981" /><Text style={styles.actionBtnGreenText}>New Meals</Text></>
+                }
+              </Pressable>
             </View>
 
-            {/* Custom macros button — always available when plan exists */}
-            <Pressable
-              onPress={() => router.push("/custom-macros")}
-              style={styles.customMacrosBanner}
-            >
-              <Feather name="sliders" size={14} color="#3B82F6" />
-              <Text style={styles.customMacrosBannerText}>Switch to custom macros</Text>
-              <Feather name="chevron-right" size={14} color="#3B82F6" />
-            </Pressable>
+            {/* Meal plan header */}
+            <Text style={[styles.sectionTitle, { marginBottom: 10 }]}>Today's {mealsPerDay}-Meal Plan</Text>
 
             {dailyMealPlan?.varietyNote && (
               <View style={[styles.varietyBanner, { backgroundColor: "#10B98111" }]}>
@@ -347,12 +349,12 @@ const styles = StyleSheet.create({
   primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontFamily: "Inter_700Bold" },
   secondaryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#3B82F611", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#3B82F622" },
   secondaryBtnText: { color: "#3B82F6", fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  customMacrosBanner: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#3B82F60D", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 10, borderWidth: 1, borderColor: "#3B82F622" },
-  customMacrosBannerText: { flex: 1, color: "#3B82F6", fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  ghostBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#1E293B", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
-  ghostBtnText: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" },
-  refreshBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#10B98115", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
-  refreshBtnText: { color: "#10B981", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  actionBtnRed: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#EF444415", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#EF444430" },
+  actionBtnRedText: { color: "#EF4444", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  actionBtnBlue: { flex: 1.4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#3B82F615", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#3B82F630" },
+  actionBtnBlueText: { color: "#3B82F6", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  actionBtnGreen: { flex: 1.3, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#10B98115", borderRadius: 12, paddingVertical: 12, borderWidth: 1, borderColor: "#10B98130" },
+  actionBtnGreenText: { color: "#10B981", fontSize: 13, fontFamily: "Inter_600SemiBold" },
   varietyBanner: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderRadius: 10, padding: 10, marginBottom: 10 },
   varietyBannerText: { color: "#10B981", fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 },
   varietyHint: { color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 8, marginBottom: 4, fontStyle: "italic" },
