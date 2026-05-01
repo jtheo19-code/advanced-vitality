@@ -192,7 +192,11 @@ export default function Nutrition() {
                     <span>C: {meal.carbs}g</span>
                     <span>F: {meal.fat}g</span>
                   </div>
-                  <ul className="space-y-2 mt-2">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mt-3 mb-1 px-0.5">
+                    <span>Food</span>
+                    <span>Weight of Food</span>
+                  </div>
+                  <ul className="space-y-2">
                     {meal.foods.map((food: any, i: number) => (
                       <li key={i} className="text-sm flex items-center justify-between">
                         <span className="font-medium text-foreground">{typeof food === 'string' ? food : food.item}</span>
@@ -201,7 +205,7 @@ export default function Nutrition() {
                     ))}
                   </ul>
                   {meal.microbiomeTip && (
-                    <div className="mt-4 p-3 bg-accent/10 rounded-lg flex gap-2 items-start text-xs text-accent-foreground">
+                    <div className="mt-4 p-3 bg-accent/10 rounded-lg flex gap-2 items-start text-xs text-foreground">
                       <Leaf className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                       <span>{meal.microbiomeTip}</span>
                     </div>
