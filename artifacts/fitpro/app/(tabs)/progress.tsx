@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
 import {
   Alert,
@@ -22,6 +23,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const PHOTO_SIZE = (SCREEN_WIDTH - 32 - 10) / 2;
+const PHOTOS_DIR = `${FileSystem.documentDirectory}progressPhotos/`;
+const PHOTOS_KEY = "@fitpro/progressPhotos_v2";
+const WEIGHT_KEY = "@fitpro/weightEntries";
 
 interface ProgressPhoto {
   id: string;
@@ -38,48 +42,68 @@ interface WeightEntry {
 
 const todayStr = () => new Date().toISOString().split("T")[0];
 
+function daysBetween(a: string, b: string) {
+  return Math.floor((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
+}
+
 export default function ProgressScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { profile } = useApp();
   const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [addModal, setAddModal] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [newWeight, setNewWeight] = useState(profile?.weightLbs ? String(profile.weightLbs) : "");
-  const [newNote, setNewNote] = useState("");
   const [compareModal, setCompareModal] = useState(false);
   const [weightEntries, setWeightEntries] = useState<WeightEntry[]>([]);
   const [weightInput, setWeightInput] = useState("");
-  const [weightLogged, setWeightLogged] = useState(false);
 
   React.useEffect(() => {
-    loadPhotos();
-    loadWeightEntries();
+    ensureDir().then(() => {
+      loadPhotos();
+      loadWeightEntries();
+    });
   }, []);
+
+  async function ensureDir() {
+    if (Platform.OS === "web") return;
+    const info = await FileSystem.getInfoAsync(PHOTOS_DIR);
+    if (!info.exists) await FileSystem.makeDirectoryAsync(PHOTOS_DIR, { intermediates: true });
+  }
 
   async function loadPhotos() {
     try {
-      const stored = await AsyncStorage.getItem("@fitpro/progressPhotos");
-      if (stored) setPhotos(JSON.parse(stored));
+      const stored = await AsyncStorage.getItem(PHOTOS_KEY);
+      if (stored) {
+        const parsed: ProgressPhoto[] = JSON.parse(stored);
+        if (Platform.OS === "web") {
+          setPhotos(parsed);
+        } else {
+          const valid: ProgressPhoto[] = [];
+          for (const p of parsed) {
+            const info = await FileSystem.getInfoAsync(p.uri);
+            if (info.exists) valid.push(p);
+          }
+          if (valid.length !== parsed.length) {
+            await AsyncStorage.setItem(PHOTOS_KEY, JSON.stringify(valid));
+          }
+          setPhotos(valid);
+        }
+      }
     } catch {}
     setLoaded(true);
   }
 
-  async function loadWeightEntries() {
-    try {
-      const stored = await AsyncStorage.getItem("@fitpro/weightEntries");
-      const entries: WeightEntry[] = stored ? JSON.parse(stored) : [];
-      setWeightEntries(entries);
-      const today = todayStr();
-      if (entries.find(e => e.date === today)) setWeightLogged(true);
-    } catch {}
-  }
-
   async function savePhotos(updated: ProgressPhoto[]) {
     setPhotos(updated);
-    await AsyncStorage.setItem("@fitpro/progressPhotos", JSON.stringify(updated));
+    await AsyncStorage.setItem(PHOTOS_KEY, JSON.stringify(updated));
+  }
+
+  async function loadWeightEntries() {
+    try {
+      const stored = await AsyncStorage.getItem(WEIGHT_KEY);
+      if (stored) setWeightEntries(JSON.parse(stored));
+    } catch {}
   }
 
   async function logWeight() {
@@ -94,43 +118,24 @@ export default function ProgressScreen() {
       { date: today, weightLbs: val },
     ].sort((a, b) => a.date.localeCompare(b.date));
     setWeightEntries(updated);
-    setWeightLogged(true);
     setWeightInput("");
-    await AsyncStorage.setItem("@fitpro/weightEntries", JSON.stringify(updated));
+    await AsyncStorage.setItem(WEIGHT_KEY, JSON.stringify(updated));
   }
 
-  function getWeeklyStats() {
-    const now = new Date();
-    const dayMs = 86400000;
-    const thisWeekStart = new Date(now.getTime() - 6 * dayMs);
-    const lastWeekStart = new Date(now.getTime() - 13 * dayMs);
-    const lastWeekEnd = new Date(now.getTime() - 7 * dayMs);
-
-    const thisWeek = weightEntries.filter(e => e.date >= thisWeekStart.toISOString().split("T")[0]);
-    const lastWeek = weightEntries.filter(e =>
-      e.date >= lastWeekStart.toISOString().split("T")[0] &&
-      e.date <= lastWeekEnd.toISOString().split("T")[0]
-    );
-
-    const avg = (arr: WeightEntry[]) =>
-      arr.length ? arr.reduce((s, e) => s + e.weightLbs, 0) / arr.length : null;
-
-    const thisAvg = avg(thisWeek);
-    const lastAvg = avg(lastWeek);
-
-    return { thisAvg, lastAvg, thisCount: thisWeek.length, lastCount: lastWeek.length };
+  async function persistPhoto(tempUri: string): Promise<string> {
+    if (Platform.OS === "web") return tempUri;
+    const filename = `photo_${Date.now()}.jpg`;
+    const dest = `${PHOTOS_DIR}${filename}`;
+    await FileSystem.copyAsync({ from: tempUri, to: dest });
+    return dest;
   }
 
   async function handleAddPhoto() {
     if (Platform.OS === "web") {
       const result = await ImagePicker.launchImageLibraryAsync({
-        allowsEditing: true,
-        aspect: [3, 4],
-        quality: 0.7,
+        allowsEditing: true, aspect: [3, 4], quality: 0.8,
       });
-      if (!result.canceled && result.assets[0]) {
-        confirmPhoto(result.assets[0].uri);
-      }
+      if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
       return;
     }
 
@@ -139,51 +144,41 @@ export default function ProgressScreen() {
         text: "Camera",
         onPress: async () => {
           const { granted } = await ImagePicker.requestCameraPermissionsAsync();
-          if (!granted) {
-            Alert.alert("Permission needed", "Enable camera access in your device Settings.");
-            return;
-          }
+          if (!granted) return Alert.alert("Permission needed", "Enable camera access in Settings.");
           const result = await ImagePicker.launchCameraAsync({
-            allowsEditing: true,
-            aspect: [3, 4],
-            quality: 0.7,
+            allowsEditing: true, aspect: [3, 4], quality: 0.8,
           });
-          if (!result.canceled && result.assets[0]) confirmPhoto(result.assets[0].uri);
+          if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
         },
       },
       {
         text: "Photo Library",
         onPress: async () => {
           const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (!granted) {
-            Alert.alert("Permission needed", "Enable photo library access in your device Settings.");
-            return;
-          }
+          if (!granted) return Alert.alert("Permission needed", "Enable photo access in Settings.");
           const result = await ImagePicker.launchImageLibraryAsync({
-            allowsEditing: true,
-            aspect: [3, 4],
-            quality: 0.7,
+            allowsEditing: true, aspect: [3, 4], quality: 0.8,
           });
-          if (!result.canceled && result.assets[0]) confirmPhoto(result.assets[0].uri);
+          if (!result.canceled && result.assets[0]) await confirmPhoto(result.assets[0].uri);
         },
       },
       { text: "Cancel", style: "cancel" },
     ]);
   }
 
-  async function confirmPhoto(uri: string) {
-    const photo: ProgressPhoto = {
-      id: Date.now().toString(),
-      uri,
-      date: new Date().toISOString().split("T")[0],
-      weightLbs: newWeight ? parseFloat(newWeight) : undefined,
-      note: newNote || undefined,
-    };
-    const updated = [photo, ...photos];
-    await savePhotos(updated);
-    setAddModal(false);
-    setNewWeight(profile?.weightLbs ? String(profile.weightLbs) : "");
-    setNewNote("");
+  async function confirmPhoto(tempUri: string) {
+    try {
+      const permanentUri = await persistPhoto(tempUri);
+      const photo: ProgressPhoto = {
+        id: Date.now().toString(),
+        uri: permanentUri,
+        date: todayStr(),
+      };
+      const updated = [photo, ...photos];
+      await savePhotos(updated);
+    } catch (err) {
+      Alert.alert("Error", "Could not save photo. Please try again.");
+    }
   }
 
   async function deletePhoto(id: string) {
@@ -193,8 +188,11 @@ export default function ProgressScreen() {
         text: "Delete",
         style: "destructive",
         onPress: async () => {
-          const updated = photos.filter(p => p.id !== id);
-          await savePhotos(updated);
+          const photo = photos.find(p => p.id === id);
+          if (photo && Platform.OS !== "web") {
+            try { await FileSystem.deleteAsync(photo.uri, { idempotent: true }); } catch {}
+          }
+          await savePhotos(photos.filter(p => p.id !== id));
         },
       },
     ]);
@@ -208,15 +206,33 @@ export default function ProgressScreen() {
     });
   }
 
-  const comparePhotos = photos.filter(p => selectedIds.includes(p.id));
+  function getWeeklyStats() {
+    const now = new Date();
+    const dayMs = 86400000;
+    const thisWeekStart = new Date(now.getTime() - 6 * dayMs).toISOString().split("T")[0];
+    const lastWeekStart = new Date(now.getTime() - 13 * dayMs).toISOString().split("T")[0];
+    const lastWeekEnd = new Date(now.getTime() - 7 * dayMs).toISOString().split("T")[0];
+    const thisWeek = weightEntries.filter(e => e.date >= thisWeekStart);
+    const lastWeek = weightEntries.filter(e => e.date >= lastWeekStart && e.date <= lastWeekEnd);
+    const avg = (arr: WeightEntry[]) =>
+      arr.length ? arr.reduce((s, e) => s + e.weightLbs, 0) / arr.length : null;
+    return {
+      thisAvg: avg(thisWeek), lastAvg: avg(lastWeek), thisCount: thisWeek.length,
+    };
+  }
 
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  };
+  const lastPhoto = photos[0];
+  const daysSinceLastPhoto = lastPhoto ? daysBetween(lastPhoto.date, todayStr()) : null;
+  const showPhotoReminder = daysSinceLastPhoto !== null && daysSinceLastPhoto >= 7;
+  const comparePhotos = photos.filter(p => selectedIds.includes(p.id));
+  const formatDate = (s: string) =>
+    new Date(s + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const todayEntry = weightEntries.find(e => e.date === todayStr());
+  const { thisAvg, lastAvg, thisCount } = getWeeklyStats();
+  const diff = thisAvg && lastAvg ? thisAvg - lastAvg : null;
 
   return (
-    <View style={[{ flex: 1, backgroundColor: colors.background }]}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         contentContainerStyle={{
           paddingTop: insets.top + 16,
@@ -225,121 +241,102 @@ export default function ProgressScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        {/* Header */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <Text style={styles.screenTitle}>Progress</Text>
           <View style={{ flexDirection: "row", gap: 10 }}>
             {photos.length >= 2 && (
               <Pressable
-                onPress={() => {
-                  setCompareMode(!compareMode);
-                  setSelectedIds([]);
-                }}
+                onPress={() => { setCompareMode(!compareMode); setSelectedIds([]); }}
                 style={[styles.iconBtn, { backgroundColor: compareMode ? "#8B5CF622" : colors.card }]}
               >
                 <Feather name="columns" size={16} color={compareMode ? "#8B5CF6" : "#64748B"} />
               </Pressable>
             )}
-            <Pressable
-              onPress={handleAddPhoto}
-              style={({ pressed }) => [styles.addBtn, { opacity: pressed ? 0.7 : 1 }]}
-            >
+            <Pressable onPress={handleAddPhoto} style={styles.addBtn}>
               <Feather name="camera" size={16} color="#FFFFFF" />
               <Text style={styles.addBtnText}>Add Photo</Text>
             </Pressable>
           </View>
         </View>
 
-        {/* Weight Tracker */}
-        {(() => {
-          const { thisAvg, lastAvg, thisCount } = getWeeklyStats();
-          const diff = thisAvg && lastAvg ? thisAvg - lastAvg : null;
-          const todayEntry = weightEntries.find(e => e.date === todayStr());
-          return (
-            <View style={[styles.weightCard, { backgroundColor: colors.card }]}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
-                <Feather name="activity" size={16} color="#3B82F6" />
-                <Text style={{ color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_700Bold" }}>
-                  Daily Weight
-                </Text>
-              </View>
+        {/* 7-day reminder banner */}
+        {showPhotoReminder && (
+          <Pressable onPress={handleAddPhoto} style={[styles.reminderBanner, { backgroundColor: "#8B5CF615", borderColor: "#8B5CF630" }]}>
+            <View style={{ backgroundColor: "#8B5CF622", borderRadius: 8, padding: 8 }}>
+              <Feather name="camera" size={18} color="#8B5CF6" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#8B5CF6", fontSize: 14, fontFamily: "Inter_700Bold" }}>
+                Time for a new photo!
+              </Text>
+              <Text style={{ color: "#7C3AED", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 }}>
+                Your last photo was {daysSinceLastPhoto} days ago. Take one now to track your progress.
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={16} color="#8B5CF6" />
+          </Pressable>
+        )}
 
-              <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
-                <TextInput
-                  style={[styles.weightInput, { backgroundColor: colors.background, color: "#F1F5F9" }]}
-                  placeholder={todayEntry ? `Today: ${todayEntry.weightLbs} lbs` : "Enter today's weight (lbs)"}
-                  placeholderTextColor="#64748B"
-                  keyboardType="decimal-pad"
-                  value={weightInput}
-                  onChangeText={setWeightInput}
-                  returnKeyType="done"
-                  onSubmitEditing={logWeight}
-                />
-                <Pressable
-                  onPress={logWeight}
-                  style={({ pressed }) => [styles.logWeightBtn, { opacity: pressed ? 0.8 : 1 }]}
-                >
-                  <Text style={{ color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_700Bold" }}>
-                    {todayEntry ? "Update" : "Log"}
+        {/* Weight tracker */}
+        <View style={[styles.weightCard, { backgroundColor: colors.card }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+            <Feather name="activity" size={16} color="#3B82F6" />
+            <Text style={{ color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_700Bold" }}>Daily Weight</Text>
+          </View>
+          <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
+            <TextInput
+              style={[styles.weightInput, { backgroundColor: colors.background, color: "#F1F5F9" }]}
+              placeholder={todayEntry ? `Today: ${todayEntry.weightLbs} lbs` : "Enter today's weight (lbs)"}
+              placeholderTextColor="#64748B"
+              keyboardType="decimal-pad"
+              value={weightInput}
+              onChangeText={setWeightInput}
+              returnKeyType="done"
+              onSubmitEditing={logWeight}
+            />
+            <Pressable onPress={logWeight} style={styles.logWeightBtn}>
+              <Text style={{ color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_700Bold" }}>
+                {todayEntry ? "Update" : "Log"}
+              </Text>
+            </Pressable>
+          </View>
+          {thisAvg !== null ? (
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={[styles.weekStatBox, { backgroundColor: "#3B82F611", flex: 1 }]}>
+                <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>This Week Avg</Text>
+                <Text style={{ color: "#3B82F6", fontSize: 18, fontFamily: "Inter_700Bold" }}>{thisAvg.toFixed(1)}</Text>
+                <Text style={{ color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular" }}>lbs · {thisCount} {thisCount === 1 ? "entry" : "entries"}</Text>
+              </View>
+              {diff !== null && (
+                <View style={[styles.weekStatBox, {
+                  backgroundColor: diff < 0 ? "#10B98111" : diff > 0 ? "#EF444411" : "#1E293B", flex: 1,
+                }]}>
+                  <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>vs Last Week</Text>
+                  <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: diff < 0 ? "#10B981" : diff > 0 ? "#EF4444" : "#94A3B8" }}>
+                    {diff > 0 ? "+" : ""}{diff.toFixed(1)}
                   </Text>
-                </Pressable>
-              </View>
-
-              {thisAvg !== null && (
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  <View style={[styles.weekStatBox, { backgroundColor: "#3B82F611", flex: 1 }]}>
-                    <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>
-                      This Week Avg
-                    </Text>
-                    <Text style={{ color: "#3B82F6", fontSize: 18, fontFamily: "Inter_700Bold" }}>
-                      {thisAvg.toFixed(1)}
-                    </Text>
-                    <Text style={{ color: "#64748B", fontSize: 10, fontFamily: "Inter_400Regular" }}>
-                      lbs · {thisCount} {thisCount === 1 ? "entry" : "entries"}
-                    </Text>
-                  </View>
-                  {diff !== null && (
-                    <View style={[styles.weekStatBox, {
-                      backgroundColor: diff < 0 ? "#10B98111" : diff > 0 ? "#EF444411" : "#1E293B",
-                      flex: 1,
-                    }]}>
-                      <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium", marginBottom: 2 }}>
-                        vs Last Week
-                      </Text>
-                      <Text style={{
-                        fontSize: 18,
-                        fontFamily: "Inter_700Bold",
-                        color: diff < 0 ? "#10B981" : diff > 0 ? "#EF4444" : "#94A3B8",
-                      }}>
-                        {diff > 0 ? "+" : ""}{diff.toFixed(1)}
-                      </Text>
-                      <Text style={{
-                        fontSize: 10,
-                        fontFamily: "Inter_600SemiBold",
-                        color: diff < 0 ? "#10B981" : diff > 0 ? "#EF4444" : "#94A3B8",
-                      }}>
-                        {diff < 0 ? "lbs lost" : diff > 0 ? "lbs gained" : "no change"}
-                      </Text>
-                    </View>
-                  )}
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: diff < 0 ? "#10B981" : diff > 0 ? "#EF4444" : "#94A3B8" }}>
+                    {diff < 0 ? "lbs lost" : diff > 0 ? "lbs gained" : "no change"}
+                  </Text>
                 </View>
               )}
-
-              {thisAvg === null && weightEntries.length === 0 && (
-                <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 4 }}>
-                  Log your weight daily to see weekly averages and trends.
-                </Text>
-              )}
             </View>
-          );
-        })()}
+          ) : (
+            <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 4 }}>
+              Log your weight daily to see weekly trends.
+            </Text>
+          )}
+        </View>
 
         <View style={{ height: 16 }} />
 
+        {/* Compare mode banner */}
         {compareMode && (
           <View style={[styles.compareHint, { backgroundColor: "#8B5CF622" }]}>
             <Feather name="info" size={14} color="#8B5CF6" />
             <Text style={{ color: "#8B5CF6", fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 }}>
-              Select 2 photos to compare side by side. ({selectedIds.length}/2 selected)
+              Select 2 photos to compare. ({selectedIds.length}/2 selected)
             </Text>
             {selectedIds.length === 2 && (
               <Pressable
@@ -352,59 +349,76 @@ export default function ProgressScreen() {
           </View>
         )}
 
+        {/* Photos grid */}
         {photos.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.card }]}>
             <Feather name="camera" size={40} color="#8B5CF6" style={{ marginBottom: 16 }} />
             <Text style={styles.emptyTitle}>No Progress Photos</Text>
             <Text style={styles.emptySubtitle}>
-              Track your transformation week by week. Take your first progress photo to get started.
+              Take a photo every 7 days to track your transformation over time.
             </Text>
-            <Pressable
-              onPress={handleAddPhoto}
-              style={({ pressed }) => [styles.primaryBtn, { opacity: pressed ? 0.8 : 1 }]}
-            >
+            <Pressable onPress={handleAddPhoto} style={styles.primaryBtn}>
               <Text style={styles.primaryBtnText}>Take First Photo</Text>
             </Pressable>
           </View>
         ) : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {photos.map(photo => {
-              const isSelected = selectedIds.includes(photo.id);
-              return (
-                <Pressable
-                  key={photo.id}
-                  onPress={() => compareMode ? toggleCompareSelect(photo.id) : null}
-                  onLongPress={() => deletePhoto(photo.id)}
-                  style={{ width: PHOTO_SIZE }}
-                >
-                  <View style={[styles.photoCard, isSelected && { borderColor: "#8B5CF6", borderWidth: 2 }]}>
-                    <Image
-                      source={{ uri: photo.uri }}
-                      style={{ width: "100%", height: PHOTO_SIZE * 1.3, borderRadius: 12 }}
-                      contentFit="cover"
-                    />
-                    {isSelected && (
-                      <View style={styles.selectedOverlay}>
-                        <Feather name="check-circle" size={24} color="#8B5CF6" />
-                      </View>
-                    )}
-                    <View style={styles.photoMeta}>
-                      <Text style={styles.photoDate}>{formatDate(photo.date)}</Text>
-                      {photo.weightLbs && (
-                        <Text style={styles.photoWeight}>{photo.weightLbs} lbs</Text>
+          <>
+            {/* Photo streak info */}
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <Text style={{ color: "#94A3B8", fontSize: 13, fontFamily: "Inter_500Medium" }}>
+                {photos.length} {photos.length === 1 ? "photo" : "photos"} saved
+              </Text>
+              {daysSinceLastPhoto !== null && daysSinceLastPhoto < 7 && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#10B98115", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                  <Feather name="clock" size={11} color="#10B981" />
+                  <Text style={{ color: "#10B981", fontSize: 11, fontFamily: "Inter_600SemiBold" }}>
+                    Next photo in {7 - daysSinceLastPhoto} {7 - daysSinceLastPhoto === 1 ? "day" : "days"}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              {photos.map(photo => {
+                const isSelected = selectedIds.includes(photo.id);
+                return (
+                  <Pressable
+                    key={photo.id}
+                    onPress={() => compareMode ? toggleCompareSelect(photo.id) : undefined}
+                    onLongPress={() => deletePhoto(photo.id)}
+                    style={{ width: PHOTO_SIZE }}
+                  >
+                    <View style={[styles.photoCard, isSelected && { borderColor: "#8B5CF6", borderWidth: 2 }]}>
+                      <Image
+                        source={{ uri: photo.uri }}
+                        style={{ width: "100%", height: PHOTO_SIZE * 1.3, borderRadius: 12 }}
+                        contentFit="cover"
+                        cachePolicy="none"
+                      />
+                      {isSelected && (
+                        <View style={styles.selectedOverlay}>
+                          <Feather name="check-circle" size={24} color="#8B5CF6" />
+                        </View>
                       )}
+                      <View style={styles.photoMeta}>
+                        <Text style={styles.photoDate}>{formatDate(photo.date)}</Text>
+                        {photo.weightLbs && (
+                          <Text style={styles.photoWeight}>{photo.weightLbs} lbs</Text>
+                        )}
+                      </View>
+                      <Text style={{ color: "#475569", fontSize: 10, fontFamily: "Inter_400Regular", paddingHorizontal: 8, paddingBottom: 6 }}>
+                        Hold to delete
+                      </Text>
                     </View>
-                    {photo.note && (
-                      <Text style={styles.photoNote} numberOfLines={1}>{photo.note}</Text>
-                    )}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
         )}
       </ScrollView>
 
+      {/* Compare modal */}
       <Modal visible={compareModal} animationType="fade" presentationStyle="fullScreen">
         <View style={{ flex: 1, backgroundColor: "#000000" }}>
           <Pressable
@@ -414,19 +428,17 @@ export default function ProgressScreen() {
             <Feather name="x" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={{ flex: 1, flexDirection: "row", paddingTop: insets.top + 60 }}>
-            {comparePhotos.map((photo, i) => (
+            {comparePhotos.map(photo => (
               <View key={photo.id} style={{ flex: 1 }}>
-                <Image
-                  source={{ uri: photo.uri }}
-                  style={{ flex: 1 }}
-                  contentFit="cover"
-                />
+                <Image source={{ uri: photo.uri }} style={{ flex: 1 }} contentFit="cover" cachePolicy="none" />
                 <View style={{ backgroundColor: "#00000088", padding: 10, alignItems: "center" }}>
                   <Text style={{ color: "#FFFFFF", fontFamily: "Inter_600SemiBold", fontSize: 14 }}>
                     {formatDate(photo.date)}
                   </Text>
                   {photo.weightLbs && (
-                    <Text style={{ color: "#F59E0B", fontFamily: "Inter_700Bold", fontSize: 16 }}>{photo.weightLbs} lbs</Text>
+                    <Text style={{ color: "#F59E0B", fontFamily: "Inter_700Bold", fontSize: 16 }}>
+                      {photo.weightLbs} lbs
+                    </Text>
                   )}
                 </View>
               </View>
@@ -443,8 +455,9 @@ const styles = StyleSheet.create({
   iconBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center" },
   addBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#8B5CF6", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   addBtnText: { color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  reminderBanner: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 14, marginBottom: 16, borderWidth: 1 },
   compareHint: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, padding: 12, marginBottom: 14 },
-  emptyCard: { borderRadius: 16, padding: 32, alignItems: "center", marginTop: 40 },
+  emptyCard: { borderRadius: 16, padding: 32, alignItems: "center", marginTop: 20 },
   emptyTitle: { color: "#F1F5F9", fontSize: 20, fontFamily: "Inter_700Bold", marginBottom: 8 },
   emptySubtitle: { color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20, marginBottom: 24 },
   primaryBtn: { backgroundColor: "#8B5CF6", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, alignItems: "center" },
@@ -454,8 +467,7 @@ const styles = StyleSheet.create({
   photoMeta: { flexDirection: "row", justifyContent: "space-between", padding: 8 },
   photoDate: { color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium" },
   photoWeight: { color: "#F59E0B", fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  photoNote: { color: "#94A3B8", fontSize: 11, fontFamily: "Inter_400Regular", paddingHorizontal: 8, paddingBottom: 8 },
-  weightCard: { borderRadius: 16, padding: 16, marginBottom: 0 },
+  weightCard: { borderRadius: 16, padding: 16 },
   weightInput: { flex: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15, fontFamily: "Inter_500Medium", borderWidth: 1, borderColor: "#1E293B" },
   logWeightBtn: { backgroundColor: "#3B82F6", borderRadius: 10, paddingHorizontal: 18, justifyContent: "center", alignItems: "center" },
   weekStatBox: { borderRadius: 12, padding: 12, alignItems: "center" },
