@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -97,11 +98,18 @@ export default function LabsScreen() {
       setParsingPdf(true);
 
       const formData = new FormData();
-      formData.append("pdf", {
-        uri: asset.uri,
-        name: asset.name,
-        type: "application/pdf",
-      } as any);
+      if (Platform.OS === "web") {
+        const blobResp = await fetch(asset.uri);
+        const blob = await blobResp.blob();
+        const file = new File([blob], asset.name, { type: "application/pdf" });
+        formData.append("pdf", file);
+      } else {
+        formData.append("pdf", {
+          uri: asset.uri,
+          name: asset.name,
+          type: "application/pdf",
+        } as any);
+      }
 
       const response = await fetch(`${apiBase}/labs/parse-pdf`, {
         method: "POST",
