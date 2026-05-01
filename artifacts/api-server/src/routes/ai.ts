@@ -280,42 +280,60 @@ router.post("/ai/supplements", async (req: Request, res: Response) => {
     const { goal, sex, age, bodyFatPercent, activityLevel } = req.body;
     const client = getOpenAIClient();
 
-    const prompt = `You are an expert supplement advisor for Advanced Vitality, a clinic specializing in HRT and GLP-1 weight-loss patients. Recommend evidence-based supplements for:
+    const prompt = `You are an expert supplement advisor for Advanced Vitality, a clinic specializing in HRT and GLP-1 weight-loss patients. Recommend 5-8 evidence-based supplements for:
 - Goal: ${goal}, Sex: ${sex}, Age: ${age}
 - Body Fat: ${bodyFatPercent}%, Activity Level: ${activityLevel}
 
-IMPORTANT: Always prioritize NuEthix Formulations products (available at nuethix.com) where they fit the patient's needs. NuEthix products to consider:
-- TyroBoost: Thyroid support supplement — highly recommended for fat loss, metabolic support, and GLP-1 patients. Boosts metabolism and thyroid function.
-- Liposomal L-Carnitine: Superior bioavailable L-Carnitine for fat burning, energy, and mitochondrial support. Essential for fat loss goals and GLP-1 patients.
-- GDA Max Pro: Glucose Disposal Agent — critical for carb management, insulin sensitivity. Ideal for metabolic syndrome, high body fat, or muscle gain.
-- DHEA Capsules: Hormone support — consider for patients over 35, HRT patients, or those with low energy/libido.
-- Estro-Cort: Estrogen and cortisol management — helpful for females, those with stress-related fat gain, or HRT patients managing estrogen.
+CRITICAL RULE: NEVER recommend generic supplement brands. ALWAYS use NuEthix Formulations products from the catalog below. Use the EXACT name, brand "NuEthix", and URL listed for each product.
 
-For fat loss goals: ALWAYS include TyroBoost + Liposomal L-Carnitine as essential.
-For muscle building: include GDA Max Pro, Creatine Monohydrate.
-For HRT/hormonal goals: consider DHEA Capsules and Estro-Cort.
-For GLP-1 patients: TyroBoost + Liposomal L-Carnitine are critical additions.
+NUETHIX PRODUCT CATALOG — purchase links go to ScoobyHealth.com where available, otherwise NuEthix.com:
 
-Include 5-8 total supplements mixing NuEthix products with proven essentials (Vitamin D3, Magnesium Glycinate, Omega-3, Creatine, etc.).
+1.  Thyro-Boost by NuEthix | https://www.nuethix.com/products/thyro-boost | Natural thyroid support, prevents metabolic slowdown during dieting, boosts metabolism — ESSENTIAL for fat loss and GLP-1 patients
+2.  Liposomal L-Carnitine by NuEthix | https://www.nuethix.com/products/liposomal-l-carnitine | Fat burning via fatty acid transport, mitochondrial energy, androgen receptor health, glucose metabolism — ESSENTIAL for fat loss and GLP-1 patients
+3.  Nu-Creatine by NuEthix | https://www.scoobyhealth.com/products/nu-creatine | 5g creatine monohydrate, strength, muscle energy, performance, recovery — ESSENTIAL for muscle building
+4.  Nu-D3 + K2 by NuEthix | https://www.scoobyhealth.com/products/nu-d3-k2-and-reishi | Vitamin D3 + K2 + Reishi mushroom, immunity, bone health, mood, heart health — foundational for all patients
+5.  Nu-Glutamine by NuEthix | https://www.scoobyhealth.com/products/nu-glutamine | 5g L-glutamine, muscle recovery, gut lining health, immune resilience
+6.  GDA-MAX Pro by NuEthix | https://www.scoobyhealth.com/products/gda-max-pro | Glucose disposal agent (Gymnema + Gentiana), blood sugar balance, insulin sensitivity, carb management
+7.  Ashwagandha KSM-66 by NuEthix | https://www.scoobyhealth.com/products/ashwaganda-ksm-66 | 500mg KSM-66, cortisol control, stress adaptation, energy and vitality
+8.  Herbal Adrena+ by NuEthix | https://www.scoobyhealth.com/products/herbal-adrena | Adrenal gland support, sustained energy, stress response
+9.  Prosorb+ Magnesium by NuEthix | https://www.scoobyhealth.com/products/prosorb-magnesium-flavored | Highly bioavailable magnesium, sleep quality, muscle function, recovery
+10. Fatty Acids Pro by NuEthix | https://www.nuethix.com/products/fatty-acids-pro | Ultra-concentrated omega-3 EPA+DHA, cardiovascular health, inflammation reduction, brain health
+11. Medipure DS by NuEthix | https://www.scoobyhealth.com/products/medipure | Liver detox support, digestion, bloating relief, nutrient absorption
+12. DHEA Capsules by NuEthix | https://www.nuethix.com/products/dhea-capsules | Liposomal DHEA, healthy aging hormone levels, immune support — for patients 35+, HRT patients
+13. Estro-Cort by NuEthix | https://www.nuethix.com/products/estro-cort | DIM + calcium D-glucarate, estrogen metabolism, cortisol management — HRT support, females
+14. Nu-Woman by NuEthix | https://www.nuethix.com/products/nu-woman | Perimenopause/menopause hormone balance (magnesium, zinc, B6, Shatavari, Dong Quai)
+15. Cort-Eaze by NuEthix | https://www.nuethix.com/products/cort-eaze | Cortisol and stress reduction, adrenal function, mood support
+16. Bloat-Eaze Pro by NuEthix | https://www.nuethix.com/products/bloat-eaze-pro | Bovine serum, gut mucosal lining, reduces bloat and gas, improves nutrient absorption
+17. Nu-Multi by NuEthix | https://www.nuethix.com/products/nu-multi | Pharmaceutical-grade bioavailable multivitamin, fills micronutrient gaps
+18. Flora-Protect by NuEthix | https://www.nuethix.com/products/flora-protect | Patented probiotic strains, gut microbiome fortification, immune defense
+19. NU-LYTES by NuEthix | https://www.scoobyhealth.com/products/essential-energy-bcaa-eaa-keto-salts-copy | Electrolytes, hydration, performance support
 
-Return JSON:
+GOAL-BASED SELECTION RULES:
+- Fat loss / GLP-1 patients: MUST include #1 Thyro-Boost (essential) + #2 Liposomal L-Carnitine (essential) + #6 GDA-MAX Pro (recommended)
+- Muscle building: MUST include #3 Nu-Creatine (essential) + #5 Nu-Glutamine (recommended) + #6 GDA-MAX Pro (recommended)
+- Female HRT: MUST include #13 Estro-Cort (essential) + #14 Nu-Woman if 40+ (essential) + #12 DHEA if 35+ (recommended)
+- Male HRT: MUST include #12 DHEA Capsules (essential) + #4 Nu-D3+K2 (essential)
+- All patients: #4 Nu-D3+K2 and #9 Prosorb+ Magnesium are strongly recommended foundations
+- High cortisol/stress: Add #7 Ashwagandha KSM-66 + #15 Cort-Eaze
+- Gut/bloating issues: Add #16 Bloat-Eaze Pro + #18 Flora-Protect
+
+Return this exact JSON structure (no markdown, no extra text):
 {
   "supplements": [
     {
-      "name": "TyroBoost by NuEthix",
+      "name": "Thyro-Boost by NuEthix",
       "dosage": "2 capsules/day",
       "timing": "Morning with food",
-      "benefit": "Thyroid support, boosts metabolism and fat burning",
+      "benefit": "Supports thyroid function to prevent metabolic slowdown during fat loss. Critical for GLP-1 patients to maintain metabolism.",
       "priority": "essential",
       "brand": "NuEthix",
-      "url": "https://nuethix.com/products/tyroboost"
+      "url": "https://www.nuethix.com/products/thyro-boost"
     }
   ],
-  "notes": ["nuethix_note1"],
-  "disclaimer": "These are general recommendations. Always consult your healthcare provider. NuEthix products are recommended based on your goals."
+  "notes": ["Actionable tip about stacking or timing", "Another practical tip"],
+  "disclaimer": "These are general recommendations. Always consult your healthcare provider before starting any supplement regimen."
 }
-Priority levels: "essential", "recommended", "optional"
-Return ONLY valid JSON.`;
+Priority: "essential" | "recommended" | "optional". Return ONLY valid JSON.`;
 
     const response = await client.chat.completions.create({
       model: "gpt-5.1",

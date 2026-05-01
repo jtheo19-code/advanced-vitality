@@ -141,6 +141,20 @@ export default function SupplementsScreen() {
 
       {recs && sorted && (
         <>
+          <Pressable
+            onPress={() => Linking.openURL("https://www.scoobyhealth.com")}
+            style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F59E0B15", borderRadius: 14, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: "#F59E0B30" }}
+          >
+            <View style={{ backgroundColor: "#F59E0B22", borderRadius: 8, padding: 6 }}>
+              <Feather name="tag" size={16} color="#F59E0B" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#F59E0B", fontSize: 14, fontFamily: "Inter_700Bold" }}>Use code SCOOBY10 for 10% off</Text>
+              <Text style={{ color: "#78716C", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 }}>All NuEthix products on ScoobyHealth.com</Text>
+            </View>
+            <Feather name="external-link" size={14} color="#F59E0B" />
+          </Pressable>
+
           <View style={{ gap: 8, marginBottom: 16 }}>
             {sorted.map((s, i) => {
               const p = PRIORITY_COLORS[s.priority] || PRIORITY_COLORS.optional;
@@ -167,17 +181,25 @@ export default function SupplementsScreen() {
                     {s.brand === "NuEthix" && s.url && (
                       <Pressable
                         onPress={() => Linking.openURL(s.url!)}
-                        style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#10B98122", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 }}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#3B82F622", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: "#3B82F633" }}
                       >
-                        <Feather name="external-link" size={11} color="#10B981" />
-                        <Text style={{ color: "#10B981", fontSize: 11, fontFamily: "Inter_600SemiBold" }}>Shop NuEthix</Text>
+                        <Feather name="shopping-bag" size={11} color="#3B82F6" />
+                        <Text style={{ color: "#3B82F6", fontSize: 11, fontFamily: "Inter_700Bold" }}>
+                          {s.url.includes("scoobyhealth.com") ? "Buy on ScoobyHealth" : "Buy on NuEthix"}
+                        </Text>
                       </Pressable>
                     )}
                   </View>
                   {s.brand === "NuEthix" && (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#10B981" }} />
-                      <Text style={{ color: "#10B981", fontSize: 11, fontFamily: "Inter_500Medium" }}>NuEthix Formulations · nuethix.com</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#0F1626" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#10B981" }} />
+                        <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_500Medium" }}>NuEthix Formulations</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#F59E0B18", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                        <Feather name="tag" size={10} color="#F59E0B" />
+                        <Text style={{ color: "#F59E0B", fontSize: 11, fontFamily: "Inter_700Bold" }}>SCOOBY10 — 10% off</Text>
+                      </View>
                     </View>
                   )}
                 </View>
