@@ -331,11 +331,8 @@ export default function ProgressScreen() {
             <Feather name="camera" size={40} color="#8B5CF6" style={{ marginBottom: 16 }} />
             <Text style={styles.emptyTitle}>No Progress Photos</Text>
             <Text style={styles.emptySubtitle}>
-              Take a photo every 7 days to track your transformation over time.
+              Use the Add Photo button above to track your transformation over time.
             </Text>
-            <Pressable onPress={handleAddPhoto} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Take First Photo</Text>
-            </Pressable>
           </View>
         ) : (
           <>
