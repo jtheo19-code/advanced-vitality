@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
@@ -302,6 +303,18 @@ export default function ProgressScreen() {
             <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingVertical: 4 }}>
               Log your weight daily to see weekly trends.
             </Text>
+          )}
+          {weightEntries.length > 0 && (
+            <Pressable
+              onPress={() => router.push("/weight-history" as never)}
+              style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#1E293B" }}
+            >
+              <Feather name="list" size={14} color="#3B82F6" />
+              <Text style={{ color: "#3B82F6", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
+                View Full History ({weightEntries.length} {weightEntries.length === 1 ? "entry" : "entries"})
+              </Text>
+              <Feather name="chevron-right" size={14} color="#3B82F6" />
+            </Pressable>
           )}
         </View>
 
