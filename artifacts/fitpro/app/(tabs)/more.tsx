@@ -27,7 +27,7 @@ function MenuItem({ icon, label, description, color, onPress, badge }: MenuItemP
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.menuItem, { opacity: pressed ? 0.7 : 1, backgroundColor: "#0F1626" }]}
+      style={({ pressed }) => [styles.menuItem, { opacity: pressed ? 0.7 : 1, backgroundColor: "#0C1918" }]}
     >
       <View style={[styles.menuIcon, { backgroundColor: color + "22" }]}>
         <Feather name={icon as any} size={22} color={color} />
@@ -43,7 +43,7 @@ function MenuItem({ icon, label, description, color, onPress, badge }: MenuItemP
         </View>
         <Text style={styles.menuDescription}>{description}</Text>
       </View>
-      <Feather name="chevron-right" size={16} color="#1E2D44" />
+      <Feather name="chevron-right" size={16} color="#1B3533" />
     </Pressable>
   );
 }
@@ -73,9 +73,9 @@ export default function MoreScreen() {
         />
       </View>
 
-      <View style={[styles.premiumCard, { backgroundColor: "#10B98115", marginBottom: 20 }]}>
-        <Feather name="check-circle" size={18} color="#10B981" />
-        <Text style={{ color: "#10B981", fontSize: 14, fontFamily: "Inter_600SemiBold", marginLeft: 8 }}>
+      <View style={[styles.premiumCard, { backgroundColor: "#22C55E15", marginBottom: 20 }]}>
+        <Feather name="check-circle" size={18} color="#22C55E" />
+        <Text style={{ color: "#22C55E", fontSize: 14, fontFamily: "Inter_600SemiBold", marginLeft: 8 }}>
           {isPremium ? "Advanced Vitality — Premium Member" : "Advanced Vitality — Active"}
         </Text>
       </View>
@@ -104,7 +104,7 @@ export default function MoreScreen() {
           icon="users"
           label="Community Board"
           description="Connect with other Advanced Vitality members"
-          color="#3B82F6"
+          color="#14B8A6"
           badge="Live"
           onPress={() => router.push("/community")}
         />
@@ -114,21 +114,21 @@ export default function MoreScreen() {
       <View style={{ gap: 8, marginBottom: 20 }}>
         <Pressable
           onPress={() => router.push("/onboarding")}
-          style={({ pressed }) => [styles.menuItem, { opacity: pressed ? 0.7 : 1, backgroundColor: "#0F1626" }]}
+          style={({ pressed }) => [styles.menuItem, { opacity: pressed ? 0.7 : 1, backgroundColor: "#0C1918" }]}
         >
-          <View style={[styles.menuIcon, { backgroundColor: "#10B98122" }]}>
-            <Feather name="user" size={22} color="#10B981" />
+          <View style={[styles.menuIcon, { backgroundColor: "#22C55E22" }]}>
+            <Feather name="user" size={22} color="#22C55E" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.menuLabel}>{profile?.name || "Your Profile"}</Text>
             <Text style={styles.menuDescription}>Edit goals, stats & preferences</Text>
           </View>
-          <Feather name="chevron-right" size={16} color="#1E2D44" />
+          <Feather name="chevron-right" size={16} color="#1B3533" />
         </Pressable>
       </View>
 
       <View style={{ alignItems: "center", marginTop: 8 }}>
-        <Text style={{ color: "#1E2D44", fontSize: 11, fontFamily: "Inter_400Regular" }}>
+        <Text style={{ color: "#1B3533", fontSize: 11, fontFamily: "Inter_400Regular" }}>
           Powered by NuEthix Formulations · nuethix.com
         </Text>
       </View>
@@ -137,11 +137,11 @@ export default function MoreScreen() {
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  sectionTitle: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 14, padding: 14 },
   menuIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center" },
-  menuLabel: { color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  menuDescription: { color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  menuLabel: { color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  menuDescription: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
   badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, flexDirection: "row", alignItems: "center" },
   premiumCard: { flexDirection: "row", alignItems: "center", borderRadius: 12, padding: 14 },
 });

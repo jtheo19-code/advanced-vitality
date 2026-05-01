@@ -23,8 +23,8 @@ const STEPS = ["Profile", "Body Stats", "Goal", "Activity", "Equipment"];
 
 const GOALS = [
   { key: "lose_fat", label: "Lose Fat", icon: "trending-down", description: "Burn body fat while preserving muscle", color: "#EF4444" },
-  { key: "build_muscle", label: "Build Muscle", icon: "trending-up", description: "Maximize muscle hypertrophy and strength", color: "#3B82F6" },
-  { key: "maintain", label: "Maintain", icon: "minus", description: "Stay lean and fit at your current level", color: "#10B981" },
+  { key: "build_muscle", label: "Build Muscle", icon: "trending-up", description: "Maximize muscle hypertrophy and strength", color: "#14B8A6" },
+  { key: "maintain", label: "Maintain", icon: "minus", description: "Stay lean and fit at your current level", color: "#22C55E" },
   { key: "recomp", label: "Recomp", icon: "refresh-cw", description: "Simultaneously lose fat and build muscle", color: "#8B5CF6" },
 ];
 
@@ -136,16 +136,16 @@ export default function OnboardingScreen() {
       <View style={{ paddingTop: insets.top + 20, paddingHorizontal: 20 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <Pressable onPress={prevStep} style={{ opacity: step === 0 ? 0 : 1 }}>
-            <Feather name="arrow-left" size={22} color="#64748B" />
+            <Feather name="arrow-left" size={22} color="#8EAAA7" />
           </Pressable>
-          <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_500Medium" }}>
+          <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_500Medium" }}>
             {step + 1} of {STEPS.length}
           </Text>
           <View style={{ width: 22 }} />
         </View>
 
-        <View style={{ height: 4, backgroundColor: "#1E2D44", borderRadius: 2, marginBottom: 32 }}>
-          <View style={{ height: 4, backgroundColor: "#3B82F6", borderRadius: 2, width: `${progressPct}%` }} />
+        <View style={{ height: 4, backgroundColor: "#1B3533", borderRadius: 2, marginBottom: 32 }}>
+          <View style={{ height: 4, backgroundColor: "#14B8A6", borderRadius: 2, width: `${progressPct}%` }} />
         </View>
       </View>
 
@@ -160,9 +160,9 @@ export default function OnboardingScreen() {
 
             <Text style={styles.inputLabel}>Your Name *</Text>
             <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.input, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="e.g. Alex Johnson"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               value={name}
               onChangeText={setName}
               autoFocus
@@ -170,9 +170,9 @@ export default function OnboardingScreen() {
 
             <Text style={styles.inputLabel}>Email (optional)</Text>
             <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.input, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="your@email.com"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               keyboardType="email-address"
               autoCapitalize="none"
               value={email}
@@ -203,9 +203,9 @@ export default function OnboardingScreen() {
 
             <Text style={styles.inputLabel}>Age *</Text>
             <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.input, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="e.g. 28"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               keyboardType="numeric"
               value={age}
               onChangeText={setAge}
@@ -213,9 +213,9 @@ export default function OnboardingScreen() {
 
             <Text style={styles.inputLabel}>Weight (lbs) *</Text>
             <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.input, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="e.g. 185"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               keyboardType="decimal-pad"
               value={weightLbs}
               onChangeText={setWeightLbs}
@@ -224,17 +224,17 @@ export default function OnboardingScreen() {
             <Text style={styles.inputLabel}>Height *</Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <TextInput
-                style={[styles.input, { flex: 1, backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+                style={[styles.input, { flex: 1, backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
                 placeholder="Feet (e.g. 5)"
-                placeholderTextColor="#64748B"
+                placeholderTextColor="#8EAAA7"
                 keyboardType="numeric"
                 value={heightFt}
                 onChangeText={setHeightFt}
               />
               <TextInput
-                style={[styles.input, { flex: 1, backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+                style={[styles.input, { flex: 1, backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
                 placeholder="Inches (e.g. 11)"
-                placeholderTextColor="#64748B"
+                placeholderTextColor="#8EAAA7"
                 keyboardType="numeric"
                 value={heightIn}
                 onChangeText={setHeightIn}
@@ -243,9 +243,9 @@ export default function OnboardingScreen() {
 
             <Text style={styles.inputLabel}>Body Fat % (estimate)</Text>
             <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.input, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="e.g. 18 (leave blank if unsure)"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               keyboardType="decimal-pad"
               value={bodyFatPercent}
               onChangeText={setBodyFatPercent}
@@ -268,8 +268,8 @@ export default function OnboardingScreen() {
                     <Feather name={g.icon as any} size={22} color={g.color} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_700Bold" }}>{g.label}</Text>
-                    <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>{g.description}</Text>
+                    <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" }}>{g.label}</Text>
+                    <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>{g.description}</Text>
                   </View>
                   {goal === g.key && <Feather name="check-circle" size={20} color={g.color} />}
                 </Pressable>
@@ -290,10 +290,10 @@ export default function OnboardingScreen() {
                   style={[styles.optionRow, { backgroundColor: colors.card }, activityLevel === a.key && styles.optionRowSelected]}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_600SemiBold" }}>{a.label}</Text>
-                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>{a.description}</Text>
+                    <Text style={{ color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_600SemiBold" }}>{a.label}</Text>
+                    <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 }}>{a.description}</Text>
                   </View>
-                  {activityLevel === a.key && <Feather name="check-circle" size={18} color="#3B82F6" />}
+                  {activityLevel === a.key && <Feather name="check-circle" size={18} color="#14B8A6" />}
                 </Pressable>
               ))}
             </View>
@@ -322,16 +322,16 @@ export default function OnboardingScreen() {
                 <Pressable
                   key={opt.key}
                   onPress={() => setEquipment(opt.key)}
-                  style={[styles.goalCard, { backgroundColor: colors.card }, equipment === opt.key && { borderColor: "#3B82F6", borderWidth: 1.5 }]}
+                  style={[styles.goalCard, { backgroundColor: colors.card }, equipment === opt.key && { borderColor: "#14B8A6", borderWidth: 1.5 }]}
                 >
-                  <View style={[styles.goalIcon, { backgroundColor: "#3B82F622" }]}>
-                    <Feather name={opt.icon as any} size={22} color="#3B82F6" />
+                  <View style={[styles.goalIcon, { backgroundColor: "#14B8A622" }]}>
+                    <Feather name={opt.icon as any} size={22} color="#14B8A6" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_700Bold" }}>{opt.label}</Text>
-                    <Text style={{ color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>{opt.description}</Text>
+                    <Text style={{ color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" }}>{opt.label}</Text>
+                    <Text style={{ color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 }}>{opt.description}</Text>
                   </View>
-                  {equipment === opt.key && <Feather name="check-circle" size={20} color="#3B82F6" />}
+                  {equipment === opt.key && <Feather name="check-circle" size={20} color="#14B8A6" />}
                 </Pressable>
               ))}
             </View>
@@ -369,22 +369,22 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  stepTitle: { color: "#F1F5F9", fontSize: 28, fontFamily: "Inter_700Bold", marginBottom: 8 },
-  stepSubtitle: { color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20, marginBottom: 28 },
-  inputLabel: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  stepTitle: { color: "#F0FDFA", fontSize: 28, fontFamily: "Inter_700Bold", marginBottom: 8 },
+  stepSubtitle: { color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20, marginBottom: 28 },
+  inputLabel: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
   input: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 14, fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 16 },
-  sexBtn: { padding: 14, borderRadius: 12, backgroundColor: "#0F1626", alignItems: "center", borderWidth: 1, borderColor: "#1E2D44" },
-  sexBtnSelected: { backgroundColor: "#3B82F622", borderColor: "#3B82F6" },
-  sexBtnText: { color: "#64748B", fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  sexBtnTextSelected: { color: "#3B82F6" },
-  goalCard: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#1E2D44" },
+  sexBtn: { padding: 14, borderRadius: 12, backgroundColor: "#0C1918", alignItems: "center", borderWidth: 1, borderColor: "#1B3533" },
+  sexBtnSelected: { backgroundColor: "#14B8A622", borderColor: "#14B8A6" },
+  sexBtnText: { color: "#8EAAA7", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  sexBtnTextSelected: { color: "#14B8A6" },
+  goalCard: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#1B3533" },
   goalIcon: { width: 48, height: 48, borderRadius: 24, justifyContent: "center", alignItems: "center" },
-  optionRow: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#1E2D44" },
-  optionRowSelected: { borderColor: "#3B82F6" },
-  dayChip: { padding: 12, borderRadius: 10, backgroundColor: "#0F1626", alignItems: "center", borderWidth: 1, borderColor: "#1E2D44" },
-  dayChipSelected: { backgroundColor: "#3B82F622", borderColor: "#3B82F6" },
-  dayChipText: { color: "#64748B", fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  dayChipTextSelected: { color: "#3B82F6" },
-  nextBtn: { backgroundColor: "#3B82F6", borderRadius: 14, paddingVertical: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  optionRow: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#1B3533" },
+  optionRowSelected: { borderColor: "#14B8A6" },
+  dayChip: { padding: 12, borderRadius: 10, backgroundColor: "#0C1918", alignItems: "center", borderWidth: 1, borderColor: "#1B3533" },
+  dayChipSelected: { backgroundColor: "#14B8A622", borderColor: "#14B8A6" },
+  dayChipText: { color: "#8EAAA7", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  dayChipTextSelected: { color: "#14B8A6" },
+  nextBtn: { backgroundColor: "#14B8A6", borderRadius: 14, paddingVertical: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   nextBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
 });

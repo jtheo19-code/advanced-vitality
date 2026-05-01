@@ -88,8 +88,8 @@ export default function CommunityScreen() {
   }
 
   const CATEGORY_COLORS: Record<string, string> = {
-    progress: "#8B5CF6", nutrition: "#F59E0B", workouts: "#3B82F6",
-    supplements: "#10B981", labs: "#F97316", all: "#64748B",
+    progress: "#8B5CF6", nutrition: "#F59E0B", workouts: "#14B8A6",
+    supplements: "#22C55E", labs: "#F97316", all: "#8EAAA7",
   };
 
   return (
@@ -106,12 +106,12 @@ export default function CommunityScreen() {
               onPress={() => setActiveCategory(cat)}
               style={[
                 styles.categoryChip,
-                activeCategory === cat && { backgroundColor: (CATEGORY_COLORS[cat] || "#3B82F6") + "22", borderColor: CATEGORY_COLORS[cat] || "#3B82F6" }
+                activeCategory === cat && { backgroundColor: (CATEGORY_COLORS[cat] || "#14B8A6") + "22", borderColor: CATEGORY_COLORS[cat] || "#14B8A6" }
               ]}
             >
               <Text style={[
                 styles.categoryChipText,
-                activeCategory === cat && { color: CATEGORY_COLORS[cat] || "#3B82F6" }
+                activeCategory === cat && { color: CATEGORY_COLORS[cat] || "#14B8A6" }
               ]}>
                 {CATEGORY_LABELS[cat]}
               </Text>
@@ -122,7 +122,7 @@ export default function CommunityScreen() {
 
       {isLoading ? (
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-          <ActivityIndicator color="#3B82F6" size="large" />
+          <ActivityIndicator color="#14B8A6" size="large" />
         </View>
       ) : (
         <ScrollView
@@ -131,16 +131,16 @@ export default function CommunityScreen() {
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={refetch}
-              tintColor="#3B82F6"
+              tintColor="#14B8A6"
             />
           }
           showsVerticalScrollIndicator={false}
         >
           {(posts as any[]).length === 0 ? (
             <View style={[styles.emptyCard, { backgroundColor: colors.card }]}>
-              <Feather name="message-circle" size={36} color="#1E2D44" style={{ marginBottom: 12 }} />
-              <Text style={{ color: "#64748B", fontSize: 15, fontFamily: "Inter_500Medium" }}>No posts yet</Text>
-              <Text style={{ color: "#1E2D44", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 4 }}>
+              <Feather name="message-circle" size={36} color="#1B3533" style={{ marginBottom: 12 }} />
+              <Text style={{ color: "#8EAAA7", fontSize: 15, fontFamily: "Inter_500Medium" }}>No posts yet</Text>
+              <Text style={{ color: "#1B3533", fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 4 }}>
                 Be the first to post!
               </Text>
             </View>
@@ -152,24 +152,24 @@ export default function CommunityScreen() {
                 style={({ pressed }) => [styles.postCard, { backgroundColor: colors.card, opacity: pressed ? 0.8 : 1 }]}
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-                  <View style={[styles.catBadge, { backgroundColor: (CATEGORY_COLORS[post.category] || "#3B82F6") + "22" }]}>
-                    <Text style={{ color: CATEGORY_COLORS[post.category] || "#3B82F6", fontSize: 10, fontFamily: "Inter_600SemiBold" }}>
+                  <View style={[styles.catBadge, { backgroundColor: (CATEGORY_COLORS[post.category] || "#14B8A6") + "22" }]}>
+                    <Text style={{ color: CATEGORY_COLORS[post.category] || "#14B8A6", fontSize: 10, fontFamily: "Inter_600SemiBold" }}>
                       {post.category?.toUpperCase()}
                     </Text>
                   </View>
-                  <Text style={{ color: "#1E2D44", fontSize: 11, fontFamily: "Inter_400Regular" }}>
+                  <Text style={{ color: "#1B3533", fontSize: 11, fontFamily: "Inter_400Regular" }}>
                     {formatTimeAgo(post.createdAt)}
                   </Text>
                 </View>
                 <Text style={styles.postTitle} numberOfLines={2}>{post.title}</Text>
                 <Text style={styles.postContent} numberOfLines={2}>{post.content}</Text>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
-                  <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" }}>
+                  <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_500Medium" }}>
                     {post.authorName}
                   </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Feather name="message-square" size={13} color="#64748B" />
-                    <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>
+                    <Feather name="message-square" size={13} color="#8EAAA7" />
+                    <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" }}>
                       {post.repliesCount || 0}
                     </Text>
                   </View>
@@ -192,7 +192,7 @@ export default function CommunityScreen() {
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
             <Pressable onPress={() => setPostModal(false)}>
-              <Text style={{ color: "#64748B", fontSize: 15, fontFamily: "Inter_500Medium" }}>Cancel</Text>
+              <Text style={{ color: "#8EAAA7", fontSize: 15, fontFamily: "Inter_500Medium" }}>Cancel</Text>
             </Pressable>
             <Text style={styles.modalTitle}>New Post</Text>
             <Pressable
@@ -228,9 +228,9 @@ export default function CommunityScreen() {
 
             <Text style={styles.inputLabel}>Title</Text>
             <TextInput
-              style={[styles.input, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.input, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="What's your post about?"
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               value={postTitle}
               onChangeText={setPostTitle}
               autoFocus
@@ -238,9 +238,9 @@ export default function CommunityScreen() {
 
             <Text style={styles.inputLabel}>Content</Text>
             <TextInput
-              style={[styles.textarea, { backgroundColor: colors.card, color: "#F1F5F9", borderColor: colors.border }]}
+              style={[styles.textarea, { backgroundColor: colors.card, color: "#F0FDFA", borderColor: colors.border }]}
               placeholder="Share your thoughts, progress, or questions..."
-              placeholderTextColor="#64748B"
+              placeholderTextColor="#8EAAA7"
               multiline
               numberOfLines={6}
               textAlignVertical="top"
@@ -255,19 +255,19 @@ export default function CommunityScreen() {
 }
 
 const styles = StyleSheet.create({
-  categoryChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: "#0F1626", borderWidth: 1, borderColor: "#1E2D44" },
-  categoryChipText: { color: "#64748B", fontSize: 12, fontFamily: "Inter_500Medium" },
+  categoryChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: "#0C1918", borderWidth: 1, borderColor: "#1B3533" },
+  categoryChipText: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_500Medium" },
   emptyCard: { borderRadius: 16, padding: 40, alignItems: "center" },
   postCard: { borderRadius: 14, padding: 16, marginBottom: 10 },
   catBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  postTitle: { color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_700Bold", lineHeight: 22, marginBottom: 4 },
-  postContent: { color: "#64748B", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
-  fab: { position: "absolute", right: 20, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#3B82F6", borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14 },
+  postTitle: { color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold", lineHeight: 22, marginBottom: 4 },
+  postContent: { color: "#8EAAA7", fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  fab: { position: "absolute", right: 20, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#14B8A6", borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14 },
   modalContainer: { flex: 1 },
   modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1 },
-  modalTitle: { color: "#F1F5F9", fontSize: 17, fontFamily: "Inter_700Bold" },
-  postBtn: { backgroundColor: "#3B82F6", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
-  inputLabel: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
+  modalTitle: { color: "#F0FDFA", fontSize: 17, fontFamily: "Inter_700Bold" },
+  postBtn: { backgroundColor: "#14B8A6", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
+  inputLabel: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 },
   input: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 14, fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 20 },
   textarea: { borderRadius: 12, borderWidth: 1, padding: 14, fontSize: 14, fontFamily: "Inter_400Regular", height: 150, marginBottom: 20, lineHeight: 20 },
 });

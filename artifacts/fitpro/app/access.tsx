@@ -112,7 +112,7 @@ export default function AccessScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <LinearGradient
-        colors={["#020A04", "#040D1A", "#080C18"]}
+        colors={["#020A04", "#040D1A", "#060D0C"]}
         locations={[0, 0.4, 1]}
         style={{ flex: 1 }}
       >
@@ -136,8 +136,8 @@ export default function AccessScreen() {
           <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }], width: "100%", marginTop: 40 }}>
             <View style={styles.card}>
               <View style={styles.sectionHeader}>
-                <View style={[styles.sectionIcon, { backgroundColor: "#10B98122" }]}>
-                  <Feather name="key" size={18} color="#10B981" />
+                <View style={[styles.sectionIcon, { backgroundColor: "#22C55E22" }]}>
+                  <Feather name="key" size={18} color="#22C55E" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.sectionTitle}>Access Code</Text>
@@ -148,7 +148,7 @@ export default function AccessScreen() {
               <TextInput
                 style={[styles.input, codeError ? styles.inputError : null]}
                 placeholder="Enter your access code"
-                placeholderTextColor="#334155"
+                placeholderTextColor="#2A5550"
                 value={codeInput}
                 onChangeText={(t) => { setCodeInput(t); setCodeError(""); }}
                 autoCapitalize="none"
@@ -184,7 +184,7 @@ export default function AccessScreen() {
               style={({ pressed }) => [styles.subBtnWrap, { opacity: pressed || createCheckout.isPending ? 0.75 : 1 }]}
             >
               <LinearGradient
-                colors={["#1A3A6B", "#3B82F6"]}
+                colors={["#0D9488", "#22C55E"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.subBtn}
@@ -206,7 +206,7 @@ export default function AccessScreen() {
             <View style={styles.perksRow}>
               {["AI workout & diet plans", "Lab result analyzer", "NuEthix supplements", "Community board"].map((perk, i) => (
                 <View key={i} style={styles.perkPill}>
-                  <Feather name="check" size={11} color="#10B981" />
+                  <Feather name="check" size={11} color="#22C55E" />
                   <Text style={styles.perkText}>{perk}</Text>
                 </View>
               ))}
@@ -226,27 +226,27 @@ export default function AccessScreen() {
 const styles = StyleSheet.create({
   scroll: { alignItems: "center", paddingHorizontal: 24 },
   logo: { width: 220, height: 88 },
-  appName: { color: "#F1F5F9", fontSize: 28, fontFamily: "Inter_700Bold", marginTop: 12, letterSpacing: -0.5 },
-  tagline: { color: "#475569", fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22, marginTop: 8 },
-  card: { backgroundColor: "#0D1929", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "#1E2D44", width: "100%" },
+  appName: { color: "#F0FDFA", fontSize: 28, fontFamily: "Inter_700Bold", marginTop: 12, letterSpacing: -0.5 },
+  tagline: { color: "#6EA8A4", fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22, marginTop: 8 },
+  card: { backgroundColor: "#0C1918", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "#1B3533", width: "100%" },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 },
   sectionIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center" },
-  sectionTitle: { color: "#F1F5F9", fontSize: 16, fontFamily: "Inter_700Bold" },
-  sectionSub: { color: "#475569", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
-  input: { backgroundColor: "#080C18", borderRadius: 12, borderWidth: 1, borderColor: "#1E2D44", paddingHorizontal: 16, paddingVertical: 14, color: "#F1F5F9", fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 10 },
+  sectionTitle: { color: "#F0FDFA", fontSize: 16, fontFamily: "Inter_700Bold" },
+  sectionSub: { color: "#6EA8A4", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  input: { backgroundColor: "#060D0C", borderRadius: 12, borderWidth: 1, borderColor: "#1B3533", paddingHorizontal: 16, paddingVertical: 14, color: "#F0FDFA", fontSize: 15, fontFamily: "Inter_400Regular", marginBottom: 10 },
   inputError: { borderColor: "#EF4444" },
   errorText: { color: "#EF4444", fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 10, marginLeft: 4 },
-  codeBtn: { backgroundColor: "#10B981", borderRadius: 12, paddingVertical: 14, alignItems: "center" },
+  codeBtn: { backgroundColor: "#22C55E", borderRadius: 12, paddingVertical: 14, alignItems: "center" },
   codeBtnText: { color: "#000000", fontSize: 15, fontFamily: "Inter_700Bold" },
   orRow: { flexDirection: "row", alignItems: "center", marginVertical: 20, gap: 12 },
-  orLine: { flex: 1, height: 1, backgroundColor: "#1E2D44" },
-  orText: { color: "#334155", fontSize: 13, fontFamily: "Inter_500Medium" },
+  orLine: { flex: 1, height: 1, backgroundColor: "#1B3533" },
+  orText: { color: "#2A5550", fontSize: 13, fontFamily: "Inter_500Medium" },
   subBtnWrap: { borderRadius: 16, overflow: "hidden", width: "100%" },
   subBtn: { paddingVertical: 18, alignItems: "center", justifyContent: "center" },
   subBtnText: { color: "#FFFFFF", fontSize: 16, fontFamily: "Inter_700Bold" },
   perksRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16, justifyContent: "center" },
-  perkPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#10B98111", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
-  perkText: { color: "#10B981", fontSize: 11, fontFamily: "Inter_500Medium" },
-  footerText: { color: "#1E2D44", fontSize: 12, fontFamily: "Inter_400Regular" },
-  footerUrl: { color: "#1E2D44", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  perkPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#22C55E11", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  perkText: { color: "#22C55E", fontSize: 11, fontFamily: "Inter_500Medium" },
+  footerText: { color: "#4A7B77", fontSize: 12, fontFamily: "Inter_400Regular" },
+  footerUrl: { color: "#4A7B77", fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
 });

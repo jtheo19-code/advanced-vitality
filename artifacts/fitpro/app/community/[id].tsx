@@ -74,11 +74,11 @@ export default function PostDetailScreen() {
     >
       {isLoading ? (
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-          <ActivityIndicator color="#3B82F6" size="large" />
+          <ActivityIndicator color="#14B8A6" size="large" />
         </View>
       ) : !post ? (
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-          <Text style={{ color: "#64748B", fontFamily: "Inter_400Regular" }}>Post not found.</Text>
+          <Text style={{ color: "#8EAAA7", fontFamily: "Inter_400Regular" }}>Post not found.</Text>
         </View>
       ) : (
         <ScrollView
@@ -88,8 +88,8 @@ export default function PostDetailScreen() {
           <View style={[styles.postCard, { backgroundColor: colors.card }]}>
             <Text style={styles.postTitle}>{post.title}</Text>
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8, marginBottom: 12 }}>
-              <Text style={{ color: "#3B82F6", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{post.authorName}</Text>
-              <Text style={{ color: "#64748B", fontSize: 12, fontFamily: "Inter_400Regular" }}>{formatTimeAgo(post.createdAt)}</Text>
+              <Text style={{ color: "#14B8A6", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{post.authorName}</Text>
+              <Text style={{ color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_400Regular" }}>{formatTimeAgo(post.createdAt)}</Text>
             </View>
             <Text style={styles.postContent}>{post.content}</Text>
           </View>
@@ -100,7 +100,7 @@ export default function PostDetailScreen() {
 
           {replies.length === 0 ? (
             <View style={{ alignItems: "center", padding: 24 }}>
-              <Text style={{ color: "#64748B", fontSize: 14, fontFamily: "Inter_400Regular" }}>
+              <Text style={{ color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular" }}>
                 Be the first to reply!
               </Text>
             </View>
@@ -108,10 +108,10 @@ export default function PostDetailScreen() {
             replies.map((reply: any) => (
               <View key={reply.id} style={[styles.replyCard, { backgroundColor: colors.card }]}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
-                  <Text style={{ color: "#3B82F6", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{reply.authorName}</Text>
-                  <Text style={{ color: "#64748B", fontSize: 11, fontFamily: "Inter_400Regular" }}>{formatTimeAgo(reply.createdAt)}</Text>
+                  <Text style={{ color: "#14B8A6", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{reply.authorName}</Text>
+                  <Text style={{ color: "#8EAAA7", fontSize: 11, fontFamily: "Inter_400Regular" }}>{formatTimeAgo(reply.createdAt)}</Text>
                 </View>
-                <Text style={{ color: "#94A3B8", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>
+                <Text style={{ color: "#8EAAA7", fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>
                   {reply.content}
                 </Text>
               </View>
@@ -122,9 +122,9 @@ export default function PostDetailScreen() {
 
       <View style={[styles.replyInput, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: insets.bottom + 8 }]}>
         <TextInput
-          style={[styles.replyTextInput, { backgroundColor: colors.cardElevated, color: "#F1F5F9" }]}
+          style={[styles.replyTextInput, { backgroundColor: colors.cardElevated, color: "#F0FDFA" }]}
           placeholder="Write a reply..."
-          placeholderTextColor="#64748B"
+          placeholderTextColor="#8EAAA7"
           value={replyText}
           onChangeText={setReplyText}
           multiline
@@ -147,11 +147,11 @@ export default function PostDetailScreen() {
 
 const styles = StyleSheet.create({
   postCard: { borderRadius: 14, padding: 16, marginBottom: 16 },
-  postTitle: { color: "#F1F5F9", fontSize: 20, fontFamily: "Inter_700Bold", lineHeight: 26 },
-  postContent: { color: "#94A3B8", fontSize: 15, fontFamily: "Inter_400Regular", lineHeight: 22 },
-  repliesHeader: { color: "#64748B", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 },
+  postTitle: { color: "#F0FDFA", fontSize: 20, fontFamily: "Inter_700Bold", lineHeight: 26 },
+  postContent: { color: "#8EAAA7", fontSize: 15, fontFamily: "Inter_400Regular", lineHeight: 22 },
+  repliesHeader: { color: "#8EAAA7", fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 },
   replyCard: { borderRadius: 12, padding: 14, marginBottom: 8 },
   replyInput: { flexDirection: "row", alignItems: "flex-end", gap: 10, padding: 12, borderTopWidth: 1 },
   replyTextInput: { flex: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, fontFamily: "Inter_400Regular", maxHeight: 100 },
-  sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#3B82F6", justifyContent: "center", alignItems: "center" },
+  sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#14B8A6", justifyContent: "center", alignItems: "center" },
 });
