@@ -13,6 +13,8 @@ interface UserProfile {
   activityLevel: "sedentary" | "light" | "moderate" | "active" | "very_active";
   isPremium: boolean;
   equipment?: string;
+  bio?: string;
+  avatarUri?: string;
 }
 
 interface AppState {
