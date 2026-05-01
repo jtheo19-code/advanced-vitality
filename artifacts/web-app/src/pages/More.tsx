@@ -65,8 +65,8 @@ export default function More() {
           </Button>
         </div>
         
-        <div className="flex justify-center pb-8 opacity-50 grayscale pt-4">
-          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-12 h-12 object-contain" />
+        <div className="flex justify-center pb-8 pt-4">
+          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-28 h-28 object-contain" />
         </div>
       </div>
     </AppLayout>
