@@ -81,6 +81,21 @@ export default function NutritionScreen() {
     }
   }
 
+  function handleReset() {
+    Alert.alert(
+      "Reset Nutrition Plan",
+      "This will clear your current macro targets and meal plan. You'll need to generate a new one. Continue?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Reset",
+          style: "destructive",
+          onPress: () => clearNutritionPlan(),
+        },
+      ]
+    );
+  }
+
   function handleRefreshMeals() {
     if (!nutritionPlan || !userId) return;
     setRefreshing(true);
@@ -206,7 +221,7 @@ export default function NutritionScreen() {
             {/* Action row — Reset + Custom Macros + New Meals */}
             <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
               <Pressable
-                onPress={clearNutritionPlan}
+                onPress={handleReset}
                 style={styles.actionBtnRed}
               >
                 <Feather name="rotate-ccw" size={14} color="#EF4444" />
