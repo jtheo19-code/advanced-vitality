@@ -35,7 +35,7 @@ export default function Home() {
           <img
             src={`${import.meta.env.BASE_URL}av-logo.png`}
             alt="Advanced Vitality"
-            className="w-20 h-20 object-contain"
+            className="w-28 h-28 object-contain"
           />
         </div>
 

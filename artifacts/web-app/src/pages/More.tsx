@@ -25,6 +25,10 @@ export default function More() {
   return (
     <AppLayout>
       <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        <div className="flex justify-center pt-2 pb-2">
+          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-32 h-32 object-contain" />
+        </div>
+
         <div className="flex items-center space-x-4">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center border-2 border-primary/20">
             <span className="text-xl font-bold text-primary">{profile?.name?.charAt(0).toUpperCase() || "A"}</span>
@@ -65,9 +69,6 @@ export default function More() {
           </Button>
         </div>
         
-        <div className="flex justify-center pb-8 pt-4">
-          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-28 h-28 object-contain" />
-        </div>
       </div>
     </AppLayout>
   );
