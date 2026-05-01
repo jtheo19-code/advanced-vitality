@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
-import { useAnalyzeLabWork, useGetLabResults, useSaveLabResult } from "@workspace/api-client-react";
+import { useGetLabResults, useSaveLabResult } from "@workspace/api-client-react";
 
 const LAB_TYPE_OPTIONS = [
   { label: "Quest Diagnostics", value: "quest" },
@@ -54,6 +54,7 @@ export default function LabsScreen() {
   const [pdfName, setPdfName] = useState<string | null>(null);
   const [pdfPages, setPdfPages] = useState<number | null>(null);
   const [parsingPdf, setParsingPdf] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
 
   const labType = LAB_TYPE_OPTIONS.find(o => o.label === labTypeLabel)?.value ?? "other";
   const domain = process.env.EXPO_PUBLIC_DOMAIN ?? "";
@@ -63,16 +64,6 @@ export default function LabsScreen() {
     { userId: userId ?? "none" },
     { query: { enabled: !!userId } as any }
   );
-
-  const analyzeLabWork = useAnalyzeLabWork({
-    mutation: {
-      onSuccess: (data) => {
-        setAnalysisResult(data);
-        setView("result");
-      },
-      onError: () => Alert.alert("Error", "Failed to analyze lab results. Please try again."),
-    },
-  });
 
   const saveLabResult = useSaveLabResult({
     mutation: {
@@ -139,29 +130,52 @@ export default function LabsScreen() {
     setLabText("");
   }
 
-  function handleAnalyze() {
+  async function handleAnalyze() {
     if (!labText.trim()) {
-      if (inputMode === "pdf") {
-        Alert.alert("No PDF", "Please attach a PDF or switch to manual entry.");
-      } else {
-        Alert.alert("Required", "Please paste your lab results.");
-      }
+      Alert.alert(inputMode === "pdf" ? "No PDF" : "Required",
+        inputMode === "pdf" ? "Please attach a PDF or switch to manual entry." : "Please paste your lab results.");
       return;
     }
     if (!profile) {
       Alert.alert("Profile Required", "Complete your profile first.");
       return;
     }
-    analyzeLabWork.mutate({
-      data: {
-        userId: userId ?? "",
-        labText: labText.trim(),
-        labType: labType as any,
-        goal: profile.goal,
-        age: profile.age,
-        sex: profile.sex,
-      },
-    });
+    setAnalyzing(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const resp = await fetch(`${apiBase}/ai/analyze-labs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: userId ?? "",
+          labText: labText.trim(),
+          labType,
+          goal: profile.goal,
+          age: profile.age,
+          sex: profile.sex,
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        Alert.alert("Error", (err as any).error ?? "Failed to analyze lab results. Please try again.");
+        return;
+      }
+      const data = await resp.json();
+      setAnalysisResult(data);
+      setView("result");
+    } catch (e: any) {
+      clearTimeout(timeout);
+      if (e?.name === "AbortError") {
+        Alert.alert("Taking too long", "The analysis timed out. Please try again — it usually takes 15–30 seconds.");
+      } else {
+        Alert.alert("Error", "Failed to analyze lab results. Please try again.");
+      }
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   function handleSave() {
@@ -179,7 +193,7 @@ export default function LabsScreen() {
   const getStatusColor = (status: string) => STATUS_COLORS[status] || "#64748B";
   const getStatusLabel = (status: string) => STATUS_LABELS[status] || status;
 
-  const canAnalyze = labText.trim().length > 0 && !parsingPdf;
+  const canAnalyze = labText.trim().length > 0 && !parsingPdf && !analyzing;
 
   return (
     <View style={[{ flex: 1, backgroundColor: colors.background }]}>
@@ -318,13 +332,13 @@ export default function LabsScreen() {
 
           <Pressable
             onPress={handleAnalyze}
-            disabled={analyzeLabWork.isPending || !canAnalyze}
-            style={[styles.analyzeBtn, (analyzeLabWork.isPending || !canAnalyze) && { opacity: 0.5 }]}
+            disabled={!canAnalyze}
+            style={[styles.analyzeBtn, !canAnalyze && { opacity: 0.5 }]}
           >
-            {analyzeLabWork.isPending ? (
+            {analyzing ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <ActivityIndicator color="#000000" size="small" />
-                <Text style={styles.analyzeBtnText}>Analyzing with AI...</Text>
+                <Text style={styles.analyzeBtnText}>Analyzing with AI... (15–30 sec)</Text>
               </View>
             ) : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

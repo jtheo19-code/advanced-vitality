@@ -354,9 +354,11 @@ router.post("/ai/analyze-labs", async (req: Request, res: Response) => {
     const { labText, labType, goal, age, sex } = req.body;
     const client = getOpenAIClient();
 
+    const truncatedText = typeof labText === "string" ? labText.slice(0, 5000) : labText;
+
     const prompt = `You are an expert medical lab analyzer. Analyze these ${labType} lab results for:
 - Patient: ${sex}, age ${age}, fitness goal: ${goal}
-- Lab text: ${labText}
+- Lab text: ${truncatedText}
 
 Extract all lab markers and provide analysis. Return JSON:
 {
@@ -379,9 +381,10 @@ Status options: "normal", "low", "high", "critical_low", "critical_high"
 Return ONLY valid JSON.`;
 
     const response = await client.chat.completions.create({
-      model: "gpt-5.1",
+      model: "gpt-4.1-mini",
       messages: [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
+      max_tokens: 2500,
     });
 
     const analysis = JSON.parse(response.choices[0].message.content || "{}");
