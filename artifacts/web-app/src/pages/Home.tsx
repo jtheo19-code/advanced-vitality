@@ -27,9 +27,16 @@ export default function Home() {
   return (
     <AppLayout>
       <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
-        <div>
-          <p className="text-muted-foreground">{getGreeting()},</p>
-          <h1 className="text-3xl font-bold tracking-tight">{profile?.name || "Athlete"}</h1>
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-muted-foreground">{getGreeting()},</p>
+            <h1 className="text-3xl font-bold tracking-tight">{profile?.name || "Athlete"}</h1>
+          </div>
+          <img
+            src={`${import.meta.env.BASE_URL}av-logo.png`}
+            alt="Advanced Vitality"
+            className="w-14 h-14 rounded-2xl shadow-md object-contain"
+          />
         </div>
 
         <div className="space-y-4">
