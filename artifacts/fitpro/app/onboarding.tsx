@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -155,6 +156,11 @@ export default function OnboardingScreen() {
       >
         {step === 0 && (
           <View>
+            <Image
+              source={require("../assets/images/av-logo.jpg")}
+              style={{ width: 200, height: 80, marginBottom: 20 }}
+              contentFit="contain"
+            />
             <Text style={styles.stepTitle}>Let's get started</Text>
             <Text style={styles.stepSubtitle}>Tell us a bit about yourself so we can personalize your experience.</Text>
 
