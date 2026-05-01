@@ -113,6 +113,6 @@
     @apply font-sans antialiased bg-background text-foreground;
   }
   #root {
-    @apply mx-auto max-w-[430px] min-h-[100dvh] bg-background relative shadow-2xl;
+    @apply min-h-[100dvh] bg-background relative;
   }
 }

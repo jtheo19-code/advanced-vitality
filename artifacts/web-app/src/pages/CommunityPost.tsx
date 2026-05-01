@@ -137,7 +137,7 @@ export default function CommunityPost() {
         </div>
       </div>
 
-      <div className="fixed bottom-[64px] left-0 right-0 bg-background border-t border-border p-4 max-w-[430px] mx-auto">
+      <div className="fixed bottom-[64px] md:bottom-0 md:left-56 left-0 right-0 bg-background border-t border-border p-4">
         <form onSubmit={handleCreateReply} className="flex gap-2">
           <Input 
             placeholder="Write a reply..." 
