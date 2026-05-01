@@ -117,15 +117,15 @@ export default function Workouts() {
         <p className="text-sm text-muted-foreground">{activeWorkout.description}</p>
 
         <div className="space-y-4">
-          {activeWorkout.days.map((day: any) => (
+          {activeWorkout.days.map((day: any, i: number) => (
             <Card key={day.day} className={`overflow-hidden transition-all duration-200 ${expandedDay === day.day ? 'ring-2 ring-primary/20' : ''}`}>
               <div 
                 className="p-4 flex items-center justify-between cursor-pointer bg-white"
                 onClick={() => setExpandedDay(expandedDay === day.day ? null : day.day)}
               >
                 <div className="flex items-center space-x-4">
-                  <div className="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center text-accent font-bold">
-                    D{day.day}
+                  <div className="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center text-accent font-bold text-sm">
+                    {i + 1}
                   </div>
                   <div>
                     <h3 className="font-semibold">{day.name}</h3>
