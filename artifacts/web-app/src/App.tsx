@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { AppProvider, useAppContext } from "@/context/AppContext";
+import { Loader2 } from "lucide-react";
 
 import Access from "@/pages/Access";
 import Onboarding from "@/pages/Onboarding";
@@ -23,21 +24,48 @@ import Profile from "@/pages/Profile";
 
 const queryClient = new QueryClient();
 
-function ProtectedRoute({ component: Component, ...rest }: any) {
+function ProtectedRoute({ component: Component, path }: { component: React.ComponentType; path?: string }) {
   const { state } = useAppContext();
-  if (!state.authorized) {
+
+  if (state.loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[100dvh]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const accessValidated = localStorage.getItem("@av/accessValidated") === "true";
+
+  if (!state.authorized && !accessValidated) {
     return <Redirect to="/access" />;
   }
-  if (!state.onboarded && rest.path !== "/onboarding") {
+
+  if (!state.authorized && accessValidated && path !== "/onboarding") {
     return <Redirect to="/onboarding" />;
   }
+
+  if (state.authorized && !state.onboarded && path !== "/onboarding") {
+    return <Redirect to="/onboarding" />;
+  }
+
   return <Component />;
 }
 
 function Router() {
+  const { state } = useAppContext();
+
+  if (state.loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[100dvh]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
     <Switch>
-      <Route path="/" component={() => <Redirect to="/home" />} />
+      <Route path="/" component={() => <Redirect to={state.authorized ? "/home" : "/access"} />} />
       <Route path="/access" component={Access} />
       <Route path="/onboarding" component={() => <ProtectedRoute component={Onboarding} path="/onboarding" />} />
       <Route path="/home" component={() => <ProtectedRoute component={Home} />} />

@@ -7,16 +7,19 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/context/AppContext";
-import { useCreateUser } from "@workspace/api-client-react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Eye, EyeOff } from "lucide-react";
+
+const TOTAL_STEPS = 6;
+const API = "/api";
 
 export default function Onboarding() {
   const [step, setStep] = useState(1);
-  const { state, setProfile, setOnboarded } = useAppContext();
-  const { userId } = state;
+  const [saving, setSaving] = useState(false);
+  const { loadSession } = useAppContext();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const createUser = useCreateUser();
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -28,7 +31,10 @@ export default function Onboarding() {
     bodyFatPercent: "",
     goal: "lose_fat",
     activityLevel: "sedentary",
-    equipment: "full_gym"
+    equipment: "full_gym",
+    username: "",
+    password: "",
+    confirmPassword: "",
   });
 
   const updateForm = (key: string, value: string) => {
@@ -36,49 +42,69 @@ export default function Onboarding() {
   };
 
   const handleNext = () => {
-    if (step === 1 && !formData.name) { toast({ title: "Name required", variant: "destructive" }); return; }
-    if (step === 2 && (!formData.age || !formData.weightLbs || !formData.bodyFatPercent)) { toast({ title: "All fields required", variant: "destructive" }); return; }
+    if (step === 1 && !formData.name.trim()) {
+      toast({ title: "Name required", variant: "destructive" }); return;
+    }
+    if (step === 2 && (!formData.age || !formData.weightLbs || !formData.bodyFatPercent)) {
+      toast({ title: "All fields required", variant: "destructive" }); return;
+    }
     setStep(s => s + 1);
   };
 
   const handleBack = () => setStep(s => s - 1);
 
-  const handleSubmit = () => {
-    const profileData = {
-      id: userId,
-      name: formData.name,
-      age: Number(formData.age),
-      sex: formData.sex as any,
-      weightLbs: Number(formData.weightLbs),
-      heightFt: Number(formData.heightFt),
-      heightIn: Number(formData.heightIn),
-      bodyFatPercent: Number(formData.bodyFatPercent),
-      goal: formData.goal as any,
-      activityLevel: formData.activityLevel as any,
-      isPremium: false,
-      equipment: formData.equipment
-    };
+  const handleSubmit = async () => {
+    const { username, password, confirmPassword } = formData;
+    if (!username.trim() || username.trim().length < 3) {
+      toast({ title: "Username must be at least 3 characters", variant: "destructive" }); return;
+    }
+    if (password.length < 6) {
+      toast({ title: "Password must be at least 6 characters", variant: "destructive" }); return;
+    }
+    if (password !== confirmPassword) {
+      toast({ title: "Passwords do not match", variant: "destructive" }); return;
+    }
 
-    createUser.mutate({ data: profileData }, {
-      onSuccess: (user) => {
-        setProfile(user as any);
-        setOnboarded(true);
-        setLocation("/home");
-      },
-      onError: () => {
-        // Fallback for demo
-        setProfile(profileData as any);
-        setOnboarded(true);
-        setLocation("/home");
-      }
-    });
+    setSaving(true);
+    try {
+      const res = await fetch(`${API}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          username: username.trim().toLowerCase(),
+          password,
+          profile: {
+            name: formData.name,
+            age: Number(formData.age),
+            sex: formData.sex,
+            weightLbs: Number(formData.weightLbs),
+            heightFt: Number(formData.heightFt),
+            heightIn: Number(formData.heightIn),
+            bodyFatPercent: Number(formData.bodyFatPercent),
+            goal: formData.goal,
+            activityLevel: formData.activityLevel,
+            equipment: formData.equipment,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Registration failed");
+      localStorage.removeItem("@av/accessValidated");
+      loadSession(data);
+      setLocation("/home");
+    } catch (err: any) {
+      toast({ title: "Registration Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="flex flex-col min-h-[100dvh] bg-background">
       <div className="px-6 py-4">
         <div className="flex items-center gap-2 mb-8">
-          {[1, 2, 3, 4, 5].map(i => (
+          {Array.from({ length: TOTAL_STEPS }, (_, i) => i + 1).map(i => (
             <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-primary' : 'bg-primary/20'}`} />
           ))}
         </div>
@@ -212,22 +238,89 @@ export default function Onboarding() {
               </RadioGroup>
             </div>
           )}
+
+          {step === 6 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Create Your Account</h1>
+                <p className="text-muted-foreground">Choose a username and password so you can access your data from any device.</p>
+              </div>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="username">Username</Label>
+                  <Input
+                    id="username"
+                    type="text"
+                    value={formData.username}
+                    onChange={(e) => updateForm("username", e.target.value)}
+                    placeholder="e.g. alexsmith"
+                    className="h-12 text-lg"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                  />
+                  <p className="text-xs text-muted-foreground">At least 3 characters, lowercase</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPw ? "text" : "password"}
+                      value={formData.password}
+                      onChange={(e) => updateForm("password", e.target.value)}
+                      placeholder="At least 6 characters"
+                      className="h-12 text-lg pr-11"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw(v => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPw ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirmPassword">Confirm Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      type={showConfirmPw ? "text" : "password"}
+                      value={formData.confirmPassword}
+                      onChange={(e) => updateForm("confirmPassword", e.target.value)}
+                      placeholder="Repeat your password"
+                      className="h-12 text-lg pr-11"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPw(v => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showConfirmPw ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="mt-auto p-6 flex gap-4">
         {step > 1 && (
-          <Button variant="outline" className="h-14 flex-1 text-lg rounded-xl" onClick={handleBack}>
+          <Button variant="outline" className="h-14 flex-1 text-lg rounded-xl" onClick={handleBack} disabled={saving}>
             Back
           </Button>
         )}
-        {step < 5 ? (
+        {step < TOTAL_STEPS ? (
           <Button className="h-14 flex-1 text-lg rounded-xl" onClick={handleNext}>
             Continue
           </Button>
         ) : (
-          <Button className="h-14 flex-1 text-lg rounded-xl" onClick={handleSubmit} disabled={createUser.isPending}>
-            {createUser.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Complete Setup"}
+          <Button className="h-14 flex-1 text-lg rounded-xl" onClick={handleSubmit} disabled={saving}>
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : "Create Account"}
           </Button>
         )}
       </div>

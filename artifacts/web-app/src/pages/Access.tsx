@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/context/AppContext";
-import { ShieldCheck, Brain, Dumbbell, FlaskConical } from "lucide-react";
+import { ShieldCheck, Brain, Dumbbell, FlaskConical, Loader2, Eye, EyeOff } from "lucide-react";
+
 
 const features = [
   { icon: Brain, label: "AI-Powered Plans", desc: "Personalized workouts and nutrition built around your body and goals" },
@@ -14,23 +15,69 @@ const features = [
   { icon: ShieldCheck, label: "NuEthix Supplements", desc: "Expert supplement stack recommendations with exclusive member discounts" },
 ];
 
-export default function Access() {
-  const [code, setCode] = useState("");
-  const [, setLocation] = useLocation();
-  const { setAuthorized } = useAppContext();
-  const { toast } = useToast();
+const API = "/api";
 
-  const handleSubmit = (e: React.FormEvent) => {
+type Tab = "new" | "returning";
+
+export default function Access() {
+  const [tab, setTab] = useState<Tab>("new");
+  const [, setLocation] = useLocation();
+  const { loadSession } = useAppContext();
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
+
+  const [code, setCode] = useState("");
+
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPw, setShowLoginPw] = useState(false);
+
+  const handleNewPatient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (code === "advancedvitality123") {
-      setAuthorized(true);
-      setLocation("/onboarding");
-    } else {
-      toast({
-        title: "Invalid Access Code",
-        description: "Please check the code and try again.",
-        variant: "destructive"
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/auth/validate-code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ code: code.trim() }),
       });
+      if (!res.ok) {
+        const { error } = await res.json();
+        throw new Error(error || "Invalid access code");
+      }
+      localStorage.setItem("@av/accessValidated", "true");
+      setLocation("/onboarding");
+    } catch (err: any) {
+      toast({ title: "Invalid Access Code", description: "Please check the code and try again.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReturningPatient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginUsername.trim() || !loginPassword) {
+      toast({ title: "Required", description: "Enter your username and password.", variant: "destructive" });
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Login failed");
+      localStorage.removeItem("@av/accessValidated");
+      loadSession(data);
+      setLocation("/home");
+    } catch (err: any) {
+      toast({ title: "Login Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -40,7 +87,6 @@ export default function Access() {
         <div className="flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="h-20 w-auto object-contain" style={{ mixBlendMode: "multiply" }} />
         </div>
-
         <div className="space-y-8">
           <div>
             <h2 className="text-4xl font-bold leading-tight mb-3">Your health, optimized<br />by AI.</h2>
@@ -60,38 +106,97 @@ export default function Access() {
             ))}
           </div>
         </div>
-
         <p className="text-white/50 text-xs">Powered by NuEthix Formulations · advancedvitalityhrt.com</p>
       </div>
 
       <div className="flex flex-col items-center justify-center w-full md:w-[480px] md:shrink-0 px-8 py-12 bg-background">
         <div className="w-full max-w-sm space-y-8">
           <div className="flex flex-col items-center md:items-start space-y-4">
-            <div className="md:hidden flex flex-col items-center mb-4">
-              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-72 h-auto object-contain" style={{ mixBlendMode: "multiply" }} />
+            <div className="md:hidden flex flex-col items-center mb-2">
+              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-64 h-auto object-contain" style={{ mixBlendMode: "multiply" }} />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome back</h1>
-              <p className="text-muted-foreground mt-1 text-sm">Enter your access code to continue</p>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome to Advanced Vitality</h1>
+              <p className="text-muted-foreground mt-1 text-sm">Select how you'd like to continue</p>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="code" className="text-sm font-medium">Access Code</Label>
-              <Input
-                id="code"
-                type="text"
-                placeholder="Enter code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="h-12 px-4 bg-white border-border focus:ring-primary focus:border-primary"
-              />
-            </div>
-            <Button type="submit" className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-xl shadow-md">
-              Unlock Access
-            </Button>
-          </form>
+          <div className="flex rounded-xl border border-border overflow-hidden">
+            <button
+              className={`flex-1 py-2.5 text-sm font-semibold transition-colors ${tab === "new" ? "bg-primary text-white" : "bg-background text-muted-foreground hover:text-foreground"}`}
+              onClick={() => setTab("new")}
+            >
+              New Patient
+            </button>
+            <button
+              className={`flex-1 py-2.5 text-sm font-semibold transition-colors ${tab === "returning" ? "bg-primary text-white" : "bg-background text-muted-foreground hover:text-foreground"}`}
+              onClick={() => setTab("returning")}
+            >
+              Returning Patient
+            </button>
+          </div>
+
+          {tab === "new" && (
+            <form onSubmit={handleNewPatient} className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <p className="text-sm text-muted-foreground">Enter your access code to get started. You'll create your account during setup.</p>
+              <div className="space-y-2">
+                <Label htmlFor="code" className="text-sm font-medium">Access Code</Label>
+                <Input
+                  id="code"
+                  type="text"
+                  placeholder="Enter your access code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="h-12 px-4"
+                  autoComplete="off"
+                />
+              </div>
+              <Button type="submit" className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-xl shadow-md" disabled={loading}>
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Continue"}
+              </Button>
+            </form>
+          )}
+
+          {tab === "returning" && (
+            <form onSubmit={handleReturningPatient} className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="space-y-2">
+                <Label htmlFor="login-username" className="text-sm font-medium">Username</Label>
+                <Input
+                  id="login-username"
+                  type="text"
+                  placeholder="Your username"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  className="h-12 px-4"
+                  autoComplete="username"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="login-password" className="text-sm font-medium">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="login-password"
+                    type={showLoginPw ? "text" : "password"}
+                    placeholder="Your password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className="h-12 px-4 pr-11"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPw(v => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <Button type="submit" className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-xl shadow-md" disabled={loading}>
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Sign In"}
+              </Button>
+            </form>
+          )}
         </div>
       </div>
     </div>

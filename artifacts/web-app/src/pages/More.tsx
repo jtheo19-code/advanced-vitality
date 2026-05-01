@@ -7,12 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Droplets, FileText, Users, Settings, ChevronRight, User } from "lucide-react";
 
 export default function More() {
-  const { state, setAuthorized } = useAppContext();
+  const { state, logout } = useAppContext();
   const { profile } = state;
-
-  const handleLogout = () => {
-    setAuthorized(false);
-  };
 
   const links = [
     { title: "My Profile", icon: User, href: "/profile", color: "text-blue-500", bg: "bg-blue-50" },
@@ -34,6 +30,9 @@ export default function More() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">{profile?.name || "Athlete"}</h1>
+            {profile?.username && (
+              <p className="text-xs text-muted-foreground mb-0.5">@{profile.username}</p>
+            )}
             <p className="text-sm font-medium text-accent flex items-center">
               <span className="w-2 h-2 rounded-full bg-accent mr-1.5 animate-pulse"></span>
               {profile?.isPremium ? "Premium Member" : "Standard Access"}
@@ -63,7 +62,7 @@ export default function More() {
         </div>
 
         <div className="pt-6 border-t border-border">
-          <Button variant="ghost" className="w-full text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={handleLogout}>
+          <Button variant="ghost" className="w-full text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={logout}>
             Sign Out
           </Button>
         </div>

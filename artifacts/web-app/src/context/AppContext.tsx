@@ -1,7 +1,10 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+
+const API = "/api";
 
 interface UserProfile {
   id: string;
+  username?: string;
   name: string;
   age: number;
   sex: "male" | "female";
@@ -17,8 +20,16 @@ interface UserProfile {
   avatarUri?: string;
 }
 
+interface WeightEntry {
+  id: number | string;
+  date: string;
+  weightLbs: number;
+  notes?: string;
+}
+
 interface AppState {
   authorized: boolean;
+  loading: boolean;
   userId: string;
   profile: UserProfile | null;
   onboarded: boolean;
@@ -27,129 +38,258 @@ interface AppState {
   dailyMealPlan: any | null;
   supplements: any[] | null;
   cardioPlan: any | null;
-  weightEntries: any[];
+  weightEntries: WeightEntry[];
   progressPhotos: any[];
 }
 
 interface AppContextType {
   state: AppState;
   setAuthorized: (val: boolean) => void;
-  setProfile: (profile: UserProfile) => void;
+  loadSession: (data: { user: any; weightEntries?: any[] }) => void;
+  setProfile: (profile: UserProfile) => Promise<void>;
   setOnboarded: (val: boolean) => void;
   setActiveWorkout: (workout: any) => void;
   setNutritionPlan: (plan: any) => void;
   setDailyMealPlan: (plan: any) => void;
   setSupplements: (supplements: any[]) => void;
   setCardioPlan: (plan: any) => void;
-  addWeightEntry: (entry: any) => void;
-  deleteWeightEntry: (id: string) => void;
+  addWeightEntry: (entry: Omit<WeightEntry, "id">) => Promise<void>;
+  deleteWeightEntry: (id: number | string) => Promise<void>;
   addProgressPhoto: (photo: any) => void;
   deleteProgressPhoto: (id: string) => void;
+  logout: () => Promise<void>;
 }
 
-const getStoredVal = (key: string, defaultVal: any) => {
+const getLocal = (key: string, def: any) => {
   try {
-    const item = window.localStorage.getItem(key);
-    return item ? JSON.parse(item) : defaultVal;
-  } catch {
-    return defaultVal;
-  }
+    const v = window.localStorage.getItem(key);
+    return v ? JSON.parse(v) : def;
+  } catch { return def; }
 };
-
-const setStoredVal = (key: string, val: any) => {
-  window.localStorage.setItem(key, JSON.stringify(val));
-};
+const setLocal = (key: string, val: any) => window.localStorage.setItem(key, JSON.stringify(val));
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [authorized, setAuthorizedState] = useState<boolean>(() => getStoredVal("@av/authorized", false));
-  const [userId, setUserId] = useState<string>(() => {
-    let id = window.localStorage.getItem("@av/userId");
-    if (!id) {
-      id = crypto.randomUUID();
-      window.localStorage.setItem("@av/userId", id);
+  const [authorized, setAuthorizedState] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [userId, setUserId] = useState("");
+  const [profile, setProfileState] = useState<UserProfile | null>(null);
+  const [onboarded, setOnboardedState] = useState(false);
+  const [activeWorkout, setActiveWorkoutState] = useState<any>(() => getLocal("@av/activeWorkout", null));
+  const [nutritionPlan, setNutritionPlanState] = useState<any>(() => getLocal("@av/nutritionPlan", null));
+  const [dailyMealPlan, setDailyMealPlanState] = useState<any>(() => getLocal("@av/dailyMealPlan", null));
+  const [supplements, setSupplementsState] = useState<any[]>(() => getLocal("@av/supplements", null));
+  const [cardioPlan, setCardioPlanState] = useState<any>(() => getLocal("@av/cardioPlan", null));
+  const [weightEntries, setWeightEntriesState] = useState<WeightEntry[]>([]);
+  const [progressPhotos, setProgressPhotosState] = useState<any[]>(() => getLocal("@av/progressPhotos", []));
+
+  useEffect(() => {
+    checkSession();
+  }, []);
+
+  async function checkSession() {
+    try {
+      const res = await fetch(`${API}/auth/me`, { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        applyUserData(data);
+      }
+    } catch (_) {}
+    setLoading(false);
+  }
+
+  function applyUserData(data: { user: any; weightEntries?: any[] }) {
+    const u = data.user;
+    const p: UserProfile = {
+      id: u.id,
+      username: u.username,
+      name: u.name,
+      age: Number(u.age),
+      sex: u.sex,
+      weightLbs: Number(u.weightLbs),
+      heightFt: Number(u.heightFt),
+      heightIn: Number(u.heightIn),
+      bodyFatPercent: Number(u.bodyFatPercent),
+      goal: u.goal,
+      activityLevel: u.activityLevel,
+      isPremium: u.isPremium,
+      equipment: u.equipment,
+      bio: u.bio,
+      avatarUri: u.avatarUri,
+    };
+    setUserId(u.id);
+    setProfileState(p);
+    setAuthorizedState(true);
+    setOnboardedState(true);
+    if (data.weightEntries) {
+      const entries = data.weightEntries.map((e: any) => ({
+        id: e.id,
+        date: e.date,
+        weightLbs: Number(e.weightLbs),
+        notes: e.notes,
+      })).sort((a: WeightEntry, b: WeightEntry) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      setWeightEntriesState(entries);
     }
-    return id;
-  });
-  const [profile, setProfileState] = useState<UserProfile | null>(() => getStoredVal("@av/profile", null));
-  const [onboarded, setOnboardedState] = useState<boolean>(() => getStoredVal("@av/onboarded", false));
-  const [activeWorkout, setActiveWorkoutState] = useState<any>(() => getStoredVal("@av/activeWorkout", null));
-  const [nutritionPlan, setNutritionPlanState] = useState<any>(() => getStoredVal("@av/nutritionPlan", null));
-  const [dailyMealPlan, setDailyMealPlanState] = useState<any>(() => getStoredVal("@av/dailyMealPlan", null));
-  const [supplements, setSupplementsState] = useState<any[]>(() => getStoredVal("@av/supplements", null));
-  const [cardioPlan, setCardioPlanState] = useState<any>(() => getStoredVal("@av/cardioPlan", null));
-  const [weightEntries, setWeightEntriesState] = useState<any[]>(() => getStoredVal("@av/weightEntries", []));
-  const [progressPhotos, setProgressPhotosState] = useState<any[]>(() => getStoredVal("@av/progressPhotos", []));
+    if (u.nutritionPlan) setNutritionPlanState(u.nutritionPlan);
+    if (u.cardioPlan) setCardioPlanState(u.cardioPlan);
+    if (u.activeWorkout) setActiveWorkoutState(u.activeWorkout);
+    if (u.supplements) setSupplementsState(u.supplements);
+  }
 
-  const setAuthorized = (val: boolean) => {
-    setStoredVal("@av/authorized", val);
-    setAuthorizedState(val);
+  const setAuthorized = (val: boolean) => setAuthorizedState(val);
+
+  const loadSession = (data: { user: any; weightEntries?: any[] }) => {
+    applyUserData(data);
   };
-  
-  const setProfile = (val: UserProfile) => {
-    setStoredVal("@av/profile", val);
+
+  const setProfile = useCallback(async (val: UserProfile) => {
     setProfileState(val);
-  };
+    try {
+      await fetch(`${API}/users/${val.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: val.name,
+          age: val.age,
+          sex: val.sex,
+          weightLbs: String(val.weightLbs),
+          heightFt: val.heightFt,
+          heightIn: val.heightIn,
+          bodyFatPercent: String(val.bodyFatPercent),
+          goal: val.goal,
+          activityLevel: val.activityLevel,
+          equipment: val.equipment,
+          bio: val.bio,
+          avatarUri: val.avatarUri,
+        }),
+      });
+    } catch (_) {}
+  }, []);
 
-  const setOnboarded = (val: boolean) => {
-    setStoredVal("@av/onboarded", val);
-    setOnboardedState(val);
-  };
+  const setOnboarded = (val: boolean) => setOnboardedState(val);
 
   const setActiveWorkout = (val: any) => {
-    setStoredVal("@av/activeWorkout", val);
+    setLocal("@av/activeWorkout", val);
     setActiveWorkoutState(val);
+    if (userId) {
+      fetch(`${API}/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ activeWorkout: val }),
+      }).catch(() => {});
+    }
   };
 
   const setNutritionPlan = (val: any) => {
-    setStoredVal("@av/nutritionPlan", val);
+    setLocal("@av/nutritionPlan", val);
     setNutritionPlanState(val);
+    if (userId) {
+      fetch(`${API}/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ nutritionPlan: val }),
+      }).catch(() => {});
+    }
   };
 
   const setDailyMealPlan = (val: any) => {
-    setStoredVal("@av/dailyMealPlan", val);
+    setLocal("@av/dailyMealPlan", val);
     setDailyMealPlanState(val);
   };
 
   const setSupplements = (val: any[]) => {
-    setStoredVal("@av/supplements", val);
+    setLocal("@av/supplements", val);
     setSupplementsState(val);
+    if (userId) {
+      fetch(`${API}/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ supplements: val }),
+      }).catch(() => {});
+    }
   };
 
   const setCardioPlan = (val: any) => {
-    setStoredVal("@av/cardioPlan", val);
+    setLocal("@av/cardioPlan", val);
     setCardioPlanState(val);
+    if (userId) {
+      fetch(`${API}/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ cardioPlan: val }),
+      }).catch(() => {});
+    }
   };
 
-  const addWeightEntry = (entry: any) => {
-    const newEntries = [...weightEntries, entry].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    setStoredVal("@av/weightEntries", newEntries);
-    setWeightEntriesState(newEntries);
-  };
+  const addWeightEntry = useCallback(async (entry: Omit<WeightEntry, "id">) => {
+    if (!userId) return;
+    try {
+      const res = await fetch(`${API}/users/${userId}/weight-entries`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(entry),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        setWeightEntriesState(prev =>
+          [...prev, { id: saved.id, date: saved.date, weightLbs: Number(saved.weightLbs), notes: saved.notes }]
+            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        );
+      }
+    } catch (_) {}
+  }, [userId]);
 
-  const deleteWeightEntry = (id: string) => {
-    const newEntries = weightEntries.filter(e => e.id !== id);
-    setStoredVal("@av/weightEntries", newEntries);
-    setWeightEntriesState(newEntries);
-  };
+  const deleteWeightEntry = useCallback(async (id: number | string) => {
+    if (!userId) return;
+    try {
+      await fetch(`${API}/users/${userId}/weight-entries/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      setWeightEntriesState(prev => prev.filter(e => e.id !== id));
+    } catch (_) {}
+  }, [userId]);
 
   const addProgressPhoto = (photo: any) => {
     const newPhotos = [...progressPhotos, photo].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    setStoredVal("@av/progressPhotos", newPhotos);
+    setLocal("@av/progressPhotos", newPhotos);
     setProgressPhotosState(newPhotos);
   };
 
   const deleteProgressPhoto = (id: string) => {
     const newPhotos = progressPhotos.filter(e => e.id !== id);
-    setStoredVal("@av/progressPhotos", newPhotos);
+    setLocal("@av/progressPhotos", newPhotos);
     setProgressPhotosState(newPhotos);
   };
 
+  const logout = useCallback(async () => {
+    try {
+      await fetch(`${API}/auth/logout`, { method: "POST", credentials: "include" });
+    } catch (_) {}
+    ["@av/activeWorkout", "@av/nutritionPlan", "@av/dailyMealPlan", "@av/supplements", "@av/cardioPlan", "@av/progressPhotos"].forEach(k => localStorage.removeItem(k));
+    setAuthorizedState(false);
+    setProfileState(null);
+    setUserId("");
+    setOnboardedState(false);
+    setWeightEntriesState([]);
+    setNutritionPlanState(null);
+    setActiveWorkoutState(null);
+    setCardioPlanState(null);
+    setSupplementsState(null);
+  }, []);
+
   return (
     <AppContext.Provider value={{
-      state: { authorized, userId, profile, onboarded, activeWorkout, nutritionPlan, dailyMealPlan, supplements, cardioPlan, weightEntries, progressPhotos },
+      state: { authorized, loading, userId, profile, onboarded, activeWorkout, nutritionPlan, dailyMealPlan, supplements, cardioPlan, weightEntries, progressPhotos },
       setAuthorized,
+      loadSession,
       setProfile,
       setOnboarded,
       setActiveWorkout,
@@ -160,7 +300,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addWeightEntry,
       deleteWeightEntry,
       addProgressPhoto,
-      deleteProgressPhoto
+      deleteProgressPhoto,
+      logout,
     }}>
       {children}
     </AppContext.Provider>
