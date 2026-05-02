@@ -18,6 +18,20 @@ interface PlanConfig {
   mealsPerDay: string;
   includeShakes: boolean;
   shakesPerDay: string;
+  scoopsPerShake: string;
+}
+
+const SCOOP_MACROS: Record<string, { cal: number; protein: number; carbs: number; fat: number; label: string }> = {
+  "1":   { cal: 120, protein: 25,  carbs: 2, fat: 2, label: "1 scoop"   },
+  "1.5": { cal: 180, protein: 38,  carbs: 3, fat: 3, label: "1½ scoops" },
+  "2":   { cal: 240, protein: 50,  carbs: 4, fat: 4, label: "2 scoops"  },
+};
+
+function suggestScoops(sex: string, weightLbs: number, goal: string): string {
+  if (sex === "female") return "1";
+  if (goal === "build_muscle" || weightLbs >= 200) return "2";
+  if (weightLbs >= 165) return "1.5";
+  return "1";
 }
 
 const VEGGIE_KEYWORDS = [
@@ -61,7 +75,12 @@ export default function Nutrition() {
   const [mealsPerDay, setMealsPerDay] = useState("3");
   const [includeShakes, setIncludeShakes] = useState(false);
   const [shakesPerDay, setShakesPerDay] = useState("1");
+  const [scoopsPerShake, setScoopsPerShake] = useState(() =>
+    profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1"
+  );
   const [activePlanConfig, setActivePlanConfig] = useState<PlanConfig | null>(null);
+
+  const suggestedScoops = profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1";
 
   const [regenTarget, setRegenTarget] = useState<RegenerateState | null>(null);
   const [regenProtein, setRegenProtein] = useState("");
@@ -88,6 +107,7 @@ export default function Nutrition() {
         mealsPerDay: parseInt(cfg.mealsPerDay),
         includeShakes: cfg.includeShakes,
         shakesPerDay: cfg.includeShakes ? parseInt(cfg.shakesPerDay) : 0,
+        scoopsPerShake: cfg.scoopsPerShake,
       }
     }, {
       onSuccess: (data) => {
@@ -104,7 +124,7 @@ export default function Nutrition() {
   };
 
   const handleGenerate = () => {
-    const cfg = { mealsPerDay, includeShakes, shakesPerDay };
+    const cfg = { mealsPerDay, includeShakes, shakesPerDay, scoopsPerShake };
     runGenerate(cfg);
   };
 

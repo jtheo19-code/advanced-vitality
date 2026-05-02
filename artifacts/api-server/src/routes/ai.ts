@@ -159,6 +159,14 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
     };
 
     // Shake logic — shake is a protein SOURCE within a regular meal, not a standalone meal
+    const { scoopsPerShake = "1" } = req.body;
+    const scoops = parseFloat(scoopsPerShake) || 1;
+    const shakeCal  = Math.round(120 * scoops);
+    const shakePro  = Math.round(25  * scoops);
+    const shakeCarb = Math.round(2   * scoops);
+    const shakeFat  = Math.round(2   * scoops);
+    const scoopLabel = scoops === 1 ? "1 scoop (30g)" : scoops === 1.5 ? "1.5 scoops (45g)" : "2 scoops (60g)";
+
     const wantsShakes = Boolean(includeShakes);
     const numShakes = wantsShakes ? Math.min(2, Math.max(1, parseInt(shakesPerDay) || 1)) : 0;
     const allMealNames = MEAL_NAMES[numMeals] ?? MEAL_NAMES[3];
@@ -179,7 +187,7 @@ Rules for each shake-containing meal:
 - Set isShake: true on that meal object
 - Keep the meal's normal name (e.g. "${shakeMealSlots[0]}" — do NOT rename to "Protein Shake")
 - Include the shake as ONE item in the foods array:
-  { "item": "${SHAKE_BRAND}", "portion": "1 scoop (30g) mixed with 8–12 oz cold water or unsweetened almond milk", "calories": ${SHAKE_CAL}, "protein": ${SHAKE_PRO}, "carbs": ${SHAKE_CARB}, "fat": ${SHAKE_FAT_G} }
+  { "item": "${SHAKE_BRAND}", "portion": "${scoopLabel} mixed with 8–12 oz cold water or unsweetened almond milk", "calories": ${shakeCal}, "protein": ${shakePro}, "carbs": ${shakeCarb}, "fat": ${shakeFat} }
 - The shake REPLACES traditional protein (no chicken, fish, meat, or eggs in that specific meal)
 - Add REAL FOOD alongside the shake to fill that meal's remaining calorie/macro budget:
   examples — raw veggies (cucumber slices, celery, bell peppers, cherry tomatoes), a piece of fruit, rice cakes, oatmeal, almond butter, mixed nuts
