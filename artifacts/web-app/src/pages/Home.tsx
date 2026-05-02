@@ -51,8 +51,8 @@ export default function Home() {
                 </div>
                 {dailyMealPlan ? (
                   <>
-                    <p className="text-2xl font-bold">{dailyMealPlan.totalCalories}</p>
-                    <p className="text-sm text-muted-foreground">kcal target</p>
+                    <p className="text-2xl font-bold">{dailyMealPlan.calories ?? dailyMealPlan.totalCalories}</p>
+                    <p className="text-sm text-muted-foreground">{dailyMealPlan.protein ?? dailyMealPlan.totalProtein}g pro · {dailyMealPlan.carbs ?? dailyMealPlan.totalCarbs}g carbs · {dailyMealPlan.fat ?? dailyMealPlan.totalFat}g fat</p>
                   </>
                 ) : (
                   <>

@@ -340,25 +340,25 @@ export default function Nutrition() {
           <Card className="bg-primary/5 border-primary/20">
             <CardContent className="p-3 text-center">
               <p className="text-xs text-muted-foreground font-medium uppercase">Kcal</p>
-              <p className="text-lg font-bold text-primary">{dailyMealPlan.totalCalories}</p>
+              <p className="text-lg font-bold text-primary">{dailyMealPlan.calories ?? dailyMealPlan.totalCalories}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-3 text-center">
               <p className="text-xs text-muted-foreground font-medium uppercase">Pro</p>
-              <p className="text-lg font-bold">{dailyMealPlan.totalProtein}g</p>
+              <p className="text-lg font-bold">{dailyMealPlan.protein ?? dailyMealPlan.totalProtein}g</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-3 text-center">
               <p className="text-xs text-muted-foreground font-medium uppercase">Carbs</p>
-              <p className="text-lg font-bold">{dailyMealPlan.totalCarbs}g</p>
+              <p className="text-lg font-bold">{dailyMealPlan.carbs ?? dailyMealPlan.totalCarbs}g</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-3 text-center">
               <p className="text-xs text-muted-foreground font-medium uppercase">Fat</p>
-              <p className="text-lg font-bold">{dailyMealPlan.totalFat}g</p>
+              <p className="text-lg font-bold">{dailyMealPlan.fat ?? dailyMealPlan.totalFat}g</p>
             </CardContent>
           </Card>
         </div>
