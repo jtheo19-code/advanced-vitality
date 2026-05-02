@@ -231,6 +231,12 @@ export interface GenerateNutritionRequest {
   customProtein?: number;
   customCarbs?: number;
   customFat?: number;
+  includeShakes?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 2
+   */
+  shakesPerDay?: number;
 }
 
 export interface MealFood {
@@ -251,6 +257,7 @@ export interface DetailedMeal {
   fat: number;
   foods: MealFood[];
   microbiomeTip?: string;
+  isShake?: boolean;
 }
 
 export interface DailyMealPlan {

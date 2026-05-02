@@ -126,13 +126,19 @@ function calcMacros(
   return { calories, protein, carbs, fat, tdee, deficit };
 }
 
+const SHAKE_BRAND = "New Ethics ISO Perfect Protein";
+const SHAKE_CAL = 120;
+const SHAKE_PRO = 25;
+const SHAKE_CARB = 2;
+const SHAKE_FAT_G = 2;
+
 router.post("/ai/nutrition", async (req: Request, res: Response) => {
   try {
     const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, mealsPerDay,
-      customCalories, customProtein, customCarbs, customFat } = req.body;
+      customCalories, customProtein, customCarbs, customFat,
+      includeShakes, shakesPerDay } = req.body;
     const client = getOpenAIClient();
-    const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 5;
-    const mealNames = MEAL_NAMES[numMeals].join(", ");
+    const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 3;
 
     // Use custom macros if provided, otherwise calculate from profile stats
     const hasCustom = customCalories && customProtein && customCarbs && customFat;
@@ -151,18 +157,55 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
       recomp: "body recomposition (slight deficit, very high protein)",
     };
 
-    const prompt = `Create a ${numMeals}-meal daily plan that hits EXACTLY these pre-calculated macro targets:
-- Calories: ${calories} kcal/day
-- Protein: ${protein}g | Carbs: ${carbs}g | Fat: ${fat}g
+    // Shake logic
+    const wantsShakes = Boolean(includeShakes);
+    const numShakes = wantsShakes ? Math.min(2, Math.max(1, parseInt(shakesPerDay) || 1)) : 0;
+    const shakeTotalCal  = numShakes * SHAKE_CAL;
+    const shakeTotalPro  = numShakes * SHAKE_PRO;
+    const shakeTotalCarb = numShakes * SHAKE_CARB;
+    const shakeTotalFat  = numShakes * SHAKE_FAT_G;
+
+    const foodCal  = calories - shakeTotalCal;
+    const foodPro  = protein  - shakeTotalPro;
+    const foodCarb = carbs    - shakeTotalCarb;
+    const foodFat  = fat      - shakeTotalFat;
+
+    const numFoodMeals = numMeals - numShakes;
+    const allMealNames = MEAL_NAMES[numMeals] ?? MEAL_NAMES[3];
+
+    // Build shake names
+    const shakeNames = numShakes === 2
+      ? ["Morning Protein Shake", "Evening Protein Shake"]
+      : ["Protein Shake"];
+
+    // Build food meal names (take first N from the named list, skipping already-used shake slots)
+    const foodMealNames = allMealNames.slice(0, Math.max(numFoodMeals, 1));
+
+    const shakeSection = wantsShakes ? `
+PROTEIN SHAKE MEALS (FIXED — do not change these macros):
+Include exactly ${numShakes} shake meal(s) named: ${shakeNames.join(", ")}.
+Each shake meal MUST have these exact values:
+  - calories: ${SHAKE_CAL}, protein: ${SHAKE_PRO}, carbs: ${SHAKE_CARB}, fat: ${SHAKE_FAT_G}
+  - isShake: true
+  - foods: [{ "item": "${SHAKE_BRAND}", "portion": "1 scoop (30g) mixed with 8–12 oz cold water or unsweetened almond milk", "calories": ${SHAKE_CAL}, "protein": ${SHAKE_PRO}, "carbs": ${SHAKE_CARB}, "fat": ${SHAKE_FAT_G} }]
+  - microbiomeTip: "High-quality whey isolate — fast-absorbing protein to support muscle recovery and satiety"
+` : "";
+
+    const prompt = `Create a ${numMeals}-meal daily plan hitting EXACTLY these pre-calculated macro targets:
+- Total Calories: ${calories} kcal/day
+- Total Protein: ${protein}g | Total Carbs: ${carbs}g | Total Fat: ${fat}g
 - Goal: ${goalDescriptions[goal] || goal}
 - Person: ${age}yo ${sex}, ${weightLbs} lbs, ${bodyFatPercent}% body fat
+${shakeSection}
+FOOD MEALS (${numFoodMeals} meals named: ${foodMealNames.join(", ")}):
+These ${numFoodMeals} whole-food meals must together hit: ${foodCal} kcal, ${foodPro}g protein, ${foodCarb}g carbs, ${foodFat}g fat.
 
 STRICT RULES:
-1. Use EXACTLY ${numMeals} meals named: ${mealNames}
-2. Each food must list item, portion (with grams/oz), calories, protein, carbs, fat
-3. The ${numMeals} meals MUST sum to exactly ${calories} kcal, ${protein}g protein, ${carbs}g carbs, ${fat}g fat
-4. Include diverse whole foods, fermented foods for gut health
-5. Vary protein sources across meals
+1. Total ${numMeals} meals: ${numShakes} shake meal(s) + ${numFoodMeals} food meal(s)
+2. All ${numMeals} meals combined MUST sum to ${calories} kcal, ${protein}g protein, ${carbs}g carbs, ${fat}g fat
+3. Each food item: item name, portion (with grams), calories, protein, carbs, fat
+4. Include diverse whole foods, fermented foods for gut health in food meals
+5. Vary protein sources across the food meals
 
 Return this JSON with NO deviation on the top-level calorie/macro numbers:
 {
@@ -174,12 +217,13 @@ Return this JSON with NO deviation on the top-level calorie/macro numbers:
   "deficit": ${deficit},
   "meals": [
     {
-      "name": "${MEAL_NAMES[numMeals][0]}",
+      "name": "${allMealNames[0]}",
       "time": "7:00 AM",
-      "calories": <number>,
-      "protein": <number>,
-      "carbs": <number>,
-      "fat": <number>,
+      "calories": 0,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 0,
+      "isShake": false,
       "foods": [
         { "item": "Greek yogurt", "portion": "1 cup (227g)", "calories": 150, "protein": 17, "carbs": 9, "fat": 8 }
       ],

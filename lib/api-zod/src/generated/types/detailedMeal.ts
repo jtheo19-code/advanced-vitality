@@ -16,4 +16,5 @@ export interface DetailedMeal {
   fat: number;
   foods: MealFood[];
   microbiomeTip?: string;
+  isShake?: boolean;
 }

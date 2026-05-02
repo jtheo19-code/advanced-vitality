@@ -174,6 +174,10 @@ export const GenerateWorkoutResponse = zod.object({
 /**
  * @summary Generate a personalized AI nutrition plan
  */
+export const generateNutritionBodyIncludeShakesDefault = false;
+export const generateNutritionBodyShakesPerDayDefault = 1;
+export const generateNutritionBodyShakesPerDayMax = 2;
+
 export const GenerateNutritionBody = zod.object({
   userId: zod.string(),
   age: zod.number(),
@@ -189,6 +193,14 @@ export const GenerateNutritionBody = zod.object({
   customProtein: zod.number().optional(),
   customCarbs: zod.number().optional(),
   customFat: zod.number().optional(),
+  includeShakes: zod
+    .boolean()
+    .default(generateNutritionBodyIncludeShakesDefault),
+  shakesPerDay: zod
+    .number()
+    .min(1)
+    .max(generateNutritionBodyShakesPerDayMax)
+    .default(generateNutritionBodyShakesPerDayDefault),
 });
 
 export const GenerateNutritionResponse = zod.object({
@@ -249,6 +261,7 @@ export const RefreshDailyMealsResponse = zod.object({
         }),
       ),
       microbiomeTip: zod.string().optional(),
+      isShake: zod.boolean().optional(),
     }),
   ),
   totalCalories: zod.number(),

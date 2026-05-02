@@ -21,4 +21,10 @@ export interface GenerateNutritionRequest {
   customProtein?: number;
   customCarbs?: number;
   customFat?: number;
+  includeShakes?: boolean;
+  /**
+   * @minimum 1
+   * @maximum 2
+   */
+  shakesPerDay?: number;
 }
