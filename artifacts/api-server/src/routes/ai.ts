@@ -313,6 +313,63 @@ Return ONLY valid JSON.`;
   }
 });
 
+router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response) => {
+  try {
+    const {
+      mealName, mealTime,
+      targetCalories, targetProtein, targetCarbs, targetFat,
+      preferredProtein, preferredCarbs, preferredFats,
+      goal,
+    } = req.body;
+
+    const client = getOpenAIClient();
+
+    const proteinLine  = preferredProtein ? `- Protein source: ${preferredProtein}` : "";
+    const carbLine     = preferredCarbs   ? `- Carb source: ${preferredCarbs}` : "";
+    const fatLine      = preferredFats    ? `- Fat source: ${preferredFats}` : "";
+    const prefsSection = [proteinLine, carbLine, fatLine].filter(Boolean).join("\n");
+
+    const prompt = `Regenerate a single meal called "${mealName}" (${mealTime}) that hits these EXACT macro targets:
+- Calories: ${targetCalories} kcal
+- Protein: ${targetProtein}g, Carbs: ${targetCarbs}g, Fat: ${targetFat}g
+- Goal context: ${goal}
+
+${prefsSection ? `Patient's ingredient preferences:\n${prefsSection}\n` : ""}
+Rules:
+- The preferred protein/carb/fat MUST be the main sources for those macros
+- Fill remaining macros with vegetables, seasonings, and complementary whole foods
+- Every food item must have exact portion with grams/oz
+- Sum of food item macros must match the targets (within ±3g protein, ±5g carbs, ±3g fat)
+- Include a short microbiomeTip about gut health
+
+Return ONLY this JSON, no markdown:
+{
+  "name": "${mealName}",
+  "time": "${mealTime}",
+  "calories": ${targetCalories},
+  "protein": ${targetProtein},
+  "carbs": ${targetCarbs},
+  "fat": ${targetFat},
+  "foods": [
+    { "item": "food name", "portion": "Xg / X oz", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 }
+  ],
+  "microbiomeTip": "short gut health note"
+}`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const meal = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json({ ...meal, calories: targetCalories, protein: targetProtein, carbs: targetCarbs, fat: targetFat });
+  } catch (err: any) {
+    req.log?.error({ err }, "AI meal regeneration failed");
+    return res.status(500).json({ error: "Failed to regenerate meal" });
+  }
+});
+
 router.post("/ai/supplements", async (req: Request, res: Response) => {
   try {
     const { goal, sex, age, bodyFatPercent, activityLevel } = req.body;

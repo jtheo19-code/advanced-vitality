@@ -5,10 +5,12 @@ import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
-import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
+import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 
@@ -16,6 +18,16 @@ interface PlanConfig {
   mealsPerDay: string;
   includeShakes: boolean;
   shakesPerDay: string;
+}
+
+interface RegenerateState {
+  mealIndex: number;
+  mealName: string;
+  mealTime: string;
+  targetCalories: number;
+  targetProtein: number;
+  targetCarbs: number;
+  targetFat: number;
 }
 
 export default function Nutrition() {
@@ -32,8 +44,13 @@ export default function Nutrition() {
   const [mealsPerDay, setMealsPerDay] = useState("3");
   const [includeShakes, setIncludeShakes] = useState(false);
   const [shakesPerDay, setShakesPerDay] = useState("1");
-
   const [activePlanConfig, setActivePlanConfig] = useState<PlanConfig | null>(null);
+
+  const [regenTarget, setRegenTarget] = useState<RegenerateState | null>(null);
+  const [regenProtein, setRegenProtein] = useState("");
+  const [regenCarbs, setRegenCarbs] = useState("");
+  const [regenFats, setRegenFats] = useState("");
+  const [isRegenerating, setIsRegenerating] = useState(false);
 
   const runGenerate = (cfg: PlanConfig) => {
     if (!profile) return;
@@ -52,52 +69,52 @@ export default function Nutrition() {
         activityLevel: profile.activityLevel,
         mealsPerDay: parseInt(cfg.mealsPerDay),
         includeShakes: cfg.includeShakes,
-        shakesPerDay: parseInt(cfg.shakesPerDay),
+        shakesPerDay: cfg.includeShakes ? parseInt(cfg.shakesPerDay) : 0,
       }
     }, {
-      onSuccess: (plan) => {
-        setNutritionPlan(plan);
-        setDailyMealPlan({ meals: plan.meals, totalCalories: plan.calories, totalProtein: plan.protein, totalCarbs: plan.carbs, totalFat: plan.fat });
+      onSuccess: (data) => {
+        setNutritionPlan(data);
+        setDailyMealPlan(data);
         setActivePlanConfig(cfg);
         setIsGenerating(false);
       },
       onError: () => {
-        toast({ title: "Failed to generate plan", variant: "destructive" });
+        toast({ title: "Failed to generate nutrition plan", variant: "destructive" });
         setIsGenerating(false);
       }
     });
   };
 
   const handleGenerate = () => {
-    runGenerate({ mealsPerDay, includeShakes, shakesPerDay });
-  };
-
-  const handleSwapToFoodProtein = () => {
-    // Infer meal count from the actual loaded plan if config isn't set
-    const inferredMeals = String(dailyMealPlan?.meals?.length ?? mealsPerDay);
-    const cfg = activePlanConfig ?? { mealsPerDay: inferredMeals, includeShakes: true, shakesPerDay };
-    runGenerate({ ...cfg, includeShakes: false });
+    const cfg = { mealsPerDay, includeShakes, shakesPerDay };
+    runGenerate(cfg);
   };
 
   const handleRefreshMeals = () => {
-    if (!profile || !nutritionPlan) return;
+    if (!nutritionPlan || !profile) return;
     setIsRefreshing(true);
+
+    const recentFoods = dailyMealPlan?.meals?.flatMap((m: any) =>
+      m.foods.map((f: any) => typeof f === 'string' ? f : f.item)
+    ) ?? [];
 
     refreshMeals.mutate({
       data: {
-        userId,
         calories: nutritionPlan.calories,
         protein: nutritionPlan.protein,
         carbs: nutritionPlan.carbs,
         fat: nutritionPlan.fat,
         goal: profile.goal,
-        mealsPerDay: parseInt(activePlanConfig?.mealsPerDay ?? mealsPerDay),
+        age: profile.age,
+        sex: profile.sex,
+        mealsPerDay: activePlanConfig ? parseInt(activePlanConfig.mealsPerDay) : 3,
+        avoidFoods: recentFoods.slice(0, 15),
+        preferFoods: [],
       }
     }, {
-      onSuccess: (dailyPlan) => {
-        setDailyMealPlan(dailyPlan);
+      onSuccess: (data) => {
+        setDailyMealPlan({ ...nutritionPlan, ...data });
         setIsRefreshing(false);
-        toast({ title: "Meals refreshed for variety!" });
       },
       onError: () => {
         toast({ title: "Failed to refresh meals", variant: "destructive" });
@@ -106,26 +123,85 @@ export default function Nutrition() {
     });
   };
 
+  const handleSwapToFoodProtein = () => {
+    if (!nutritionPlan || !profile || !activePlanConfig) return;
+    runGenerate({ ...activePlanConfig, includeShakes: false });
+  };
+
+  const openRegenDialog = (e: React.MouseEvent, meal: any, index: number) => {
+    e.stopPropagation();
+    setRegenProtein("");
+    setRegenCarbs("");
+    setRegenFats("");
+    setRegenTarget({
+      mealIndex: index,
+      mealName: meal.name,
+      mealTime: meal.time,
+      targetCalories: meal.calories,
+      targetProtein: meal.protein,
+      targetCarbs: meal.carbs,
+      targetFat: meal.fat,
+    });
+  };
+
+  const handleRegenerate = async () => {
+    if (!regenTarget || !profile) return;
+    if (!regenProtein.trim()) {
+      toast({ title: "Enter a protein source", description: "e.g. chicken, beef, eggs", variant: "destructive" });
+      return;
+    }
+    setIsRegenerating(true);
+    try {
+      const res = await fetch("/api/ai/nutrition/regenerate-meal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          mealName: regenTarget.mealName,
+          mealTime: regenTarget.mealTime,
+          targetCalories: regenTarget.targetCalories,
+          targetProtein: regenTarget.targetProtein,
+          targetCarbs: regenTarget.targetCarbs,
+          targetFat: regenTarget.targetFat,
+          preferredProtein: regenProtein.trim(),
+          preferredCarbs: regenCarbs.trim() || undefined,
+          preferredFats: regenFats.trim() || undefined,
+          goal: profile.goal,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const newMeal = await res.json();
+      const updatedMeals = [...dailyMealPlan.meals];
+      updatedMeals[regenTarget.mealIndex] = { ...newMeal, isShake: false };
+      setDailyMealPlan({ ...dailyMealPlan, meals: updatedMeals });
+      setRegenTarget(null);
+      toast({ title: `${regenTarget.mealName} updated`, description: `Built around ${regenProtein}` });
+    } catch {
+      toast({ title: "Couldn't regenerate meal", variant: "destructive" });
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
   if (!nutritionPlan || !dailyMealPlan) {
     return (
       <AppLayout>
-        <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+        <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Nutrition</h1>
-            <p className="text-muted-foreground">Fuel your body for your goals.</p>
+            <p className="text-muted-foreground">AI-powered meal plan built for your macros</p>
           </div>
 
           <Card>
-            <CardContent className="p-6 space-y-6">
+            <CardContent className="p-5 space-y-5">
               <div className="space-y-2">
-                <Label>Meals Per Day</Label>
+                <Label className="text-sm font-medium">Meals per Day</Label>
                 <Select value={mealsPerDay} onValueChange={setMealsPerDay}>
-                  <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="2">2 Meals (Intermittent Fasting)</SelectItem>
                     <SelectItem value="3">3 Meals</SelectItem>
                     <SelectItem value="4">4 Meals</SelectItem>
-                    <SelectItem value="5">5 Meals (Small frequent)</SelectItem>
+                    <SelectItem value="5">5 Meals</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -159,18 +235,24 @@ export default function Nutrition() {
                 onClick={handleGenerate}
                 disabled={isGenerating}
               >
-                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Utensils className="w-5 h-5 mr-2" />}
-                Generate AI Meal Plan
+                {isGenerating ? (
+                  <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Building your plan…</>
+                ) : (
+                  <><Utensils className="w-5 h-5 mr-2" /> Generate My Plan</>
+                )}
               </Button>
-
-              <div className="pt-4 border-t border-border text-center">
-                <p className="text-sm text-muted-foreground mb-4">Or set your own targets</p>
-                <Link href="/custom-macros">
-                  <Button variant="outline" className="w-full h-12">Set Custom Macros</Button>
-                </Link>
-              </div>
             </CardContent>
           </Card>
+
+          {profile?.customCalories && (
+            <div className="text-center">
+              <Link href="/custom-macros">
+                <Button variant="ghost" size="sm" className="text-muted-foreground text-xs">
+                  Using custom macros · Edit
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       </AppLayout>
     );
@@ -243,16 +325,15 @@ export default function Nutrition() {
         <div className="space-y-4">
           {dailyMealPlan.meals.map((meal: any, index: number) => {
             const isShakeMeal = Boolean(meal.isShake);
+            const isExpanded = expandedMeal === meal.name;
             return (
               <Card
                 key={index}
-                className={`overflow-hidden transition-all duration-200 ${
-                  expandedMeal === meal.name ? 'ring-2 ring-primary/20' : ''
-                }`}
+                className={`overflow-hidden transition-all duration-200 ${isExpanded ? 'ring-2 ring-primary/20' : ''}`}
               >
                 <div
                   className="p-4 flex items-center justify-between cursor-pointer bg-white"
-                  onClick={() => setExpandedMeal(expandedMeal === meal.name ? null : meal.name)}
+                  onClick={() => setExpandedMeal(isExpanded ? null : meal.name)}
                 >
                   <div className="flex items-center space-x-4">
                     <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold shrink-0">
@@ -270,10 +351,10 @@ export default function Nutrition() {
                       <p className="text-xs text-muted-foreground">{meal.time} &bull; {meal.calories} kcal</p>
                     </div>
                   </div>
-                  {expandedMeal === meal.name ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+                  {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
                 </div>
 
-                {expandedMeal === meal.name && (
+                {isExpanded && (
                   <div className="px-4 pb-4 bg-gray-50 border-t border-border">
                     <div className="flex gap-4 text-xs font-medium text-muted-foreground my-3 bg-white p-2 rounded border">
                       <span>P: {meal.protein}g</span>
@@ -298,6 +379,17 @@ export default function Nutrition() {
                         <span>{meal.microbiomeTip}</span>
                       </div>
                     )}
+                    {!isShakeMeal && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full mt-4 text-xs gap-1.5 border-dashed"
+                        onClick={(e) => openRegenDialog(e, meal, index)}
+                      >
+                        <RefreshCcw className="w-3.5 h-3.5" />
+                        Swap Ingredients
+                      </Button>
+                    )}
                   </div>
                 )}
               </Card>
@@ -311,6 +403,64 @@ export default function Nutrition() {
           </Button>
         </div>
       </div>
+
+      <Dialog open={!!regenTarget} onOpenChange={(open) => { if (!open) setRegenTarget(null); }}>
+        <DialogContent className="max-w-sm mx-4 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Swap Ingredients — {regenTarget?.mealName}</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-1 text-xs text-muted-foreground bg-muted/40 rounded-lg p-3">
+            <span className="font-medium text-foreground">Keeping same macros: </span>
+            {regenTarget?.targetCalories} kcal &bull; {regenTarget?.targetProtein}g protein &bull; {regenTarget?.targetCarbs}g carbs &bull; {regenTarget?.targetFat}g fat
+          </div>
+
+          <div className="space-y-4 py-1">
+            <div className="space-y-1.5">
+              <Label className="text-sm font-medium">
+                Protein source <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                placeholder="e.g. chicken, beef, eggs, tuna"
+                value={regenProtein}
+                onChange={(e) => setRegenProtein(e.target.value)}
+                className="h-11"
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-medium text-muted-foreground">Carb source <span className="text-xs">(optional)</span></Label>
+              <Input
+                placeholder="e.g. rice, sweet potato, oats"
+                value={regenCarbs}
+                onChange={(e) => setRegenCarbs(e.target.value)}
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-medium text-muted-foreground">Fats / extras <span className="text-xs">(optional)</span></Label>
+              <Input
+                placeholder="e.g. avocado, olive oil, almonds"
+                value={regenFats}
+                onChange={(e) => setRegenFats(e.target.value)}
+                className="h-11"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setRegenTarget(null)} disabled={isRegenerating}>
+              Cancel
+            </Button>
+            <Button className="flex-1" onClick={handleRegenerate} disabled={isRegenerating}>
+              {isRegenerating
+                ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Building…</>
+                : <><RefreshCcw className="w-4 h-4 mr-2" />Regenerate</>
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
