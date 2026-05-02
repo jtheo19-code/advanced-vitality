@@ -258,16 +258,37 @@ export default function Nutrition() {
                 </div>
 
                 {includeShakes && (
-                  <div className="space-y-2 pl-1">
-                    <Label className="text-sm">Shakes Per Day</Label>
-                    <Select value={shakesPerDay} onValueChange={setShakesPerDay}>
-                      <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="1">1 Shake (120 cal · 25g protein)</SelectItem>
-                        <SelectItem value="2">2 Shakes (240 cal · 50g protein)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground pl-0.5">120 kcal · 25g protein · 2g carbs · 2g fat per scoop</p>
+                  <div className="space-y-4 pl-1">
+                    <div className="space-y-2">
+                      <Label className="text-sm">Shakes Per Day</Label>
+                      <Select value={shakesPerDay} onValueChange={setShakesPerDay}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Shake — replaces protein in 1 meal</SelectItem>
+                          <SelectItem value="2">2 Shakes — replaces protein in 2 meals</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm">Scoops Per Shake</Label>
+                        {scoopsPerShake === suggestedScoops && (
+                          <span className="text-[10px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">Suggested for you</span>
+                        )}
+                      </div>
+                      <Select value={scoopsPerShake} onValueChange={setScoopsPerShake}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Scoop — 120 cal · 25g protein</SelectItem>
+                          <SelectItem value="1.5">1½ Scoops — 180 cal · 38g protein</SelectItem>
+                          <SelectItem value="2">2 Scoops — 240 cal · 50g protein</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[11px] text-muted-foreground pl-0.5">
+                        Women: 1 scoop · Men 165–200 lbs: 1½ · Men 200+ or bulking: 2
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
