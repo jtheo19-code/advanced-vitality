@@ -450,42 +450,51 @@ Focus entirely on:
 - Treadmill incline walks, bike, elliptical, swimming at easy pace
 - No HIIT. Set hiitProtocol to null.
 - 30–60 minute sessions at comfortable pace`,
-      mixed: `Mix Zone 2, HIIT (max 2x/week), and NEAT steps appropriately for their goal.
-- Fat loss: Zone 2 + HIIT + step goal
-- Muscle building: minimal cardio, Zone 2 only, high step goal to protect muscle
-- GLP-1 patients: prioritize Zone 2 and walking, protect lean mass`,
+      mixed: `This is a MIXED HIIT + LISS plan. Alternate HIIT and LISS sessions across the week.
+- HIIT sessions: 2x/week max — high-intensity intervals (sprints, bike, jump rope)
+- LISS sessions: steady low-intensity cardio (incline walk, bike, elliptical at easy pace)
+- Include a hiitProtocol with work/rest/rounds/exercises
+- Include a step goal for daily NEAT movement on top of sessions
+- Do NOT include Zone 2 as a separate session type — LISS covers the easy cardio`,
     };
 
     const guidance = typeGuidance[type] || typeGuidance.mixed;
 
-    const prompt = `Create a personalized cardio plan for an Advanced Vitality member:
-- Goal: ${goal}, Sex: ${sex}, Age: ${age}, Weight: ${weightLbs}lbs
-- Activity Level: ${activityLevel}, Days available: ${daysPerWeek}/week
-- Cardio type selected: ${type.toUpperCase()}
+    const exampleSession = type === "hiit"
+      ? `{ "day": "Tuesday", "type": "HIIT Sprint Intervals", "duration": "25 minutes", "intensity": "90-100% max HR during work", "description": "Treadmill sprint intervals: 30s all-out, 90s walk recovery", "caloriesBurned": 280 }`
+      : type === "zone2"
+      ? `{ "day": "Monday", "type": "Zone 2 Bike", "duration": "45 minutes", "intensity": "60-70% max HR, conversational pace", "description": "Stationary bike at easy pace, able to hold full conversation", "caloriesBurned": 260 }`
+      : type === "liss"
+      ? `{ "day": "Monday", "type": "Incline Treadmill Walk", "duration": "40 minutes", "intensity": "Low — comfortable, relaxed pace", "description": "Treadmill at 10% incline, 3.0 mph, steady state", "caloriesBurned": 220 }`
+      : type === "steps"
+      ? `{ "day": "Every day", "type": "Post-dinner walk", "duration": "15 minutes", "intensity": "Easy, conversational pace", "description": "Short walk after dinner to lower blood sugar and hit daily step goal", "caloriesBurned": 65 }`
+      : `{ "day": "Monday", "type": "Zone 2 Run", "duration": "35 minutes", "intensity": "65-75% max HR", "description": "Easy outdoor jog or treadmill at conversational pace", "caloriesBurned": 300 }`;
 
-IMPORTANT TYPE-SPECIFIC INSTRUCTIONS:
+    const hiitExample = (type === "hiit" || type === "mixed")
+      ? `"hiitProtocol": { "work": "30 seconds", "rest": "90 seconds", "rounds": 8, "exercises": ["Sprint", "Bike sprint", "Jump rope"] }`
+      : `"hiitProtocol": null`;
+
+    const prompt = `You are a fitness coach. Generate a cardio plan for this member:
+- Goal: ${goal} | Sex: ${sex} | Age: ${age} | Weight: ${weightLbs}lbs
+- Activity level: ${activityLevel} | Days/week: ${daysPerWeek}
+- Cardio modality: ${type.toUpperCase()}
+
+=== STRICT RULES FOR ${type.toUpperCase()} MODE ===
 ${guidance}
+=== END RULES ===
 
-Return JSON in exactly this shape:
+Output ONLY a JSON object with this shape (no markdown, no explanation):
 {
-  "weeklyPlan": [
-    {
-      "day": "Monday",
-      "type": "10-min post-dinner walk",
-      "duration": "10 minutes",
-      "intensity": "Easy, conversational pace",
-      "description": "Short walk after dinner to aid digestion and glucose disposal",
-      "caloriesBurned": 55
-    }
-  ],
-  "stepGoal": 10000,
-  "weeklyCardioMinutes": 70,
-  "estimatedWeeklyCaloriesBurned": 400,
-  "hiitProtocol": null,
-  "tips": ["tip1", "tip2", "tip3"],
-  "notes": "Personalized explanation of this plan and why it fits their profile"
+  "weeklyPlan": [ ${exampleSession} ],
+  "stepGoal": ${type === "steps" ? 10000 : type === "hiit" ? 8000 : 9000},
+  "weeklyCardioMinutes": 150,
+  "estimatedWeeklyCaloriesBurned": 900,
+  ${hiitExample},
+  "tips": ["specific tip 1", "specific tip 2", "specific tip 3"],
+  "notes": "Why this plan fits this specific member"
 }
-Return ONLY valid JSON. The weeklyPlan should reflect the correct cardio type — do not mix in HIIT or Zone 2 sessions if the type is steps/NEAT.`;
+
+CRITICAL: The weeklyPlan sessions MUST match the ${type.toUpperCase()} modality exactly. Do not substitute other cardio types.`;
 
     const response = await client.chat.completions.create({
       model: "gpt-5.1",
