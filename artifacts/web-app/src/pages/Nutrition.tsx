@@ -72,7 +72,9 @@ export default function Nutrition() {
   };
 
   const handleSwapToFoodProtein = () => {
-    const cfg = activePlanConfig ?? { mealsPerDay, includeShakes: true, shakesPerDay };
+    // Infer meal count from the actual loaded plan if config isn't set
+    const inferredMeals = String(dailyMealPlan?.meals?.length ?? mealsPerDay);
+    const cfg = activePlanConfig ?? { mealsPerDay: inferredMeals, includeShakes: true, shakesPerDay };
     runGenerate({ ...cfg, includeShakes: false });
   };
 
