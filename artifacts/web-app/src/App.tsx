@@ -21,6 +21,7 @@ import Cardio from "@/pages/Cardio";
 import CustomMacros from "@/pages/CustomMacros";
 import WeightHistory from "@/pages/WeightHistory";
 import Profile from "@/pages/Profile";
+import CheckIn from "@/pages/CheckIn";
 
 const queryClient = new QueryClient();
 
@@ -81,6 +82,7 @@ function Router() {
       <Route path="/custom-macros" component={() => <ProtectedRoute component={CustomMacros} />} />
       <Route path="/weight-history" component={() => <ProtectedRoute component={WeightHistory} />} />
       <Route path="/profile" component={() => <ProtectedRoute component={Profile} />} />
+      <Route path="/check-in" component={() => <ProtectedRoute component={CheckIn} />} />
       <Route component={NotFound} />
     </Switch>
   );

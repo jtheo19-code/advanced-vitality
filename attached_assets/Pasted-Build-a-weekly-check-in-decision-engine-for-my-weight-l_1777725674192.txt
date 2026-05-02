@@ -1,0 +1,159 @@
+Build a weekly check-in decision engine for my weight loss / HRT clinic app. The app already tracks user weight, so DO NOT build weight tracking. The system must use user goal (fat_loss, maintenance, recomp, muscle_gain), existing weight trend data, weekly check-in inputs, adherence data, and biofeedback data. The system must output action (hold, adjust_diet, adjust_cardio, adjust_diet_or_cardio, adherence_focus, coach_review), reason, recommendation, and coachReviewNeeded (true/false). Flow: pull user goal, pull weight trend, pull check-in, check adherence first, check red flags, run goal-specific logic, return recommendation object, allow coach approval before applying.
+
+function generateWeeklyAdjustment({ user, weightTrend, checkIn }) {
+  const adherence = calculateAdherence(checkIn);
+
+  if (adherence < 85) {
+    return {
+      action: "hold",
+      changeType: "adherence",
+      reason: "Adherence is below 85%",
+      recommendation: "Improve consistency before adjusting calories or cardio",
+      coachReviewNeeded: false
+    };
+  }
+
+  if (hasRedFlags(checkIn)) {
+    return {
+      action: "coach_review",
+      changeType: "review",
+      reason: "Red flags detected (sleep, stress, digestion, recovery)",
+      recommendation: "Coach should review before changes",
+      coachReviewNeeded: true
+    };
+  }
+
+  switch (user.goal) {
+    case "fat_loss":
+      return fatLossLogic({ weightTrend, checkIn });
+    case "maintenance":
+      return maintenanceLogic({ weightTrend, checkIn });
+    case "recomp":
+      return recompLogic({ weightTrend, checkIn });
+    case "muscle_gain":
+      return muscleGainLogic({ weightTrend, checkIn });
+    default:
+      return {
+        action: "coach_review",
+        reason: "Unknown goal",
+        recommendation: "Manual review required",
+        coachReviewNeeded: true
+      };
+  }
+}
+
+function calculateAdherence(checkIn) {
+  return (
+    (checkIn.mealAdherence +
+      checkIn.cardioAdherence +
+      checkIn.trainingAdherence +
+      checkIn.stepsAdherence) / 4
+  );
+}
+
+function hasRedFlags(checkIn) {
+  return (
+    checkIn.sleepQuality === "very_poor" ||
+    checkIn.energy === "very_low" ||
+    checkIn.hunger === "extreme" ||
+    checkIn.trainingPerformance === "significantly_worse" ||
+    checkIn.digestion === "severe_bloating_or_constipation" ||
+    checkIn.stress === "very_high" ||
+    checkIn.symptomsReported === true
+  );
+}
+
+function fatLossLogic({ weightTrend, checkIn }) {
+  if (weightTrend.isLosingAtTargetRate) {
+    return { action: "hold", reason: "Losing weight at target rate", recommendation: "No changes" };
+  }
+  if (checkIn.clothesFit === "looser" || checkIn.lookLeaner || checkIn.waistTrend === "down") {
+    return { action: "hold", reason: "Fat loss occurring without scale drop", recommendation: "Hold plan" };
+  }
+  if (checkIn.bloating || checkIn.waterRetention || checkIn.sleepQuality === "poor" || checkIn.stress === "high") {
+    return { action: "hold", reason: "Water retention masking progress", recommendation: "Hold and reassess" };
+  }
+  if (weightTrend.noLossForTwoWeeks) {
+    if (checkIn.hunger === "high" || checkIn.energy === "low" || checkIn.trainingPerformance === "worse") {
+      return { action: "adjust_cardio", reason: "Calories already low", recommendation: "Add 10 min cardio 3x/week" };
+    }
+    return { action: "adjust_diet", reason: "True plateau", recommendation: "Reduce calories 5-10%" };
+  }
+  return { action: "hold", reason: "Too early to adjust", recommendation: "Reassess next week" };
+}
+
+function maintenanceLogic({ weightTrend, checkIn }) {
+  if (weightTrend.isStable) {
+    return { action: "hold", reason: "Weight stable", recommendation: "No changes" };
+  }
+  if (weightTrend.trendingDown) {
+    return { action: "adjust_diet", reason: "Unintentional weight loss", recommendation: "Increase calories 3-5%" };
+  }
+  if (weightTrend.trendingUpForTwoWeeks) {
+    return { action: "adjust_diet_or_cardio", reason: "Weight gain trend", recommendation: "Reduce calories 3-5% or add cardio" };
+  }
+  return { action: "hold", reason: "Normal fluctuation", recommendation: "Monitor" };
+}
+
+function recompLogic({ weightTrend, checkIn }) {
+  if (weightTrend.isStable && (checkIn.waistTrend === "down" || checkIn.lookLeaner) && checkIn.trainingPerformance !== "worse") {
+    return { action: "hold", reason: "Successful recomp", recommendation: "No changes" };
+  }
+  if (weightTrend.slightlyUp && checkIn.trainingPerformance === "better") {
+    return { action: "hold", reason: "Likely muscle gain", recommendation: "Hold plan" };
+  }
+  if (weightTrend.trendingDownTooFast) {
+    return { action: "adjust_diet", reason: "Losing too fast", recommendation: "Increase calories 3-5%" };
+  }
+  if (weightTrend.trendingUpForTwoWeeks && checkIn.waistTrend === "up") {
+    return { action: "adjust_diet_or_cardio", reason: "Fat gain occurring", recommendation: "Reduce calories or add cardio" };
+  }
+  return { action: "hold", reason: "Recomp is slow", recommendation: "Stay consistent" };
+}
+
+function muscleGainLogic({ weightTrend, checkIn }) {
+  if (weightTrend.gainingAtTargetRate) {
+    return { action: "hold", reason: "Gaining at target rate", recommendation: "No changes" };
+  }
+  if (weightTrend.notGainingForTwoWeeks) {
+    return { action: "adjust_diet", reason: "Not gaining", recommendation: "Increase calories 5%" };
+  }
+  if (weightTrend.gainingTooFast) {
+    return { action: "adjust_diet", reason: "Gaining too fast", recommendation: "Reduce calories slightly" };
+  }
+  if (checkIn.digestion === "poor") {
+    return { action: "coach_review", reason: "Digestive limitation", recommendation: "Fix digestion before increasing food", coachReviewNeeded: true };
+  }
+  return { action: "hold", reason: "Monitor trend", recommendation: "Reassess next week" };
+}
+
+const checkIn = {
+  mealAdherence: 90,
+  cardioAdherence: 85,
+  trainingAdherence: 95,
+  stepsAdherence: 80,
+  clothesFit: "looser",
+  lookLeaner: true,
+  waistTrend: "down",
+  hunger: "normal",
+  energy: "normal",
+  sleepQuality: "good",
+  stress: "normal",
+  digestion: "good",
+  bloating: false,
+  waterRetention: false,
+  trainingPerformance: "better"
+};
+
+const weightTrend = {
+  isLosingAtTargetRate: false,
+  isStable: false,
+  trendingDown: false,
+  trendingUpForTwoWeeks: false,
+  noLossForTwoWeeks: true,
+  slightlyUp: false,
+  trendingDownTooFast: false,
+  gainingAtTargetRate: false,
+  notGainingForTwoWeeks: false,
+  gainingTooFast: false
+};

@@ -58,6 +58,37 @@ export const communityRepliesTable = pgTable("community_replies", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const weeklyCheckInsTable = pgTable("weekly_check_ins", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  date: text("date").notNull(),
+  mealAdherence: numeric("meal_adherence").notNull(),
+  cardioAdherence: numeric("cardio_adherence").notNull(),
+  trainingAdherence: numeric("training_adherence").notNull(),
+  stepsAdherence: numeric("steps_adherence").notNull(),
+  clothesFit: text("clothes_fit"),
+  lookLeaner: boolean("look_leaner"),
+  waistTrend: text("waist_trend"),
+  hunger: text("hunger"),
+  energy: text("energy"),
+  sleepQuality: text("sleep_quality"),
+  stress: text("stress"),
+  digestion: text("digestion"),
+  bloating: boolean("bloating"),
+  waterRetention: boolean("water_retention"),
+  trainingPerformance: text("training_performance"),
+  symptomsReported: boolean("symptoms_reported"),
+  action: text("action"),
+  reason: text("reason"),
+  recommendation: text("recommendation"),
+  coachReviewNeeded: boolean("coach_review_needed"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const insertWeeklyCheckInSchema = createInsertSchema(weeklyCheckInsTable).omit({ id: true, createdAt: true });
+export type InsertWeeklyCheckIn = z.infer<typeof insertWeeklyCheckInSchema>;
+export type WeeklyCheckIn = typeof weeklyCheckInsTable.$inferSelect;
+
 export const insertWorkoutSchema = createInsertSchema(workoutsTable).omit({ id: true, createdAt: true });
 export const insertFoodLogSchema = createInsertSchema(foodLogsTable).omit({ id: true, createdAt: true });
 export const insertProgressPhotoSchema = createInsertSchema(progressPhotosTable).omit({ id: true, createdAt: true });

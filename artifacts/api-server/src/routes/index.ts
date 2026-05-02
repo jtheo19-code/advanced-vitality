@@ -8,6 +8,7 @@ import workoutsRouter from "./workouts.js";
 import progressRouter from "./progress.js";
 import labsRouter from "./labs.js";
 import communityRouter from "./community.js";
+import checkInRouter from "./checkIn.js";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(workoutsRouter);
 router.use(progressRouter);
 router.use(labsRouter);
 router.use(communityRouter);
+router.use(checkInRouter);
 
 export default router;

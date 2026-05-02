@@ -1,0 +1,366 @@
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Slider } from "@/components/ui/slider";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft } from "lucide-react";
+import { Link } from "wouter";
+
+const STEP_LABELS = ["Adherence", "Body Changes", "How You Feel", "Results"];
+
+const ACTION_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
+  hold:                  { label: "Hold — No Changes", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", icon: <CheckCircle2 className="w-6 h-6 text-emerald-500" /> },
+  adjust_diet:           { label: "Adjust Diet", color: "text-amber-700", bg: "bg-amber-50 border-amber-200", icon: <TrendingDown className="w-6 h-6 text-amber-500" /> },
+  adjust_cardio:         { label: "Adjust Cardio", color: "text-blue-700", bg: "bg-blue-50 border-blue-200", icon: <TrendingUp className="w-6 h-6 text-blue-500" /> },
+  adjust_diet_or_cardio: { label: "Adjust Diet or Cardio", color: "text-orange-700", bg: "bg-orange-50 border-orange-200", icon: <Minus className="w-6 h-6 text-orange-500" /> },
+  adherence_focus:       { label: "Focus on Adherence", color: "text-violet-700", bg: "bg-violet-50 border-violet-200", icon: <ClipboardList className="w-6 h-6 text-violet-500" /> },
+  coach_review:          { label: "Coach Review Needed", color: "text-rose-700", bg: "bg-rose-50 border-rose-200", icon: <AlertTriangle className="w-6 h-6 text-rose-500" /> },
+};
+
+function SelectPill({ options, value, onChange }: { options: { label: string; value: string }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map(o => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
+            value === o.value
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-white text-muted-foreground border-border hover:border-primary/40"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AdherenceSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const color = value >= 85 ? "text-emerald-600" : value >= 70 ? "text-amber-600" : "text-rose-600";
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-between items-center">
+        <span className="text-sm font-medium">{label}</span>
+        <span className={`text-sm font-bold ${color}`}>{value}%</span>
+      </div>
+      <Slider value={[value]} onValueChange={([v]) => onChange(v)} min={0} max={100} step={5} className="w-full" />
+    </div>
+  );
+}
+
+export default function CheckIn() {
+  const { state } = useAppContext();
+  const { profile, userId, weightEntries } = state;
+  const { toast } = useToast();
+
+  const [step, setStep] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const [form, setForm] = useState({
+    mealAdherence: 80,
+    cardioAdherence: 80,
+    trainingAdherence: 80,
+    stepsAdherence: 80,
+    clothesFit: "same",
+    lookLeaner: false,
+    waistTrend: "same",
+    hunger: "normal",
+    energy: "normal",
+    sleepQuality: "okay",
+    stress: "normal",
+    digestion: "good",
+    bloating: false,
+    waterRetention: false,
+    trainingPerformance: "same",
+    symptomsReported: false,
+  });
+
+  const set = (key: string, val: any) => setForm(f => ({ ...f, [key]: val }));
+
+  const avgAdherence = Math.round(
+    (form.mealAdherence + form.cardioAdherence + form.trainingAdherence + form.stepsAdherence) / 4
+  );
+
+  const handleSubmit = async () => {
+    if (!userId || !profile) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/check-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ ...form, userId, goal: profile.goal }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const data = await res.json();
+      setResult(data);
+      setStep(3);
+    } catch {
+      toast({ title: "Check-in failed — please try again", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const hasEnoughWeightData = (weightEntries?.length ?? 0) >= 2;
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-4 flex items-center border-b border-border bg-background sticky top-0 z-10">
+        <Link href="/more">
+          <Button variant="ghost" size="icon" className="-ml-2 mr-2">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+        </Link>
+        <h1 className="font-semibold">Weekly Check-In</h1>
+      </div>
+
+      <div className="px-6 py-6 space-y-6 animate-in fade-in duration-300">
+
+        {/* Progress dots */}
+        {step < 3 && (
+          <div className="flex items-center justify-center gap-2">
+            {STEP_LABELS.slice(0, 3).map((label, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <div className={`h-2 rounded-full transition-all duration-300 ${i === step ? "w-8 bg-primary" : i < step ? "w-2 bg-primary/50" : "w-2 bg-border"}`} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!hasEnoughWeightData && step < 3 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-800">
+            <strong>Tip:</strong> Log at least 2 weight entries for a more accurate trend analysis.
+          </div>
+        )}
+
+        {/* Step 0 — Adherence */}
+        {step === 0 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Adherence</h2>
+              <p className="text-muted-foreground text-sm mt-1">How well did you stick to your plan this week?</p>
+            </div>
+
+            <Card>
+              <CardContent className="p-5 space-y-6">
+                <AdherenceSlider label="Meal Plan" value={form.mealAdherence} onChange={v => set("mealAdherence", v)} />
+                <AdherenceSlider label="Cardio" value={form.cardioAdherence} onChange={v => set("cardioAdherence", v)} />
+                <AdherenceSlider label="Training" value={form.trainingAdherence} onChange={v => set("trainingAdherence", v)} />
+                <AdherenceSlider label="Step Goal" value={form.stepsAdherence} onChange={v => set("stepsAdherence", v)} />
+              </CardContent>
+            </Card>
+
+            <div className={`rounded-xl p-4 text-center border ${avgAdherence >= 85 ? "bg-emerald-50 border-emerald-200" : avgAdherence >= 70 ? "bg-amber-50 border-amber-200" : "bg-rose-50 border-rose-200"}`}>
+              <p className={`text-3xl font-bold ${avgAdherence >= 85 ? "text-emerald-700" : avgAdherence >= 70 ? "text-amber-700" : "text-rose-700"}`}>{avgAdherence}%</p>
+              <p className={`text-sm font-medium ${avgAdherence >= 85 ? "text-emerald-600" : avgAdherence >= 70 ? "text-amber-600" : "text-rose-600"}`}>
+                {avgAdherence >= 85 ? "Great consistency!" : avgAdherence >= 70 ? "Room to improve" : "Prioritize adherence first"}
+              </p>
+            </div>
+
+            <Button className="w-full h-12" onClick={() => setStep(1)}>
+              Next <ArrowRight className="w-4 h-4 ml-2" />
+            </Button>
+          </div>
+        )}
+
+        {/* Step 1 — Body Changes */}
+        {step === 1 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Body Changes</h2>
+              <p className="text-muted-foreground text-sm mt-1">What's your body telling you beyond the scale?</p>
+            </div>
+
+            <Card>
+              <CardContent className="p-5 space-y-5">
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">How do your clothes fit?</p>
+                  <SelectPill
+                    value={form.clothesFit}
+                    onChange={v => set("clothesFit", v)}
+                    options={[{ label: "Looser", value: "looser" }, { label: "Same", value: "same" }, { label: "Tighter", value: "tighter" }]}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Do you look leaner in the mirror?</p>
+                  <SelectPill
+                    value={form.lookLeaner ? "yes" : "no"}
+                    onChange={v => set("lookLeaner", v === "yes")}
+                    options={[{ label: "Yes", value: "yes" }, { label: "No", value: "no" }]}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Waist measurement / belly trend?</p>
+                  <SelectPill
+                    value={form.waistTrend}
+                    onChange={v => set("waistTrend", v)}
+                    options={[{ label: "Smaller", value: "down" }, { label: "Same", value: "same" }, { label: "Bigger", value: "up" }]}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Noticeable bloating?</p>
+                  <SelectPill
+                    value={form.bloating ? "yes" : "no"}
+                    onChange={v => set("bloating", v === "yes")}
+                    options={[{ label: "Yes", value: "yes" }, { label: "No", value: "no" }]}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Water retention / puffy feeling?</p>
+                  <SelectPill
+                    value={form.waterRetention ? "yes" : "no"}
+                    onChange={v => set("waterRetention", v === "yes")}
+                    options={[{ label: "Yes", value: "yes" }, { label: "No", value: "no" }]}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 h-12" onClick={() => setStep(0)}>
+                <ChevronLeft className="w-4 h-4 mr-1" /> Back
+              </Button>
+              <Button className="flex-1 h-12" onClick={() => setStep(2)}>
+                Next <ArrowRight className="w-4 h-4 ml-2" />
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2 — Biofeedback */}
+        {step === 2 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">How You Feel</h2>
+              <p className="text-muted-foreground text-sm mt-1">Biofeedback helps catch issues the scale can't see.</p>
+            </div>
+
+            <Card>
+              <CardContent className="p-5 space-y-5">
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Hunger levels</p>
+                  <SelectPill value={form.hunger} onChange={v => set("hunger", v)}
+                    options={[{ label: "Low", value: "low" }, { label: "Normal", value: "normal" }, { label: "High", value: "high" }, { label: "Extreme", value: "extreme" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Energy levels</p>
+                  <SelectPill value={form.energy} onChange={v => set("energy", v)}
+                    options={[{ label: "Very Low", value: "very_low" }, { label: "Low", value: "low" }, { label: "Normal", value: "normal" }, { label: "High", value: "high" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Sleep quality</p>
+                  <SelectPill value={form.sleepQuality} onChange={v => set("sleepQuality", v)}
+                    options={[{ label: "Very Poor", value: "very_poor" }, { label: "Poor", value: "poor" }, { label: "Okay", value: "okay" }, { label: "Good", value: "good" }, { label: "Great", value: "great" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Stress</p>
+                  <SelectPill value={form.stress} onChange={v => set("stress", v)}
+                    options={[{ label: "Low", value: "low" }, { label: "Normal", value: "normal" }, { label: "High", value: "high" }, { label: "Very High", value: "very_high" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Digestion</p>
+                  <SelectPill value={form.digestion} onChange={v => set("digestion", v)}
+                    options={[{ label: "Good", value: "good" }, { label: "Okay", value: "okay" }, { label: "Poor", value: "poor" }, { label: "Severe Issues", value: "severe_bloating_or_constipation" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Training performance vs last week</p>
+                  <SelectPill value={form.trainingPerformance} onChange={v => set("trainingPerformance", v)}
+                    options={[{ label: "Much Worse", value: "significantly_worse" }, { label: "Worse", value: "worse" }, { label: "Same", value: "same" }, { label: "Better", value: "better" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Any symptoms to report? (cramps, dizziness, pain, mood shifts)</p>
+                  <SelectPill value={form.symptomsReported ? "yes" : "no"} onChange={v => set("symptomsReported", v === "yes")}
+                    options={[{ label: "No", value: "no" }, { label: "Yes", value: "yes" }]} />
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 h-12" onClick={() => setStep(1)}>
+                <ChevronLeft className="w-4 h-4 mr-1" /> Back
+              </Button>
+              <Button className="flex-1 h-12" onClick={handleSubmit} disabled={isSubmitting}>
+                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                {isSubmitting ? "Analyzing…" : "Get My Results"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3 — Results */}
+        {step === 3 && result && (() => {
+          const cfg = ACTION_CONFIG[result.action] ?? ACTION_CONFIG.coach_review;
+          return (
+            <div className="space-y-6 pb-8">
+              <div>
+                <h2 className="text-2xl font-bold">This Week's Decision</h2>
+                <p className="text-muted-foreground text-sm mt-1">Based on your adherence, biofeedback, and weight trend.</p>
+              </div>
+
+              {/* Action card */}
+              <Card className={`border-2 ${cfg.bg}`}>
+                <CardContent className="p-5 flex items-start gap-4">
+                  <div className="mt-0.5 shrink-0">{cfg.icon}</div>
+                  <div>
+                    <p className={`text-lg font-bold ${cfg.color}`}>{cfg.label}</p>
+                    <p className="text-sm text-muted-foreground mt-1">{result.reason}</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Recommendation */}
+              <Card>
+                <CardContent className="p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Recommendation</p>
+                  <p className="text-base font-medium text-foreground leading-relaxed">{result.recommendation}</p>
+                </CardContent>
+              </Card>
+
+              {/* Adherence summary */}
+              <Card>
+                <CardContent className="p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">This Week's Adherence</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[
+                      { label: "Meals", value: form.mealAdherence },
+                      { label: "Cardio", value: form.cardioAdherence },
+                      { label: "Training", value: form.trainingAdherence },
+                      { label: "Steps", value: form.stepsAdherence },
+                    ].map(item => (
+                      <div key={item.label} className="text-center bg-gray-50 rounded-lg p-3">
+                        <p className={`text-xl font-bold ${item.value >= 85 ? "text-emerald-600" : item.value >= 70 ? "text-amber-600" : "text-rose-600"}`}>{item.value}%</p>
+                        <p className="text-xs text-muted-foreground">{item.label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Coach review alert */}
+              {result.coachReviewNeeded && (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex gap-3">
+                  <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-rose-800 text-sm">Coach Review Flagged</p>
+                    <p className="text-rose-700 text-xs mt-1">Share these results with your coach before making any changes to your plan.</p>
+                  </div>
+                </div>
+              )}
+
+              <Button variant="outline" className="w-full h-12" onClick={() => { setStep(0); setResult(null); setForm(f => ({ ...f })); }}>
+                Start New Check-In
+              </Button>
+            </div>
+          );
+        })()}
+      </div>
+    </AppLayout>
+  );
+}
