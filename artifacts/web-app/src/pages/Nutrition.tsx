@@ -72,8 +72,8 @@ export default function Nutrition() {
   };
 
   const handleSwapToFoodProtein = () => {
-    if (!activePlanConfig) return;
-    runGenerate({ ...activePlanConfig, includeShakes: false });
+    const cfg = activePlanConfig ?? { mealsPerDay, includeShakes: true, shakesPerDay };
+    runGenerate({ ...cfg, includeShakes: false });
   };
 
   const handleRefreshMeals = () => {

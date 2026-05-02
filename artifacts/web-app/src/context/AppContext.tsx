@@ -55,8 +55,8 @@ interface AppContextType {
   setCardioPlan: (plan: any) => void;
   addWeightEntry: (entry: Omit<WeightEntry, "id">) => Promise<void>;
   deleteWeightEntry: (id: number | string) => Promise<void>;
-  addProgressPhoto: (photo: any) => void;
-  deleteProgressPhoto: (id: string) => void;
+  addProgressPhoto: (photo: any) => Promise<void>;
+  deleteProgressPhoto: (id: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -99,7 +99,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLoading(false);
   }
 
-  function applyUserData(data: { user: any; weightEntries?: any[] }) {
+  async function applyUserData(data: { user: any; weightEntries?: any[] }) {
     const u = data.user;
     const p: UserProfile = {
       id: u.id,
@@ -135,6 +135,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (u.cardioPlan) setCardioPlanState(u.cardioPlan);
     if (u.activeWorkout) setActiveWorkoutState(u.activeWorkout);
     if (u.supplements) setSupplementsState(u.supplements);
+
+    // Load progress photos from DB — map photoUri → dataUrl for display compatibility
+    try {
+      const res = await fetch(`${API}/progress/photos?userId=${u.id}`, { credentials: "include" });
+      if (res.ok) {
+        const photos = await res.json();
+        const sorted = photos
+          .map((p: any) => ({ ...p, dataUrl: p.photoUri }))
+          .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        setProgressPhotosState(sorted);
+        setLocal("@av/progressPhotos", sorted);
+      }
+    } catch (_) {}
   }
 
   const setAuthorized = (val: boolean) => setAuthorizedState(val);
@@ -257,17 +270,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (_) {}
   }, [userId]);
 
-  const addProgressPhoto = (photo: any) => {
-    const newPhotos = [...progressPhotos, photo].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    setLocal("@av/progressPhotos", newPhotos);
-    setProgressPhotosState(newPhotos);
-  };
+  const addProgressPhoto = useCallback(async (photo: any) => {
+    // The Progress page stores the image as `dataUrl`; DB column is `photoUri`
+    const imageData = photo.dataUrl ?? photo.photoUri ?? photo.uri ?? photo.url ?? "";
+    try {
+      const res = await fetch(`${API}/progress/photos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          userId: photo.userId ?? userId,
+          date: photo.date,
+          photoUri: imageData,
+          weightLbs: photo.weightLbs ?? null,
+          notes: photo.notes ?? null,
+        }),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        // Re-attach dataUrl so existing display code (photo.dataUrl) keeps working
+        const entry = { ...saved, dataUrl: saved.photoUri };
+        setProgressPhotosState(prev => {
+          const updated = [entry, ...prev].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+          setLocal("@av/progressPhotos", updated);
+          return updated;
+        });
+      }
+    } catch (_) {
+      // Fallback: save locally only
+      const newPhotos = [photo, ...progressPhotos].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      setLocal("@av/progressPhotos", newPhotos);
+      setProgressPhotosState(newPhotos);
+    }
+  }, [userId, progressPhotos]);
 
-  const deleteProgressPhoto = (id: string) => {
-    const newPhotos = progressPhotos.filter(e => e.id !== id);
-    setLocal("@av/progressPhotos", newPhotos);
-    setProgressPhotosState(newPhotos);
-  };
+  const deleteProgressPhoto = useCallback(async (id: string) => {
+    // Optimistic remove
+    setProgressPhotosState(prev => {
+      const updated = prev.filter(e => String(e.id) !== String(id));
+      setLocal("@av/progressPhotos", updated);
+      return updated;
+    });
+    try {
+      await fetch(`${API}/progress/photos/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+    } catch (_) {}
+  }, []);
 
   const logout = useCallback(async () => {
     try {
@@ -279,6 +329,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUserId("");
     setOnboardedState(false);
     setWeightEntriesState([]);
+    setProgressPhotosState([]);
     setNutritionPlanState(null);
     setActiveWorkoutState(null);
     setCardioPlanState(null);
