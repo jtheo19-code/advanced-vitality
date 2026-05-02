@@ -20,6 +20,22 @@ interface PlanConfig {
   shakesPerDay: string;
 }
 
+const VEGGIE_KEYWORDS = [
+  "broccoli","spinach","kale","asparagus","zucchini","cauliflower","peppers","bell pepper",
+  "cucumber","tomato","lettuce","arugula","bok choy","cabbage","green beans","edamame",
+  "celery","onion","mushroom","carrot","beet","artichoke","brussels","squash","eggplant",
+  "snap peas","peas","radish","leek","fennel","chard","collard","mixed greens","mixed veg",
+  "salad","courgette","pak choi","watercress","endive","chicory","turnip","parsnip",
+];
+
+function countVeggiesInMeal(foods: any[]): number {
+  const found = foods.filter((f: any) => {
+    const name = (typeof f === "string" ? f : f.item ?? "").toLowerCase();
+    return VEGGIE_KEYWORDS.some(v => name.includes(v));
+  });
+  return Math.max(2, Math.min(found.length > 0 ? found.length : 2, 4));
+}
+
 interface RegenerateState {
   mealIndex: number;
   mealName: string;
@@ -28,6 +44,7 @@ interface RegenerateState {
   targetProtein: number;
   targetCarbs: number;
   targetFat: number;
+  vegCount: number;
 }
 
 export default function Nutrition() {
@@ -50,6 +67,7 @@ export default function Nutrition() {
   const [regenProtein, setRegenProtein] = useState("");
   const [regenCarbs, setRegenCarbs] = useState("");
   const [regenFats, setRegenFats] = useState("");
+  const [regenVeggies, setRegenVeggies] = useState<string[]>([]);
   const [isRegenerating, setIsRegenerating] = useState(false);
 
   const runGenerate = (cfg: PlanConfig) => {
@@ -130,9 +148,11 @@ export default function Nutrition() {
 
   const openRegenDialog = (e: React.MouseEvent, meal: any, index: number) => {
     e.stopPropagation();
+    const vegCount = countVeggiesInMeal(meal.foods ?? []);
     setRegenProtein("");
     setRegenCarbs("");
     setRegenFats("");
+    setRegenVeggies(Array(vegCount).fill(""));
     setRegenTarget({
       mealIndex: index,
       mealName: meal.name,
@@ -141,6 +161,7 @@ export default function Nutrition() {
       targetProtein: meal.protein,
       targetCarbs: meal.carbs,
       targetFat: meal.fat,
+      vegCount,
     });
   };
 
@@ -166,6 +187,7 @@ export default function Nutrition() {
           preferredProtein: regenProtein.trim(),
           preferredCarbs: regenCarbs.trim() || undefined,
           preferredFats: regenFats.trim() || undefined,
+          preferredVegetables: regenVeggies.map(v => v.trim()).filter(Boolean),
           goal: profile.goal,
         }),
       });
@@ -445,6 +467,31 @@ export default function Nutrition() {
                 onChange={(e) => setRegenFats(e.target.value)}
                 className="h-11"
               />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-medium text-muted-foreground">
+                  Vegetables <span className="text-xs">(leave blank to skip)</span>
+                </Label>
+                <span className="text-xs text-muted-foreground">{regenVeggies.filter(v => v.trim()).length}/{regenTarget?.vegCount ?? 0} filled</span>
+              </div>
+              {regenVeggies.map((veg, i) => (
+                <Input
+                  key={i}
+                  placeholder={`Veggie ${i + 1} — e.g. broccoli, spinach`}
+                  value={veg}
+                  onChange={(e) => {
+                    const updated = [...regenVeggies];
+                    updated[i] = e.target.value;
+                    setRegenVeggies(updated);
+                  }}
+                  className="h-10 text-sm"
+                />
+              ))}
+              <p className="text-[11px] text-muted-foreground pl-0.5">
+                Fill in what you have — empty slots are skipped and macros recalculate around what you entered.
+              </p>
             </div>
           </div>
 

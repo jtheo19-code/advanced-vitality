@@ -324,10 +324,14 @@ router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response)
 
     const client = getOpenAIClient();
 
-    const proteinLine  = preferredProtein ? `- Protein source: ${preferredProtein}` : "";
-    const carbLine     = preferredCarbs   ? `- Carb source: ${preferredCarbs}` : "";
-    const fatLine      = preferredFats    ? `- Fat source: ${preferredFats}` : "";
-    const prefsSection = [proteinLine, carbLine, fatLine].filter(Boolean).join("\n");
+    const { preferredVegetables = [] } = req.body;
+
+    const proteinLine = preferredProtein ? `- Protein source: ${preferredProtein}` : "";
+    const carbLine    = preferredCarbs   ? `- Carb source: ${preferredCarbs}` : "";
+    const fatLine     = preferredFats    ? `- Fat source: ${preferredFats}` : "";
+    const veggies     = (preferredVegetables as string[]).filter(Boolean);
+    const vegLine     = veggies.length > 0 ? `- Vegetables (use ONLY these, no others): ${veggies.join(", ")}` : "";
+    const prefsSection = [proteinLine, carbLine, fatLine, vegLine].filter(Boolean).join("\n");
 
     const prompt = `Regenerate a single meal called "${mealName}" (${mealTime}) that hits these EXACT macro targets:
 - Calories: ${targetCalories} kcal
@@ -337,7 +341,8 @@ router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response)
 ${prefsSection ? `Patient's ingredient preferences:\n${prefsSection}\n` : ""}
 Rules:
 - The preferred protein/carb/fat MUST be the main sources for those macros
-- Fill remaining macros with vegetables, seasonings, and complementary whole foods
+- ${veggies.length > 0 ? `Use ONLY the ${veggies.length} specified vegetable(s) — do not add other vegetables` : "Choose appropriate vegetables that complement the meal"}
+- Adjust vegetable portions to fit remaining calories after protein/carb/fat anchors
 - Every food item must have exact portion with grams/oz
 - Sum of food item macros must match the targets (within ±3g protein, ±5g carbs, ±3g fat)
 - Include a short microbiomeTip about gut health
