@@ -245,22 +245,25 @@ export default function Nutrition() {
                 key={index}
                 className={`overflow-hidden transition-all duration-200 ${
                   expandedMeal === meal.name ? 'ring-2 ring-primary/20' : ''
-                } ${isShakeMeal ? 'border-violet-200 bg-violet-50/40' : ''}`}
+                }`}
               >
                 <div
-                  className="p-4 flex items-center justify-between cursor-pointer"
+                  className="p-4 flex items-center justify-between cursor-pointer bg-white"
                   onClick={() => setExpandedMeal(expandedMeal === meal.name ? null : meal.name)}
                 >
                   <div className="flex items-center space-x-4">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold ${
-                      isShakeMeal
-                        ? 'bg-violet-100 text-violet-600'
-                        : 'bg-primary/10 text-primary'
-                    }`}>
-                      {isShakeMeal ? <FlaskConical className="w-5 h-5" /> : index + 1}
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold shrink-0">
+                      {index + 1}
                     </div>
                     <div>
-                      <h3 className="font-semibold">{meal.name}</h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="font-semibold">{meal.name}</h3>
+                        {isShakeMeal && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full">
+                            <FlaskConical className="w-2.5 h-2.5" /> ISO
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground">{meal.time} &bull; {meal.calories} kcal</p>
                     </div>
                   </div>

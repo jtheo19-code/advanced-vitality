@@ -157,38 +157,32 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
       recomp: "body recomposition (slight deficit, very high protein)",
     };
 
-    // Shake logic
+    // Shake logic — shake is a protein SOURCE within a regular meal, not a standalone meal
     const wantsShakes = Boolean(includeShakes);
     const numShakes = wantsShakes ? Math.min(2, Math.max(1, parseInt(shakesPerDay) || 1)) : 0;
-    const shakeTotalCal  = numShakes * SHAKE_CAL;
-    const shakeTotalPro  = numShakes * SHAKE_PRO;
-    const shakeTotalCarb = numShakes * SHAKE_CARB;
-    const shakeTotalFat  = numShakes * SHAKE_FAT_G;
-
-    const foodCal  = calories - shakeTotalCal;
-    const foodPro  = protein  - shakeTotalPro;
-    const foodCarb = carbs    - shakeTotalCarb;
-    const foodFat  = fat      - shakeTotalFat;
-
-    const numFoodMeals = numMeals - numShakes;
     const allMealNames = MEAL_NAMES[numMeals] ?? MEAL_NAMES[3];
 
-    // Build shake names
-    const shakeNames = numShakes === 2
-      ? ["Morning Protein Shake", "Evening Protein Shake"]
-      : ["Protein Shake"];
+    // Pick which meal slots get a shake: prefer snack slots, then non-first/non-last
+    const snackSlots = allMealNames.filter(n => n.toLowerCase().includes("snack"));
+    const shakeMealSlots: string[] = wantsShakes
+      ? snackSlots.length >= numShakes
+        ? snackSlots.slice(0, numShakes)
+        : allMealNames.filter(n => n !== "Breakfast" && n !== "Dinner").slice(0, numShakes)
+      : [];
 
-    // Build food meal names (take first N from the named list, skipping already-used shake slots)
-    const foodMealNames = allMealNames.slice(0, Math.max(numFoodMeals, 1));
+    const shakeSection = wantsShakes && shakeMealSlots.length > 0 ? `
+PROTEIN SHAKE INTEGRATION:
+For ${shakeMealSlots.length === 1 ? "this meal" : "these meals"}: ${shakeMealSlots.map(s => `"${s}"`).join(" and ")}, use ${SHAKE_BRAND} as the PROTEIN SOURCE.
 
-    const shakeSection = wantsShakes ? `
-PROTEIN SHAKE MEALS (FIXED — do not change these macros):
-Include exactly ${numShakes} shake meal(s) named: ${shakeNames.join(", ")}.
-Each shake meal MUST have these exact values:
-  - calories: ${SHAKE_CAL}, protein: ${SHAKE_PRO}, carbs: ${SHAKE_CARB}, fat: ${SHAKE_FAT_G}
-  - isShake: true
-  - foods: [{ "item": "${SHAKE_BRAND}", "portion": "1 scoop (30g) mixed with 8–12 oz cold water or unsweetened almond milk", "calories": ${SHAKE_CAL}, "protein": ${SHAKE_PRO}, "carbs": ${SHAKE_CARB}, "fat": ${SHAKE_FAT_G} }]
-  - microbiomeTip: "High-quality whey isolate — fast-absorbing protein to support muscle recovery and satiety"
+Rules for each shake-containing meal:
+- Set isShake: true on that meal object
+- Keep the meal's normal name (e.g. "${shakeMealSlots[0]}" — do NOT rename to "Protein Shake")
+- Include the shake as ONE item in the foods array:
+  { "item": "${SHAKE_BRAND}", "portion": "1 scoop (30g) mixed with 8–12 oz cold water or unsweetened almond milk", "calories": ${SHAKE_CAL}, "protein": ${SHAKE_PRO}, "carbs": ${SHAKE_CARB}, "fat": ${SHAKE_FAT_G} }
+- The shake REPLACES traditional protein (no chicken, fish, meat, or eggs in that specific meal)
+- Add REAL FOOD alongside the shake to fill that meal's remaining calorie/macro budget:
+  examples — raw veggies (cucumber slices, celery, bell peppers, cherry tomatoes), a piece of fruit, rice cakes, oatmeal, almond butter, mixed nuts
+- The total meal calories should be the shake + those real foods combined
 ` : "";
 
     const prompt = `Create a ${numMeals}-meal daily plan hitting EXACTLY these pre-calculated macro targets:
@@ -196,16 +190,15 @@ Each shake meal MUST have these exact values:
 - Total Protein: ${protein}g | Total Carbs: ${carbs}g | Total Fat: ${fat}g
 - Goal: ${goalDescriptions[goal] || goal}
 - Person: ${age}yo ${sex}, ${weightLbs} lbs, ${bodyFatPercent}% body fat
-${shakeSection}
-FOOD MEALS (${numFoodMeals} meals named: ${foodMealNames.join(", ")}):
-These ${numFoodMeals} whole-food meals must together hit: ${foodCal} kcal, ${foodPro}g protein, ${foodCarb}g carbs, ${foodFat}g fat.
 
+Meal names for this plan: ${allMealNames.join(", ")}
+${shakeSection}
 STRICT RULES:
-1. Total ${numMeals} meals: ${numShakes} shake meal(s) + ${numFoodMeals} food meal(s)
-2. All ${numMeals} meals combined MUST sum to ${calories} kcal, ${protein}g protein, ${carbs}g carbs, ${fat}g fat
-3. Each food item: item name, portion (with grams), calories, protein, carbs, fat
-4. Include diverse whole foods, fermented foods for gut health in food meals
-5. Vary protein sources across the food meals
+1. Use EXACTLY ${numMeals} meals named: ${allMealNames.join(", ")}
+2. All ${numMeals} meals MUST sum to exactly ${calories} kcal, ${protein}g protein, ${carbs}g carbs, ${fat}g fat
+3. Each food item: item name, portion (with grams/oz), calories, protein, carbs, fat
+4. For all meals without a shake: use whole food protein sources (chicken, beef, fish, eggs, Greek yogurt, cottage cheese, legumes)
+5. Include diverse whole foods, fermented foods for gut health
 
 Return this JSON with NO deviation on the top-level calorie/macro numbers:
 {
@@ -225,7 +218,7 @@ Return this JSON with NO deviation on the top-level calorie/macro numbers:
       "fat": 0,
       "isShake": false,
       "foods": [
-        { "item": "Greek yogurt", "portion": "1 cup (227g)", "calories": 150, "protein": 17, "carbs": 9, "fat": 8 }
+        { "item": "Scrambled eggs", "portion": "3 large (150g)", "calories": 210, "protein": 18, "carbs": 2, "fat": 14 }
       ],
       "microbiomeTip": "<gut health note>"
     }
