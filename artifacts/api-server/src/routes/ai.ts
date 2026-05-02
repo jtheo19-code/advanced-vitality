@@ -425,43 +425,67 @@ router.post("/ai/cardio", async (req: Request, res: Response) => {
     const { goal, sex, age, weightLbs, activityLevel, daysPerWeek, cardioType } = req.body;
     const client = getOpenAIClient();
 
-    const prompt = `Create a detailed cardio plan for Advanced Vitality member:
+    const type = (cardioType || "mixed").toLowerCase();
+
+    const typeGuidance: Record<string, string> = {
+      steps: `This is a STEPS / NEAT-focused plan. Do NOT include Zone 2, HIIT, or structured cardio sessions.
+Focus entirely on:
+- A daily step goal (e.g. 8,000–12,000 steps) calibrated to their weight and goal
+- Post-meal 10–15 minute walks (especially after dinner) to aid glucose disposal
+- General movement habits: parking farther away, taking stairs, standing breaks every hour, walking calls
+- Each "session" in weeklyPlan should be a walk or movement habit, NOT a gym session
+- Set hiitProtocol to null since HIIT does not apply
+- Keep intensity "low" — conversational pace, no elevated heart rate targets`,
+      hiit: `This is a HIIT-focused plan. Emphasize high-intensity intervals.
+- Limit HIIT to 2–3 days/week max to allow recovery
+- Include active recovery / walk days between HIIT sessions
+- Provide a detailed hiitProtocol with work/rest intervals and exercises
+- Complement with step goal for daily NEAT`,
+      zone2: `This is a Zone 2 cardio plan. All sessions should be true Zone 2 (60–70% max HR, conversational pace, nasal breathing).
+- Steady state only: treadmill walks, cycling, elliptical, rowing
+- No HIIT. Set hiitProtocol to null.
+- Longer duration sessions (40–60 min) are better than short intense ones
+- Include a step goal for daily NEAT on top of sessions`,
+      liss: `This is a LISS (Low Intensity Steady State) plan. All sessions are low intensity, longer duration.
+- Treadmill incline walks, bike, elliptical, swimming at easy pace
+- No HIIT. Set hiitProtocol to null.
+- 30–60 minute sessions at comfortable pace`,
+      mixed: `Mix Zone 2, HIIT (max 2x/week), and NEAT steps appropriately for their goal.
+- Fat loss: Zone 2 + HIIT + step goal
+- Muscle building: minimal cardio, Zone 2 only, high step goal to protect muscle
+- GLP-1 patients: prioritize Zone 2 and walking, protect lean mass`,
+    };
+
+    const guidance = typeGuidance[type] || typeGuidance.mixed;
+
+    const prompt = `Create a personalized cardio plan for an Advanced Vitality member:
 - Goal: ${goal}, Sex: ${sex}, Age: ${age}, Weight: ${weightLbs}lbs
-- Activity Level: ${activityLevel}, Available Days: ${daysPerWeek} per week
-- Preferred Cardio Type: ${cardioType || "mixed"}
+- Activity Level: ${activityLevel}, Days available: ${daysPerWeek}/week
+- Cardio type selected: ${type.toUpperCase()}
 
-Cardio types to consider: LISS (Low Intensity Steady State), HIIT (High Intensity Interval Training), Zone 2 (aerobic base building), NEAT (steps/daily movement), or a mix.
+IMPORTANT TYPE-SPECIFIC INSTRUCTIONS:
+${guidance}
 
-For fat loss goals: combine Zone 2 + HIIT + NEAT step goals.
-For muscle building: minimal cardio (Zone 2 only, NEAT), protect muscle.
-For maintenance: mix of all types, moderate volume.
-For GLP-1 patients: Zone 2 and walking are ideal, protect lean mass.
-
-Return JSON:
+Return JSON in exactly this shape:
 {
   "weeklyPlan": [
     {
       "day": "Monday",
-      "type": "Zone 2",
-      "duration": "45 minutes",
-      "intensity": "65-75% max HR",
-      "description": "Steady state incline treadmill walk or outdoor walk",
-      "caloriesBurned": 280
+      "type": "10-min post-dinner walk",
+      "duration": "10 minutes",
+      "intensity": "Easy, conversational pace",
+      "description": "Short walk after dinner to aid digestion and glucose disposal",
+      "caloriesBurned": 55
     }
   ],
   "stepGoal": 10000,
-  "weeklyCardioMinutes": 180,
-  "estimatedWeeklyCaloriesBurned": 1200,
-  "hiitProtocol": {
-    "work": "30 seconds",
-    "rest": "90 seconds",
-    "rounds": 8,
-    "exercises": ["Sprint", "Bike sprint", "Jump rope"]
-  },
-  "tips": ["tip1", "tip2"],
-  "notes": "Personalized note about their specific plan"
+  "weeklyCardioMinutes": 70,
+  "estimatedWeeklyCaloriesBurned": 400,
+  "hiitProtocol": null,
+  "tips": ["tip1", "tip2", "tip3"],
+  "notes": "Personalized explanation of this plan and why it fits their profile"
 }
-Return ONLY valid JSON.`;
+Return ONLY valid JSON. The weeklyPlan should reflect the correct cardio type — do not mix in HIIT or Zone 2 sessions if the type is steps/NEAT.`;
 
     const response = await client.chat.completions.create({
       model: "gpt-5.1",
