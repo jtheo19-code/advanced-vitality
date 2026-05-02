@@ -50,6 +50,8 @@ app.use(
   }),
 );
 
+app.get("/", (_req, res) => res.redirect(301, "/app/"));
+
 app.use("/api", router);
 
 export default app;
