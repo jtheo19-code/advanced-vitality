@@ -105,6 +105,26 @@ export default function CheckIn() {
 
   const set = (key: string, val: any) => setForm(f => ({ ...f, [key]: val }));
 
+  const handleAnalyzePhotos = async () => {
+    if (!userId || !profile) return;
+    setPhotoAnalysisStatus("loading");
+    try {
+      const res = await fetch("/api/ai/compare-photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ userId, goal: profile.goal }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const data = await res.json();
+      setPhotoAnalysis(data);
+      setPhotoAnalysisStatus("done");
+    } catch {
+      setPhotoAnalysisStatus("error");
+      toast({ title: "Photo analysis failed — please try again", variant: "destructive" });
+    }
+  };
+
   const avgAdherence = Math.round(
     (form.mealAdherence + form.cardioAdherence + form.trainingAdherence + form.stepsAdherence) / 4
   );
@@ -404,6 +424,121 @@ export default function CheckIn() {
                 </CardContent>
               </Card>
 
+              {/* ── PHOTO ANALYSIS ── */}
+              {eligiblePhotoPair && photoAnalysisStatus === "idle" && (
+                <Card className="border-2 border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+                  <CardContent className="p-5 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <Camera className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-sm">Progress Photo Analysis Available</p>
+                        <p className="text-xs text-muted-foreground">
+                          You have photos {eligiblePhotoPair.daysApart} days apart — ready for an AI visual comparison.
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      The AI will compare your before &amp; after photos to detect visible composition changes — muscle definition, midsection, and overall physique trend.
+                    </p>
+                    <Button className="w-full h-10 gap-2" onClick={handleAnalyzePhotos}>
+                      <Sparkles className="w-4 h-4" />
+                      Analyze My Progress Photos
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {photoAnalysisStatus === "loading" && (
+                <Card className="border-2 border-primary/20">
+                  <CardContent className="p-6 flex flex-col items-center gap-3">
+                    <Loader2 className="w-7 h-7 text-primary animate-spin" />
+                    <p className="text-sm font-medium">Analyzing your progress photos…</p>
+                    <p className="text-xs text-muted-foreground text-center">The AI is comparing your before &amp; after — this takes 10–20 seconds.</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {photoAnalysisStatus === "done" && photoAnalysis?.eligible && (() => {
+                const ratingConfig: Record<string, { label: string; color: string; bg: string; stars: number }> = {
+                  significant: { label: "Significant Progress", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", stars: 5 },
+                  moderate:    { label: "Moderate Progress",   color: "text-emerald-600", bg: "bg-emerald-50 border-emerald-200", stars: 4 },
+                  minimal:     { label: "Minimal Change",      color: "text-amber-700",   bg: "bg-amber-50 border-amber-200",   stars: 2 },
+                  none:        { label: "No Visible Change",   color: "text-gray-600",    bg: "bg-gray-50 border-gray-200",     stars: 1 },
+                  regression:  { label: "Regression Detected", color: "text-rose-700",    bg: "bg-rose-50 border-rose-200",     stars: 0 },
+                };
+                const rc = ratingConfig[photoAnalysis.rating] ?? ratingConfig.none;
+                return (
+                  <Card className={`border-2 ${rc.bg}`}>
+                    <CardContent className="p-5 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Camera className="w-5 h-5 text-primary" />
+                          <p className="font-semibold text-sm">AI Photo Analysis</p>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{photoAnalysis.daysApart} days apart</p>
+                      </div>
+
+                      <div className={`rounded-lg px-4 py-3 flex items-center justify-between ${rc.bg}`}>
+                        <p className={`font-bold text-sm ${rc.color}`}>{rc.label}</p>
+                        <div className="flex gap-0.5">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star key={i} className={`w-4 h-4 ${i < rc.stars ? "text-amber-400 fill-amber-400" : "text-gray-200 fill-gray-200"}`} />
+                          ))}
+                        </div>
+                      </div>
+
+                      {photoAnalysis.areasImproved?.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-emerald-700 mb-1.5">Areas Improved</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {photoAnalysis.areasImproved.map((area: string) => (
+                              <span key={area} className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{area}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {photoAnalysis.areasUnchanged?.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground mb-1.5">Unchanged</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {photoAnalysis.areasUnchanged.map((area: string) => (
+                              <span key={area} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{area}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="bg-white/60 rounded-lg p-3 border border-current/10">
+                        <p className="text-xs font-semibold text-muted-foreground mb-1">Coach's Note</p>
+                        <p className="text-sm text-foreground leading-relaxed">{photoAnalysis.coachNote}</p>
+                      </div>
+
+                      {photoAnalysis.engineSignal === "improving" && (
+                        <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <p className="text-xs font-medium">Photos confirm progress — your plan is working visually, even if the scale is slow.</p>
+                        </div>
+                      )}
+                      {photoAnalysis.engineSignal === "stalled" && (
+                        <div className="flex items-center gap-2 text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <p className="text-xs font-medium">No visible change detected — the adjustment above is supported by both scale trend and photos.</p>
+                        </div>
+                      )}
+                      {photoAnalysis.engineSignal === "regressing" && (
+                        <div className="flex items-center gap-2 text-rose-700 bg-rose-50 rounded-lg px-3 py-2">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <p className="text-xs font-medium">Regression detected in photos — consider flagging this for your coach's review.</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })()}
+
               {/* ── APPROVAL SECTION ── */}
               {isActionable && adjustStatus !== "done" && adjustStatus !== "rejected" && (
                 <div className="space-y-4">
@@ -580,7 +715,7 @@ export default function CheckIn() {
                 </div>
               )}
 
-              <Button variant="outline" className="w-full h-12" onClick={() => { setStep(0); setResult(null); setAdjustChoice(null); setAdjustStatus("idle"); }}>
+              <Button variant="outline" className="w-full h-12" onClick={() => { setStep(0); setResult(null); setAdjustChoice(null); setAdjustStatus("idle"); setPhotoAnalysis(null); setPhotoAnalysisStatus("idle"); }}>
                 Start New Check-In
               </Button>
             </div>
