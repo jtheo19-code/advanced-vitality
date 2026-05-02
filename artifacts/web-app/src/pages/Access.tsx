@@ -6,14 +6,10 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/context/AppContext";
 import { ShieldCheck, Brain, Dumbbell, FlaskConical, Loader2, Eye, EyeOff } from "lucide-react";
+import brand from "@/brand.config";
 
-
-const features = [
-  { icon: Brain, label: "AI-Powered Plans", desc: "Personalized workouts and nutrition built around your body and goals" },
-  { icon: Dumbbell, label: "HRT & GLP-1 Ready", desc: "Programs specifically designed for hormone therapy and peptide patients" },
-  { icon: FlaskConical, label: "Lab Analyzer", desc: "Upload bloodwork and get instant AI insights on your markers" },
-  { icon: ShieldCheck, label: "NuEthix Supplements", desc: "Expert supplement stack recommendations with exclusive member discounts" },
-];
+const featureIcons = [Brain, Dumbbell, FlaskConical, ShieldCheck];
+const features = brand.loginFeatures.map((f, i) => ({ icon: featureIcons[i], ...f }));
 
 const API = "/api";
 
@@ -83,13 +79,13 @@ export default function Access() {
 
   return (
     <div className="flex min-h-[100dvh] bg-background">
-      <div className="hidden md:flex flex-col flex-1 bg-gradient-to-br from-[#0891B2] to-[#06B6D4] text-white p-12 justify-between">
+      <div className="hidden md:flex flex-col flex-1 text-white p-12 justify-between" style={{ background: `linear-gradient(to bottom right, ${brand.colors.gradientFrom}, ${brand.colors.gradientTo})` }}>
         <div className="flex items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="h-20 w-auto object-contain" style={{ mixBlendMode: "multiply" }} />
+          <img src={`${import.meta.env.BASE_URL}${brand.logoFile}`} alt={brand.appName} className="h-20 w-auto object-contain" style={{ mixBlendMode: "multiply" }} />
         </div>
         <div className="space-y-8">
           <div>
-            <h2 className="text-4xl font-bold leading-tight mb-3">Your health, optimized<br />by AI.</h2>
+            <h2 className="text-4xl font-bold leading-tight mb-3">{brand.tagline.replace(" by AI.", "")}<br />by AI.</h2>
             <p className="text-white/80 text-lg leading-relaxed max-w-md">Built for HRT and GLP-1 patients who want more than generic advice. Precision programs, real data, real results.</p>
           </div>
           <div className="grid grid-cols-1 gap-5 max-w-md">
@@ -106,17 +102,17 @@ export default function Access() {
             ))}
           </div>
         </div>
-        <p className="text-white/50 text-xs">Powered by NuEthix Formulations · advancedvitalityhrt.com</p>
+        <p className="text-white/50 text-xs">{brand.footerText}</p>
       </div>
 
       <div className="flex flex-col items-center justify-center w-full md:w-[480px] md:shrink-0 px-8 py-12 bg-background">
         <div className="w-full max-w-sm space-y-8">
           <div className="flex flex-col items-center md:items-start space-y-4">
             <div className="md:hidden flex flex-col items-center mb-2">
-              <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-64 h-auto object-contain" style={{ mixBlendMode: "multiply" }} />
+              <img src={`${import.meta.env.BASE_URL}${brand.logoFile}`} alt={brand.appName} className="w-64 h-auto object-contain" style={{ mixBlendMode: "multiply" }} />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome to Advanced Vitality</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome to {brand.appName}</h1>
               <p className="text-muted-foreground mt-1 text-sm">Select how you'd like to continue</p>
             </div>
           </div>

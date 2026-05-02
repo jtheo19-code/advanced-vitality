@@ -5,6 +5,7 @@ import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Droplets, FileText, Users, ChevronRight, User, ClipboardList } from "lucide-react";
+import brand from "@/brand.config";
 
 export default function More() {
   const { state, logout } = useAppContext();
@@ -22,7 +23,7 @@ export default function More() {
     <AppLayout>
       <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
         <div className="flex justify-center pt-2 pb-2">
-          <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-32 h-32 object-contain" />
+          <img src={`${import.meta.env.BASE_URL}${brand.logoFile}`} alt={brand.appName} className="w-32 h-32 object-contain" />
         </div>
 
         <div className="flex items-center space-x-4">

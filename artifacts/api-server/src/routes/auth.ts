@@ -4,8 +4,10 @@ import bcrypt from "bcrypt";
 import { db } from "@workspace/db";
 import { usersTable, weightEntriesTable } from "@workspace/db";
 
+import brand from "../brand.config.js";
+
 const router = Router();
-const ACCESS_CODE = "advancedvitality123";
+const ACCESS_CODE = brand.accessCode;
 const SALT_ROUNDS = 10;
 
 declare module "express-session" {

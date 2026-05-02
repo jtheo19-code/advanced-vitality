@@ -5,6 +5,7 @@ import { useAppContext } from "@/context/AppContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dumbbell, Utensils, Droplets, Activity, FileText, Users, ArrowRight } from "lucide-react";
+import brand from "@/brand.config";
 
 export default function Home() {
   const { state } = useAppContext();
@@ -33,8 +34,8 @@ export default function Home() {
             <h1 className="text-3xl font-bold tracking-tight">{profile?.name || "Athlete"}</h1>
           </div>
           <img
-            src={`${import.meta.env.BASE_URL}av-logo.png`}
-            alt="Advanced Vitality"
+            src={`${import.meta.env.BASE_URL}${brand.logoFile}`}
+            alt={brand.appName}
             className="w-28 h-28 object-contain"
           />
         </div>

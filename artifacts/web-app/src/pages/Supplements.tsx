@@ -7,6 +7,7 @@ import { useGenerateSupplements } from "@workspace/api-client-react";
 import { Droplets, Loader2, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
+import brand from "@/brand.config";
 
 export default function Supplements() {
   const { state, setSupplements } = useAppContext();
@@ -107,12 +108,12 @@ export default function Supplements() {
                 </div>
                 <div className="bg-gray-50 p-3 border-t flex justify-end">
                   <a 
-                    href={`https://scoobyhealth.com/search?q=${encodeURIComponent(sup.name)}`} 
+                    href={`${brand.supplementPartner.storeUrl}/search?q=${encodeURIComponent(sup.name)}`} 
                     target="_blank" 
                     rel="noreferrer"
                     className="text-xs font-medium text-primary hover:text-primary/80 flex items-center"
                   >
-                    Find on ScoobyHealth <ExternalLink className="w-3 h-3 ml-1" />
+                    Find on {brand.supplementPartner.store} <ExternalLink className="w-3 h-3 ml-1" />
                   </a>
                 </div>
               </CardContent>
@@ -141,7 +142,7 @@ export default function Supplements() {
             <Droplets className="w-5 h-5 text-primary shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-primary">Partner Discount</p>
-              <p className="text-xs text-foreground/80 mt-1">Use code <span className="font-bold">SCOOBY10</span> for 10% off all orders at ScoobyHealth.com</p>
+              <p className="text-xs text-foreground/80 mt-1">Use code <span className="font-bold">{brand.supplementPartner.discountCode}</span> for {brand.supplementPartner.discountPct}% off all orders at {brand.supplementPartner.store}</p>
             </div>
           </CardContent>
         </Card>

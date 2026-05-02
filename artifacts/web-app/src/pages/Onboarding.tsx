@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/context/AppContext";
 import { Loader2, Eye, EyeOff } from "lucide-react";
+import brand from "@/brand.config";
 
 const TOTAL_STEPS = 6;
 const API = "/api";
@@ -113,7 +114,7 @@ export default function Onboarding() {
           {step === 1 && (
             <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
               <div>
-                <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome to Advanced Vitality</h1>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome to {brand.appName}</h1>
                 <p className="text-muted-foreground">What should we call you?</p>
               </div>
               <div className="space-y-2">

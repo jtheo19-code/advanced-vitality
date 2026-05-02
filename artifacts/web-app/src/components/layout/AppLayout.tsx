@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { Home, Dumbbell, Activity, Utensils, TrendingUp, MoreHorizontal } from "lucide-react";
+import brand from "@/brand.config";
 
 const tabs = [
   { name: "Home", href: "/home", icon: Home },
@@ -38,8 +39,8 @@ export function Sidebar() {
   return (
     <aside className="hidden md:flex fixed left-0 top-0 bottom-0 w-56 flex-col bg-card border-r border-border z-40">
       <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border shrink-0">
-        <img src={`${import.meta.env.BASE_URL}av-logo.png`} alt="Advanced Vitality" className="w-8 h-8 rounded-lg object-contain" />
-        <span className="font-semibold text-sm leading-tight text-foreground">Advanced<br />Vitality</span>
+        <img src={`${import.meta.env.BASE_URL}${brand.logoFile}`} alt={brand.appName} className="w-8 h-8 rounded-lg object-contain" />
+        <span className="font-semibold text-sm leading-tight text-foreground">{brand.appName.split(" ")[0]}<br />{brand.appName.split(" ").slice(1).join(" ")}</span>
       </div>
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {tabs.map((tab) => {
@@ -56,7 +57,7 @@ export function Sidebar() {
         })}
       </nav>
       <div className="px-5 py-4 border-t border-border shrink-0">
-        <p className="text-[10px] text-muted-foreground leading-snug">Powered by NuEthix Formulations</p>
+        <p className="text-[10px] text-muted-foreground leading-snug">{brand.poweredBy}</p>
       </div>
     </aside>
   );
