@@ -126,7 +126,7 @@ function calcMacros(
   return { calories, protein, carbs, fat, tdee, deficit };
 }
 
-const SHAKE_BRAND = "New Ethics ISO Perfect Protein";
+const SHAKE_BRAND = "NuEthix ISO Perfect Protein";
 const SHAKE_CAL = 120;
 const SHAKE_PRO = 25;
 const SHAKE_CARB = 2;

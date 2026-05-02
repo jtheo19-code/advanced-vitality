@@ -131,7 +131,7 @@ export default function Nutrition() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-sm">Include Protein Shakes</p>
-                    <p className="text-xs text-muted-foreground">New Ethics ISO Perfect</p>
+                    <p className="text-xs text-muted-foreground">NuEthix ISO Perfect</p>
                   </div>
                   <Switch checked={includeShakes} onCheckedChange={setIncludeShakes} />
                 </div>
@@ -220,7 +220,7 @@ export default function Nutrition() {
             <div className="flex items-center gap-2">
               <FlaskConical className="w-4 h-4 text-violet-500 shrink-0" />
               <div>
-                <p className="text-sm font-medium text-violet-900">New Ethics ISO Perfect included</p>
+                <p className="text-sm font-medium text-violet-900">NuEthix ISO Perfect included</p>
                 <p className="text-xs text-violet-600">120 cal · 25g protein per shake</p>
               </div>
             </div>
