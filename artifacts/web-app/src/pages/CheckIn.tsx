@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft, Utensils, Bike, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft, Utensils, Bike, Check, X, Camera, Sparkles, Star } from "lucide-react";
 import { Link } from "wouter";
 
 const STEP_LABELS = ["Adherence", "Body Changes", "How You Feel", "Results"];
@@ -55,7 +55,7 @@ function AdherenceSlider({ label, value, onChange }: { label: string; value: num
 
 export default function CheckIn() {
   const { state, setNutritionPlan, setCardioPlan } = useAppContext();
-  const { profile, userId, weightEntries, nutritionPlan, cardioPlan } = state;
+  const { profile, userId, weightEntries, nutritionPlan, cardioPlan, progressPhotos } = state;
   const { toast } = useToast();
 
   const [step, setStep] = useState(0);
@@ -63,6 +63,26 @@ export default function CheckIn() {
   const [result, setResult] = useState<any>(null);
   const [adjustChoice, setAdjustChoice] = useState<"nutrition" | "cardio" | null>(null);
   const [adjustStatus, setAdjustStatus] = useState<"idle" | "applying" | "done" | "rejected">("idle");
+
+  const [photoAnalysis, setPhotoAnalysis] = useState<any>(null);
+  const [photoAnalysisStatus, setPhotoAnalysisStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+
+  // Determine if photos are far enough apart (>= 21 days) for a valid comparison
+  const eligiblePhotoPair = useMemo(() => {
+    if (!progressPhotos || progressPhotos.length < 2) return null;
+    const sorted = [...progressPhotos].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+    const newest = sorted[0];
+    const cutoff = new Date(newest.date);
+    cutoff.setDate(cutoff.getDate() - 21);
+    const older = sorted.find(p => new Date(p.date) <= cutoff);
+    if (!older) return null;
+    const daysApart = Math.round(
+      (new Date(newest.date).getTime() - new Date(older.date).getTime()) / (1000 * 60 * 60 * 24)
+    );
+    return { newest, older, daysApart };
+  }, [progressPhotos]);
 
   const [form, setForm] = useState({
     mealAdherence: 80,

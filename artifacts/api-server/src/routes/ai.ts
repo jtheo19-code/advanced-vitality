@@ -598,4 +598,100 @@ CRITICAL: The weeklyPlan sessions MUST match the ${type.toUpperCase()} modality 
   }
 });
 
+// ── Photo progress comparison ──────────────────────────────────────────────
+router.post("/ai/compare-photos", async (req: Request, res: Response) => {
+  try {
+    const { userId, goal } = req.body as { userId: string; goal: string };
+    if (!userId) return res.status(400).json({ error: "userId required" });
+
+    const { progressPhotosTable } = await import("@workspace/db");
+    const { eq } = await import("drizzle-orm");
+    const photos = await db.select().from(progressPhotosTable).where(eq(progressPhotosTable.userId, userId));
+
+    if (photos.length < 2) {
+      return res.json({ eligible: false, reason: "not_enough_photos" });
+    }
+
+    // Sort newest first
+    const sorted = [...photos].sort((a, b) =>
+      new Date(b.date as string).getTime() - new Date(a.date as string).getTime()
+    );
+
+    const newest = sorted[0];
+    const minOldDate = new Date(newest.date as string);
+    minOldDate.setDate(minOldDate.getDate() - 21);
+
+    const older = sorted.find(p => new Date(p.date as string) <= minOldDate);
+    if (!older) {
+      return res.json({ eligible: false, reason: "too_soon", minWeeks: 3 });
+    }
+
+    const daysApart = Math.round(
+      (new Date(newest.date as string).getTime() - new Date(older.date as string).getTime()) / (1000 * 60 * 60 * 24)
+    );
+
+    const goalMap: Record<string, string> = {
+      lose_fat: "lose body fat while preserving muscle",
+      build_muscle: "build muscle mass and strength",
+      maintain: "maintain current physique and fitness",
+      recomp: "body recomposition — lose fat and gain muscle simultaneously",
+    };
+    const goalDesc = goalMap[goal] ?? "improve overall health";
+
+    const client = getOpenAIClient();
+    const response = await client.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `You are a professional physique coach reviewing client progress photos taken ${daysApart} days apart.
+Patient goal: ${goalDesc}.
+
+The LEFT image is the OLDER photo (baseline). The RIGHT image is the NEWER photo (most recent).
+
+Evaluate the following areas clinically and objectively:
+1. Overall body composition trend
+2. Midsection / waist / belly fat
+3. Muscle fullness and definition
+4. Upper body (shoulders, chest, arms)
+5. Lower body (legs, glutes)
+
+Be honest. Subtle improvements count. Small regressions should be noted.
+
+Return ONLY valid JSON in this exact format:
+{
+  "rating": "significant|moderate|minimal|none|regression",
+  "daysApart": ${daysApart},
+  "areasImproved": ["e.g. midsection", "shoulder definition"],
+  "areasUnchanged": ["e.g. lower body"],
+  "coachNote": "2-3 sentence professional assessment written directly to the patient",
+  "engineSignal": "improving|stalled|regressing"
+}`,
+            },
+            {
+              type: "image_url",
+              image_url: { url: older.photoUri as string, detail: "low" },
+            },
+            {
+              type: "image_url",
+              image_url: { url: newest.photoUri as string, detail: "low" },
+            },
+          ],
+        },
+      ],
+      max_tokens: 400,
+    });
+
+    const raw = response.choices[0].message.content ?? "{}";
+    const parsed = JSON.parse(raw);
+    return res.json({ eligible: true, daysApart, ...parsed });
+  } catch (err: any) {
+    req.log?.error({ err }, "Photo comparison failed");
+    return res.status(500).json({ error: "Photo comparison failed" });
+  }
+});
+
 export default router;
