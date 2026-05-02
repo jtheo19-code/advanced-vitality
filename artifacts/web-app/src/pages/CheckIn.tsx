@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft, Utensils, Bike, Check, X } from "lucide-react";
 import { Link } from "wouter";
 
 const STEP_LABELS = ["Adherence", "Body Changes", "How You Feel", "Results"];
@@ -54,13 +54,15 @@ function AdherenceSlider({ label, value, onChange }: { label: string; value: num
 }
 
 export default function CheckIn() {
-  const { state } = useAppContext();
-  const { profile, userId, weightEntries } = state;
+  const { state, setNutritionPlan, setCardioPlan } = useAppContext();
+  const { profile, userId, weightEntries, nutritionPlan, cardioPlan } = state;
   const { toast } = useToast();
 
   const [step, setStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [result, setResult] = useState<any>(null);
+  const [adjustChoice, setAdjustChoice] = useState<"nutrition" | "cardio" | null>(null);
+  const [adjustStatus, setAdjustStatus] = useState<"idle" | "applying" | "done" | "rejected">("idle");
 
   const [form, setForm] = useState({
     mealAdherence: 80,
@@ -100,11 +102,57 @@ export default function CheckIn() {
       if (!res.ok) throw new Error("Failed");
       const data = await res.json();
       setResult(data);
+      setAdjustChoice(null);
+      setAdjustStatus("idle");
       setStep(3);
     } catch {
       toast({ title: "Check-in failed — please try again", variant: "destructive" });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleApply = async (type: "nutrition" | "cardio") => {
+    if (!userId || !profile || !result) return;
+    setAdjustStatus("applying");
+    try {
+      const body: Record<string, any> = {
+        adjustmentType: type,
+        userId,
+        goal: profile.goal,
+        sex: profile.sex,
+        age: profile.age,
+        weightLbs: profile.weightLbs,
+        activityLevel: profile.activityLevel,
+      };
+      if (type === "nutrition") {
+        body.currentCalories = nutritionPlan?.calories ?? 2000;
+        body.currentProtein  = nutritionPlan?.protein  ?? 150;
+        body.currentCarbs    = nutritionPlan?.carbs    ?? 200;
+        body.currentFat      = nutritionPlan?.fat      ?? 60;
+        body.calorieDelta    = result.calorieDelta;
+      } else {
+        body.currentSessionsPerWeek = cardioPlan?.daysPerWeek ?? 3;
+        body.cardioSessionsDelta    = result.cardioSessionsDelta;
+        body.cardioType             = cardioPlan?.type ?? "mixed";
+      }
+      const res = await fetch("/api/check-in/apply-adjustment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const updated = await res.json();
+      if (type === "nutrition") {
+        setNutritionPlan({ ...(nutritionPlan ?? {}), ...updated });
+      } else {
+        setCardioPlan(updated);
+      }
+      setAdjustStatus("done");
+    } catch {
+      toast({ title: "Could not apply adjustment — please try again", variant: "destructive" });
+      setAdjustStatus("idle");
     }
   };
 
@@ -297,6 +345,19 @@ export default function CheckIn() {
         {/* Step 3 — Results */}
         {step === 3 && result && (() => {
           const cfg = ACTION_CONFIG[result.action] ?? ACTION_CONFIG.coach_review;
+          const isActionable = ["adjust_diet", "adjust_cardio", "adjust_diet_or_cardio"].includes(result.action);
+          const canChoose = result.action === "adjust_diet_or_cardio";
+          const currentCal = Number(nutritionPlan?.calories ?? 0);
+          const newCal = currentCal + (result.calorieDelta ?? 0);
+          const currentSessions = Number(cardioPlan?.daysPerWeek ?? 3);
+          const newSessions = Math.min(6, Math.max(1, currentSessions + (result.cardioSessionsDelta ?? 0)));
+
+          const resolvedChoice: "nutrition" | "cardio" | null = canChoose
+            ? adjustChoice
+            : result.action === "adjust_diet" ? "nutrition"
+            : result.action === "adjust_cardio" ? "cardio"
+            : null;
+
           return (
             <div className="space-y-6 pb-8">
               <div>
@@ -322,6 +383,151 @@ export default function CheckIn() {
                   <p className="text-base font-medium text-foreground leading-relaxed">{result.recommendation}</p>
                 </CardContent>
               </Card>
+
+              {/* ── APPROVAL SECTION ── */}
+              {isActionable && adjustStatus !== "done" && adjustStatus !== "rejected" && (
+                <div className="space-y-4">
+                  <div className="border-t border-border pt-4">
+                    <p className="text-sm font-semibold text-foreground mb-1">Apply This Adjustment</p>
+                    <p className="text-xs text-muted-foreground">Choose how you'd like to reach your goal — you can always change this later.</p>
+                  </div>
+
+                  {/* Choice cards — only shown when action is adjust_diet_or_cardio */}
+                  {canChoose && !adjustChoice && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        onClick={() => setAdjustChoice("nutrition")}
+                        className="border-2 border-border rounded-xl p-4 text-left space-y-2 hover:border-primary/50 hover:bg-primary/5 transition-all"
+                      >
+                        <Utensils className="w-6 h-6 text-primary" />
+                        <p className="font-semibold text-sm">Adjust Nutrition</p>
+                        <p className="text-xs text-muted-foreground">
+                          {result.calorieDelta > 0 ? "+" : ""}{result.calorieDelta} kcal/day
+                        </p>
+                        <p className="text-[11px] text-muted-foreground leading-tight">
+                          {result.calorieDelta < 0 ? "Good if you're full — reduce food intake slightly" : "Increase your food intake"}
+                        </p>
+                      </button>
+                      <button
+                        onClick={() => setAdjustChoice("cardio")}
+                        className="border-2 border-border rounded-xl p-4 text-left space-y-2 hover:border-primary/50 hover:bg-primary/5 transition-all"
+                      >
+                        <Bike className="w-6 h-6 text-blue-500" />
+                        <p className="font-semibold text-sm">Add Movement</p>
+                        <p className="text-xs text-muted-foreground">
+                          +{result.cardioSessionsDelta} session{result.cardioSessionsDelta > 1 ? "s" : ""}/week
+                        </p>
+                        <p className="text-[11px] text-muted-foreground leading-tight">
+                          Good if you're hungry — burn more without eating less
+                        </p>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Adjustment detail + approve/reject */}
+                  {resolvedChoice && (
+                    <Card className="border-2 border-primary/20 bg-primary/5">
+                      <CardContent className="p-5 space-y-4">
+                        {resolvedChoice === "nutrition" ? (
+                          <>
+                            <div className="flex items-center gap-3">
+                              <Utensils className="w-5 h-5 text-primary shrink-0" />
+                              <p className="font-semibold text-sm">Nutrition Adjustment</p>
+                            </div>
+                            {currentCal > 0 ? (
+                              <div className="flex items-center gap-3">
+                                <div className="text-center">
+                                  <p className="text-2xl font-bold text-muted-foreground">{currentCal}</p>
+                                  <p className="text-xs text-muted-foreground">current kcal</p>
+                                </div>
+                                <ArrowRight className="w-5 h-5 text-primary shrink-0" />
+                                <div className="text-center">
+                                  <p className="text-2xl font-bold text-primary">{newCal}</p>
+                                  <p className="text-xs text-muted-foreground">new kcal</p>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-sm text-muted-foreground">
+                                {result.calorieDelta > 0 ? "+" : ""}{result.calorieDelta} kcal/day adjustment will be applied to your nutrition targets.
+                              </p>
+                            )}
+                            <p className="text-xs text-muted-foreground">Protein stays the same. Carbs adjust to meet the new target.</p>
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-3">
+                              <Bike className="w-5 h-5 text-blue-500 shrink-0" />
+                              <p className="font-semibold text-sm">Cardio Adjustment</p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <div className="text-center">
+                                <p className="text-2xl font-bold text-muted-foreground">{currentSessions}</p>
+                                <p className="text-xs text-muted-foreground">sessions/week</p>
+                              </div>
+                              <ArrowRight className="w-5 h-5 text-blue-500 shrink-0" />
+                              <div className="text-center">
+                                <p className="text-2xl font-bold text-blue-600">{newSessions}</p>
+                                <p className="text-xs text-muted-foreground">sessions/week</p>
+                              </div>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Your cardio plan will be regenerated to match the new schedule. Eating stays the same.</p>
+                          </>
+                        )}
+
+                        <div className="flex gap-3 pt-1">
+                          <Button
+                            className="flex-1 h-11 bg-primary text-white"
+                            onClick={() => handleApply(resolvedChoice)}
+                            disabled={adjustStatus === "applying"}
+                          >
+                            {adjustStatus === "applying" ? (
+                              <><Loader2 className="w-4 h-4 animate-spin mr-2" />Applying…</>
+                            ) : (
+                              <><Check className="w-4 h-4 mr-2" />Approve Change</>
+                            )}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="flex-1 h-11"
+                            onClick={() => { setAdjustStatus("rejected"); setAdjustChoice(null); }}
+                            disabled={adjustStatus === "applying"}
+                          >
+                            <X className="w-4 h-4 mr-2" />Reject
+                          </Button>
+                        </div>
+                        {canChoose && adjustChoice && (
+                          <button
+                            className="text-xs text-muted-foreground underline w-full text-center"
+                            onClick={() => setAdjustChoice(null)}
+                          >
+                            ← Choose differently
+                          </button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+
+              {adjustStatus === "done" && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-emerald-800 text-sm">Adjustment Applied</p>
+                    <p className="text-emerald-700 text-xs mt-1">
+                      {adjustChoice === "cardio" || result.action === "adjust_cardio"
+                        ? "Your cardio plan has been updated. Head to the Cardio page to see your new schedule."
+                        : "Your nutrition targets have been updated. Refresh your meal plan to get new meals matching the adjusted calories."}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {adjustStatus === "rejected" && (
+                <div className="bg-gray-50 border border-border rounded-xl p-4">
+                  <p className="text-sm text-muted-foreground text-center">Recommendation dismissed — your current plan is unchanged.</p>
+                </div>
+              )}
 
               {/* Adherence summary */}
               <Card>
@@ -354,7 +560,7 @@ export default function CheckIn() {
                 </div>
               )}
 
-              <Button variant="outline" className="w-full h-12" onClick={() => { setStep(0); setResult(null); setForm(f => ({ ...f })); }}>
+              <Button variant="outline" className="w-full h-12" onClick={() => { setStep(0); setResult(null); setAdjustChoice(null); setAdjustStatus("idle"); }}>
                 Start New Check-In
               </Button>
             </div>

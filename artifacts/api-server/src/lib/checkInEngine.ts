@@ -36,6 +36,8 @@ export interface DecisionResult {
   reason: string;
   recommendation: string;
   coachReviewNeeded: boolean;
+  calorieDelta?: number;
+  cardioSessionsDelta?: number;
 }
 
 export function calcWeightTrend(
@@ -120,8 +122,8 @@ function fatLossLogic(t: WeightTrend, c: CheckInInput): DecisionResult {
     return { action: "hold", reason: "Water retention likely masking real progress", recommendation: "Hold and reassess next week once inflammation clears", coachReviewNeeded: false };
   if (t.noLossForTwoWeeks) {
     if (c.hunger === "high" || c.energy === "low" || c.trainingPerformance === "worse")
-      return { action: "adjust_cardio", reason: "Plateau with signs calories are already low", recommendation: "Add 10 min of cardio 3x/week before cutting calories further", coachReviewNeeded: false };
-    return { action: "adjust_diet", reason: "True plateau — no water retention or biofeedback signals", recommendation: "Reduce daily calories by 5–10% (approximately 100–200 kcal)", coachReviewNeeded: false };
+      return { action: "adjust_cardio", reason: "Plateau with signs calories are already low", recommendation: "Add one low-intensity cardio session per week before cutting calories further", coachReviewNeeded: false, cardioSessionsDelta: 1 };
+    return { action: "adjust_diet", reason: "True plateau — no water retention or biofeedback signals", recommendation: "Reduce daily calories by 100 kcal to break the plateau", coachReviewNeeded: false, calorieDelta: -100 };
   }
   return { action: "hold", reason: "Trend too early to judge", recommendation: "Stay consistent and reassess next week", coachReviewNeeded: false };
 }
@@ -130,9 +132,9 @@ function maintenanceLogic(t: WeightTrend, _c: CheckInInput): DecisionResult {
   if (t.isStable)
     return { action: "hold", reason: "Weight is stable", recommendation: "No changes needed", coachReviewNeeded: false };
   if (t.trendingDown)
-    return { action: "adjust_diet", reason: "Unintentional weight loss occurring", recommendation: "Increase daily calories by 3–5% to prevent further loss", coachReviewNeeded: false };
+    return { action: "adjust_diet", reason: "Unintentional weight loss occurring", recommendation: "Increase daily calories by 75 kcal to prevent further loss", coachReviewNeeded: false, calorieDelta: +75 };
   if (t.trendingUpForTwoWeeks)
-    return { action: "adjust_diet_or_cardio", reason: "Consistent upward weight trend", recommendation: "Either reduce calories 3–5% or add 2–3 cardio sessions per week", coachReviewNeeded: false };
+    return { action: "adjust_diet_or_cardio", reason: "Consistent upward weight trend", recommendation: "Either reduce calories by 75 kcal or add 2 cardio sessions per week", coachReviewNeeded: false, calorieDelta: -75, cardioSessionsDelta: 2 };
   return { action: "hold", reason: "Normal weight fluctuation", recommendation: "Monitor another week before acting", coachReviewNeeded: false };
 }
 
@@ -142,9 +144,9 @@ function recompLogic(t: WeightTrend, c: CheckInInput): DecisionResult {
   if (t.slightlyUp && c.trainingPerformance === "better")
     return { action: "hold", reason: "Slight weight gain with better performance suggests muscle gain", recommendation: "Hold plan — this is a positive sign", coachReviewNeeded: false };
   if (t.trendingDownTooFast)
-    return { action: "adjust_diet", reason: "Losing weight too fast — risking muscle loss", recommendation: "Increase calories by 3–5% to protect lean mass", coachReviewNeeded: false };
+    return { action: "adjust_diet", reason: "Losing weight too fast — risking muscle loss", recommendation: "Increase calories by 75 kcal to protect lean mass", coachReviewNeeded: false, calorieDelta: +75 };
   if (t.trendingUpForTwoWeeks && c.waistTrend === "up")
-    return { action: "adjust_diet_or_cardio", reason: "Fat gain occurring — waist and weight both trending up", recommendation: "Reduce calories slightly or add cardio to stop fat accumulation", coachReviewNeeded: false };
+    return { action: "adjust_diet_or_cardio", reason: "Fat gain occurring — waist and weight both trending up", recommendation: "Reduce calories by 75 kcal or add 1 cardio session per week to stop fat accumulation", coachReviewNeeded: false, calorieDelta: -75, cardioSessionsDelta: 1 };
   return { action: "hold", reason: "Recomp is a slow process", recommendation: "Stay consistent — reassess in 2 weeks", coachReviewNeeded: false };
 }
 
@@ -152,9 +154,9 @@ function muscleGainLogic(t: WeightTrend, c: CheckInInput): DecisionResult {
   if (t.gainingAtTargetRate)
     return { action: "hold", reason: "Gaining at the ideal rate for muscle growth", recommendation: "No changes needed", coachReviewNeeded: false };
   if (t.notGainingForTwoWeeks)
-    return { action: "adjust_diet", reason: "Scale not moving — likely in too small a surplus", recommendation: "Increase daily calories by 5% (approximately 100–150 kcal)", coachReviewNeeded: false };
+    return { action: "adjust_diet", reason: "Scale not moving — likely in too small a surplus", recommendation: "Increase daily calories by 125 kcal to jumpstart growth", coachReviewNeeded: false, calorieDelta: +125 };
   if (t.gainingTooFast)
-    return { action: "adjust_diet", reason: "Gaining too quickly — likely accumulating excess fat", recommendation: "Reduce calories slightly to slow the rate of gain", coachReviewNeeded: false };
+    return { action: "adjust_diet", reason: "Gaining too quickly — likely accumulating excess fat", recommendation: "Reduce calories by 75 kcal to slow the rate of gain", coachReviewNeeded: false, calorieDelta: -75 };
   if (c.digestion === "severe_bloating_or_constipation" || c.digestion === "poor")
     return { action: "coach_review", reason: "Digestive issues limiting food intake", recommendation: "Resolve digestion before increasing food volume", coachReviewNeeded: true };
   return { action: "hold", reason: "Monitor trend", recommendation: "Reassess next week with more data", coachReviewNeeded: false };
