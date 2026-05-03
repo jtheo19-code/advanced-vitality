@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
-import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw } from "lucide-react";
+import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw, Camera, CheckCircle2, AlertCircle, X } from "lucide-react";
+import { useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
@@ -197,6 +198,74 @@ export default function Nutrition() {
   const [activePlanConfig, setActivePlanConfig] = useState<PlanConfig | null>(null);
 
   const suggestedScoops = profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1";
+
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanResult, setScanResult] = useState<any | null>(null);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string>("");
+  const [replaceMealIndex, setReplaceMealIndex] = useState<string>("");
+
+  const handleScanPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    // Show preview immediately
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = ev.target?.result as string;
+      setScanPreviewUrl(dataUrl);
+      setScanResult(null);
+      setReplaceMealIndex("");
+      setIsScanning(true);
+      try {
+        const res = await fetch("/api/ai/scan-food", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ imageBase64: dataUrl }),
+        });
+        if (!res.ok) throw new Error("Scan failed");
+        const data = await res.json();
+        setScanResult(data);
+      } catch {
+        toast({ title: "Couldn't analyze photo", description: "Try a clearer photo with good lighting.", variant: "destructive" });
+        setScanPreviewUrl("");
+      } finally {
+        setIsScanning(false);
+      }
+    };
+    reader.readAsDataURL(file);
+    // Reset input so same file can be re-selected
+    e.target.value = "";
+  };
+
+  const handleReplaceMeal = () => {
+    if (!scanResult || replaceMealIndex === "" || !dailyMealPlan) return;
+    const idx = parseInt(replaceMealIndex);
+    const original = dailyMealPlan.meals[idx];
+    const updatedMeal = {
+      ...original,
+      calories: scanResult.totals.calories,
+      protein: scanResult.totals.protein,
+      carbs: scanResult.totals.carbs,
+      fat: scanResult.totals.fat,
+      foods: scanResult.items.map((item: any) => ({
+        item: item.item,
+        portion: item.portion,
+        calories: item.calories,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+      })),
+      microbiomeTip: "Scanned meal — macros are AI-estimated from your photo.",
+      isScanned: true,
+    };
+    const updatedMeals = [...dailyMealPlan.meals];
+    updatedMeals[idx] = updatedMeal;
+    setDailyMealPlan({ ...dailyMealPlan, meals: updatedMeals });
+    setScanResult(null);
+    setScanPreviewUrl("");
+    toast({ title: `${original.name} updated`, description: "Replaced with your scanned meal." });
+  };
 
   const [regenTarget, setRegenTarget] = useState<RegenerateState | null>(null);
   const [regenProtein, setRegenProtein] = useState("");
@@ -496,6 +565,123 @@ export default function Nutrition() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Scan Your Plate */}
+        <div>
+          <input
+            ref={scanInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={handleScanPhoto}
+          />
+          <button
+            onClick={() => scanInputRef.current?.click()}
+            disabled={isScanning}
+            className="w-full flex items-center justify-center gap-2.5 h-12 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 text-primary hover:bg-primary/10 active:scale-95 transition-all text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isScanning ? (
+              <><Loader2 className="w-4 h-4 animate-spin" /> Analyzing your plate…</>
+            ) : (
+              <><Camera className="w-4 h-4" /> Scan Your Plate</>
+            )}
+          </button>
+        </div>
+
+        {/* Scan result card */}
+        {(scanPreviewUrl && (isScanning || scanResult)) && (
+          <Card className="overflow-hidden border-primary/20">
+            <div className="flex items-start gap-3 p-4 border-b border-border/50">
+              <img src={scanPreviewUrl} alt="Scanned meal" className="w-16 h-16 rounded-lg object-cover shrink-0" />
+              <div className="flex-1 min-w-0">
+                {isScanning ? (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="h-3 bg-muted rounded animate-pulse w-3/4" />
+                    <div className="h-3 bg-muted rounded animate-pulse w-1/2" />
+                    <div className="h-3 bg-muted rounded animate-pulse w-2/3" />
+                  </div>
+                ) : scanResult ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm">AI Nutrition Estimate</h3>
+                      <div className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        scanResult.confidence === "high" ? "bg-green-100 text-green-700" :
+                        scanResult.confidence === "medium" ? "bg-amber-100 text-amber-700" :
+                        "bg-rose-100 text-rose-600"
+                      }`}>
+                        {scanResult.confidence === "high" ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
+                        {scanResult.confidence} confidence
+                      </div>
+                    </div>
+                    <div className="flex gap-3 mt-1.5 text-xs">
+                      <span className="font-bold text-primary">{scanResult.totals.calories} kcal</span>
+                      <span className="text-muted-foreground">{scanResult.totals.protein}g pro</span>
+                      <span className="text-muted-foreground">{scanResult.totals.carbs}g carbs</span>
+                      <span className="text-muted-foreground">{scanResult.totals.fat}g fat</span>
+                    </div>
+                    {scanResult.notes && (
+                      <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{scanResult.notes}</p>
+                    )}
+                  </>
+                ) : null}
+              </div>
+              <button
+                onClick={() => { setScanResult(null); setScanPreviewUrl(""); }}
+                className="text-muted-foreground hover:text-foreground mt-0.5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {scanResult && (
+              <>
+                {/* Food items breakdown */}
+                <div className="px-4 py-3 space-y-2 max-h-52 overflow-y-auto">
+                  {scanResult.items?.map((item: any, i: number) => (
+                    <div key={i} className="flex items-baseline justify-between gap-2 text-sm">
+                      <div className="flex-1 min-w-0">
+                        <span className="font-medium truncate">{item.item}</span>
+                        <span className="text-muted-foreground text-xs ml-1.5">{item.portion}</span>
+                      </div>
+                      <div className="flex gap-2 text-xs text-muted-foreground shrink-0">
+                        <span className="font-semibold text-foreground">{item.calories} cal</span>
+                        <span>{item.protein}p</span>
+                        <span>{item.carbs}c</span>
+                        <span>{item.fat}f</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Replace meal action */}
+                <div className="px-4 pb-4 pt-2 border-t border-border/50 space-y-2">
+                  <p className="text-xs text-muted-foreground font-medium">Replace a meal with this scan:</p>
+                  <div className="flex gap-2">
+                    <Select value={replaceMealIndex} onValueChange={setReplaceMealIndex}>
+                      <SelectTrigger className="h-9 flex-1 text-sm">
+                        <SelectValue placeholder="Pick a meal…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {dailyMealPlan.meals.map((m: any, i: number) => (
+                          <SelectItem key={i} value={String(i)}>{m.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="sm"
+                      className="h-9 px-4 shrink-0"
+                      disabled={replaceMealIndex === ""}
+                      onClick={handleReplaceMeal}
+                    >
+                      Sub It
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </Card>
+        )}
 
         {hasShakes && (
           <div className="flex items-center justify-between bg-violet-50 border border-violet-200 rounded-xl px-4 py-3">

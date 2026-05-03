@@ -705,4 +705,51 @@ Return ONLY valid JSON in this exact format:
   }
 });
 
+router.post("/ai/scan-food", async (req: Request, res: Response) => {
+  try {
+    const { imageBase64 } = req.body;
+    if (!imageBase64) return res.status(400).json({ error: "Image required" });
+
+    const client = getOpenAIClient();
+
+    const prompt = `You are a precise nutrition expert analyzing a photo of food or a meal. Identify every food item visible and estimate realistic portion sizes and macronutrients.
+
+Return ONLY this JSON, no markdown:
+{
+  "items": [
+    { "item": "food name", "portion": "estimated portion e.g. 6 oz / 170g", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 }
+  ],
+  "totals": { "calories": 0, "protein": 0, "carbs": 0, "fat": 0 },
+  "confidence": "low|medium|high",
+  "notes": "1 sentence about estimation accuracy or anything notable"
+}
+
+Rules:
+- List ALL visible foods including sauces, oils, dressings, drinks, condiments
+- Be specific about portions (oz, grams, cups, pieces, slices)
+- protein*4 + carbs*4 + fat*9 must approximately equal calories
+- If unclear, estimate conservatively and mention it in notes
+- confidence is "high" if food is clearly visible, "medium" if partially obscured, "low" if very hard to identify`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-4o",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: imageBase64, detail: "high" } },
+        ],
+      }],
+      response_format: { type: "json_object" },
+      max_tokens: 900,
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(result);
+  } catch (err: any) {
+    req.log?.error({ err }, "Food scan failed");
+    return res.status(500).json({ error: "Failed to analyze food photo" });
+  }
+});
+
 export default router;
