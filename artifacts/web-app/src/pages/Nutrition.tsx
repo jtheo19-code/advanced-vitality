@@ -273,7 +273,38 @@ export default function Nutrition() {
     // Rebalance remaining meals if any exist
     const remainingIndices = updatedMeals.map((_, i) => i).filter(i => i !== idx);
     if (remainingIndices.length === 0) {
-      toast({ title: `${original.name} updated`, description: "Replaced with your scanned meal." });
+      // Last meal of the day — show end-of-day summary vs targets
+      const dayTotals = updatedMeals.reduce(
+        (acc, m) => ({
+          calories: acc.calories + (m.calories || 0),
+          protein: acc.protein + (m.protein || 0),
+          carbs: acc.carbs + (m.carbs || 0),
+          fat: acc.fat + (m.fat || 0),
+        }),
+        { calories: 0, protein: 0, carbs: 0, fat: 0 }
+      );
+      const targets = {
+        calories: dailyMealPlan.calories ?? dailyMealPlan.totalCalories ?? 2000,
+        protein: dailyMealPlan.protein ?? dailyMealPlan.totalProtein ?? 150,
+      };
+      const calDiff = dayTotals.calories - targets.calories;
+      const protDiff = dayTotals.protein - targets.protein;
+      const calLabel = calDiff > 0 ? `+${calDiff} kcal over` : `${Math.abs(calDiff)} kcal under`;
+      const protLabel = protDiff > 0 ? `+${protDiff}g protein over` : `${Math.abs(protDiff)}g protein under`;
+      const isOver = calDiff > 50;
+      const isUnder = calDiff < -50;
+      toast({
+        title: isOver
+          ? `Day complete — ${calLabel} target`
+          : isUnder
+          ? `Day complete — ${calLabel} target`
+          : "Day complete — right on target!",
+        description: isOver
+          ? `You finished ${calLabel} and ${protLabel}. Balance it out tomorrow.`
+          : isUnder
+          ? `You finished ${calLabel} and ${protLabel}. Consider a small snack if you're hungry.`
+          : `Great day — calories and protein landed right where they needed to be.`,
+      });
       return;
     }
 
