@@ -28,7 +28,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
 };
 
 export default function Profile() {
-  const { state, setProfile } = useAppContext();
+  const { state, setProfile, setNutritionPlan, setDailyMealPlan } = useAppContext();
   const { profile } = state;
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -58,21 +58,49 @@ export default function Profile() {
 
   const handleSave = () => {
     if (!profile) return;
+
+    const newAge = parseInt(age) || profile.age;
+    const newWeight = parseFloat(weightLbs) || profile.weightLbs;
+    const newBf = parseFloat(bodyFatPercent) || profile.bodyFatPercent;
+    const newHFt = parseInt(heightFt) || profile.heightFt;
+    const newHIn = parseInt(heightIn) || profile.heightIn;
+
+    const macrosChanged =
+      goal !== profile.goal ||
+      activityLevel !== profile.activityLevel ||
+      sex !== profile.sex ||
+      newWeight !== profile.weightLbs ||
+      newBf !== profile.bodyFatPercent ||
+      newAge !== profile.age ||
+      newHFt !== profile.heightFt ||
+      newHIn !== profile.heightIn;
+
     setProfile({
       ...profile,
       name,
       bio,
-      age: parseInt(age) || profile.age,
-      weightLbs: parseFloat(weightLbs) || profile.weightLbs,
-      heightFt: parseInt(heightFt) || profile.heightFt,
-      heightIn: parseInt(heightIn) || profile.heightIn,
-      bodyFatPercent: parseFloat(bodyFatPercent) || profile.bodyFatPercent,
+      age: newAge,
+      weightLbs: newWeight,
+      heightFt: newHFt,
+      heightIn: newHIn,
+      bodyFatPercent: newBf,
       sex: sex as "male" | "female",
       goal: goal as any,
       activityLevel: activityLevel as any,
       avatarUri,
     });
-    toast({ title: "Profile saved!" });
+
+    if (macrosChanged) {
+      setNutritionPlan(null);
+      setDailyMealPlan(null);
+      toast({
+        title: "Profile saved",
+        description: "Your nutrition plan has been reset. Head to the Nutrition tab to generate a new one based on your updated goal.",
+        duration: 5000,
+      });
+    } else {
+      toast({ title: "Profile saved!" });
+    }
   };
 
   return (
