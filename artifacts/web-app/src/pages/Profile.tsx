@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Camera, ArrowLeft, Save, User } from "lucide-react";
 import { Link } from "wouter";
+import { BodyFatGuide } from "@/components/BodyFatGuide";
 
 const GOAL_LABELS: Record<string, string> = {
   lose_fat: "Lose Fat",
@@ -40,6 +41,7 @@ export default function Profile() {
   const [heightIn, setHeightIn] = useState(String(profile?.heightIn ?? ""));
   const [bodyFatPercent, setBodyFatPercent] = useState(String(profile?.bodyFatPercent ?? ""));
   const [sex, setSex] = useState<"male" | "female">(profile?.sex ?? "male");
+  const [showBFGuide, setShowBFGuide] = useState(false);
   const [goal, setGoal] = useState<"lose_fat" | "build_muscle" | "maintain" | "recomp">(profile?.goal ?? "lose_fat");
   const [activityLevel, setActivityLevel] = useState<"sedentary" | "light" | "moderate" | "active" | "very_active">(profile?.activityLevel ?? "moderate");
   const [avatarUri, setAvatarUri] = useState(profile?.avatarUri ?? "");
@@ -167,7 +169,12 @@ export default function Profile() {
                 <Input type="number" value={weightLbs} onChange={(e) => setWeightLbs(e.target.value)} className="h-11" />
               </div>
               <div className="space-y-2">
-                <Label>Body Fat %</Label>
+                <div className="flex items-center justify-between">
+                  <Label>Body Fat %</Label>
+                  <button type="button" onClick={() => setShowBFGuide(true)} className="text-xs text-primary font-medium underline underline-offset-2">
+                    Not sure? Estimate →
+                  </button>
+                </div>
                 <Input type="number" value={bodyFatPercent} onChange={(e) => setBodyFatPercent(e.target.value)} className="h-11" />
               </div>
               <div className="space-y-2">
@@ -219,6 +226,13 @@ export default function Profile() {
           </Button>
         </div>
       </div>
+
+      <BodyFatGuide
+        open={showBFGuide}
+        onClose={() => setShowBFGuide(false)}
+        sex={sex}
+        onSelect={(val) => setBodyFatPercent(String(val))}
+      />
     </AppLayout>
   );
 }

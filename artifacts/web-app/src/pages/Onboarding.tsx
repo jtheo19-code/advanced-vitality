@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAppContext } from "@/context/AppContext";
 import { Loader2, Eye, EyeOff } from "lucide-react";
 import brand from "@/brand.config";
+import { BodyFatGuide } from "@/components/BodyFatGuide";
 
 const TOTAL_STEPS = 6;
 const API = "/api";
@@ -21,6 +22,7 @@ export default function Onboarding() {
   const { toast } = useToast();
   const [showPw, setShowPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [showBFGuide, setShowBFGuide] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -158,7 +160,12 @@ export default function Onboarding() {
                   <Input type="number" value={formData.heightIn} onChange={(e) => updateForm("heightIn", e.target.value)} className="h-12 text-lg" />
                 </div>
                 <div className="space-y-2 col-span-2">
-                  <Label htmlFor="bf">Estimated Body Fat %</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="bf">Estimated Body Fat %</Label>
+                    <button type="button" onClick={() => setShowBFGuide(true)} className="text-xs text-primary font-medium underline underline-offset-2">
+                      Not sure? Help me estimate →
+                    </button>
+                  </div>
                   <Input id="bf" type="number" value={formData.bodyFatPercent} onChange={(e) => updateForm("bodyFatPercent", e.target.value)} placeholder="e.g. 15" className="h-12 text-lg" />
                 </div>
               </div>
@@ -325,6 +332,13 @@ export default function Onboarding() {
           </Button>
         )}
       </div>
+
+      <BodyFatGuide
+        open={showBFGuide}
+        onClose={() => setShowBFGuide(false)}
+        sex={formData.sex}
+        onSelect={(val) => updateForm("bodyFatPercent", String(val))}
+      />
     </div>
   );
 }
