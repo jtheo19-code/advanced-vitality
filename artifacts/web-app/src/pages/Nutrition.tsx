@@ -50,6 +50,41 @@ function countVeggiesInMeal(foods: any[]): number {
   return Math.max(2, Math.min(found.length > 0 ? found.length : 2, 4));
 }
 
+/** Infer a food's macro role from its nutrient ratios. */
+function guessCategory(food: any): "protein" | "carb" | "fat" | "veggie" {
+  const name = (food.item ?? "").toLowerCase();
+  if (VEGGIE_KEYWORDS.some(v => name.includes(v))) return "veggie";
+  const { protein = 0, carbs = 0, fat = 0, calories = 0 } = food;
+  if (calories < 60) return "veggie";
+  const pCal = protein * 4;
+  const cCal = carbs * 4;
+  const fCal = fat * 9;
+  const total = pCal + cCal + fCal || 1;
+  const pPct = pCal / total;
+  const cPct = cCal / total;
+  const fPct = fCal / total;
+  if (pPct >= 0.35) return "protein";
+  if (cPct >= 0.45) return "carb";
+  if (fPct >= 0.40) return "fat";
+  if (pPct > cPct && pPct > fPct) return "protein";
+  if (cPct >= fPct) return "carb";
+  return "fat";
+}
+
+/** Extract the primary ingredient name for each macro slot from a meal's food list. */
+function parseMealIngredients(foods: any[]) {
+  const result = { protein: "", carb: "", fat: "", veggies: [] as string[] };
+  for (const f of foods) {
+    const name = typeof f === "string" ? f : (f.item ?? "");
+    const cat = guessCategory(typeof f === "string" ? { item: f, calories: 100 } : f);
+    if (cat === "protein" && !result.protein) result.protein = name;
+    else if (cat === "carb"    && !result.carb)    result.carb    = name;
+    else if (cat === "fat"     && !result.fat)     result.fat     = name;
+    else if (cat === "veggie") result.veggies.push(name);
+  }
+  return result;
+}
+
 interface RegenerateState {
   mealIndex: number;
   mealName: string;
@@ -168,11 +203,16 @@ export default function Nutrition() {
 
   const openRegenDialog = (e: React.MouseEvent, meal: any, index: number) => {
     e.stopPropagation();
-    const vegCount = countVeggiesInMeal(meal.foods ?? []);
-    setRegenProtein("");
-    setRegenCarbs("");
-    setRegenFats("");
-    setRegenVeggies(Array(vegCount).fill(""));
+    const foods = meal.foods ?? [];
+    const vegCount = countVeggiesInMeal(foods);
+    const parsed = parseMealIngredients(foods);
+    // Pre-fill with current meal ingredients so patient sees what's already there
+    setRegenProtein(parsed.protein);
+    setRegenCarbs(parsed.carb);
+    setRegenFats(parsed.fat);
+    // Pre-fill veggie slots with current veggies, pad with empty strings to vegCount
+    const vegSlots = Array(vegCount).fill("").map((_, i) => parsed.veggies[i] ?? "");
+    setRegenVeggies(vegSlots);
     setRegenTarget({
       mealIndex: index,
       mealName: meal.name,
@@ -187,10 +227,7 @@ export default function Nutrition() {
 
   const handleRegenerate = async () => {
     if (!regenTarget || !profile) return;
-    if (!regenProtein.trim()) {
-      toast({ title: "Enter a protein source", description: "e.g. chicken, beef, eggs", variant: "destructive" });
-      return;
-    }
+    // No required fields — all slots are pre-filled; user can clear any to let AI choose
     setIsRegenerating(true);
     try {
       const res = await fetch("/api/ai/nutrition/regenerate-meal", {
@@ -470,57 +507,101 @@ export default function Nutrition() {
       <Dialog open={!!regenTarget} onOpenChange={(open) => { if (!open) setRegenTarget(null); }}>
         <DialogContent className="max-w-sm mx-4 rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Swap Ingredients — {regenTarget?.mealName}</DialogTitle>
+            <DialogTitle>Swap Ingredients</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-1 text-xs text-muted-foreground bg-muted/40 rounded-lg p-3">
-            <span className="font-medium text-foreground">Keeping same macros: </span>
-            {regenTarget?.targetCalories} kcal &bull; {regenTarget?.targetProtein}g protein &bull; {regenTarget?.targetCarbs}g carbs &bull; {regenTarget?.targetFat}g fat
+          {/* Instruction banner */}
+          <div className="bg-primary/5 border border-primary/20 rounded-lg px-3 py-2.5 text-xs text-muted-foreground leading-relaxed">
+            <span className="font-semibold text-foreground">Each field shows what's currently in this meal.</span>{" "}
+            Change only what you want to swap — leave the rest as-is. Clear a field completely to let the AI choose.
           </div>
 
-          <div className="space-y-4 py-1">
+          {/* Macro target strip */}
+          <div className="flex gap-3 text-xs font-medium text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
+            <span className="text-foreground font-semibold">Same macros:</span>
+            <span>{regenTarget?.targetCalories} kcal</span>
+            <span>{regenTarget?.targetProtein}g P</span>
+            <span>{regenTarget?.targetCarbs}g C</span>
+            <span>{regenTarget?.targetFat}g F</span>
+          </div>
+
+          <div className="space-y-3 py-1">
+            {/* Protein */}
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">
-                Protein source <span className="text-destructive">*</span>
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-semibold">Protein</Label>
+                {regenProtein && (
+                  <button
+                    type="button"
+                    onClick={() => setRegenProtein("")}
+                    className="text-[11px] text-muted-foreground hover:text-destructive underline transition-colors"
+                  >
+                    Clear (let AI pick)
+                  </button>
+                )}
+              </div>
               <Input
-                placeholder="e.g. chicken, beef, eggs, tuna"
+                placeholder="Clear to let AI choose…"
                 value={regenProtein}
                 onChange={(e) => setRegenProtein(e.target.value)}
                 className="h-11"
-                autoFocus
               />
             </div>
+
+            {/* Carbs */}
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium text-muted-foreground">Carb source <span className="text-xs">(optional)</span></Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-semibold">Carbs</Label>
+                {regenCarbs && (
+                  <button
+                    type="button"
+                    onClick={() => setRegenCarbs("")}
+                    className="text-[11px] text-muted-foreground hover:text-destructive underline transition-colors"
+                  >
+                    Clear (let AI pick)
+                  </button>
+                )}
+              </div>
               <Input
-                placeholder="e.g. rice, sweet potato, oats"
+                placeholder="Clear to let AI choose…"
                 value={regenCarbs}
                 onChange={(e) => setRegenCarbs(e.target.value)}
                 className="h-11"
               />
             </div>
+
+            {/* Fats */}
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium text-muted-foreground">Fats / extras <span className="text-xs">(optional)</span></Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-semibold">Fats</Label>
+                {regenFats && (
+                  <button
+                    type="button"
+                    onClick={() => setRegenFats("")}
+                    className="text-[11px] text-muted-foreground hover:text-destructive underline transition-colors"
+                  >
+                    Clear (let AI pick)
+                  </button>
+                )}
+              </div>
               <Input
-                placeholder="e.g. avocado, olive oil, almonds"
+                placeholder="Clear to let AI choose…"
                 value={regenFats}
                 onChange={(e) => setRegenFats(e.target.value)}
                 className="h-11"
               />
             </div>
 
+            {/* Vegetables */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-sm font-medium text-muted-foreground">
-                  Vegetables <span className="text-xs">(leave blank to skip)</span>
-                </Label>
-                <span className="text-xs text-muted-foreground">{regenVeggies.filter(v => v.trim()).length}/{regenTarget?.vegCount ?? 0} filled</span>
+                <Label className="text-sm font-semibold">Vegetables</Label>
+                <span className="text-xs text-muted-foreground">{regenVeggies.filter(v => v.trim()).length}/{regenTarget?.vegCount ?? 0} slots</span>
               </div>
               {regenVeggies.map((veg, i) => (
                 <Input
                   key={i}
-                  placeholder={`Veggie ${i + 1} — e.g. broccoli, spinach`}
+                  placeholder="Clear to let AI choose…"
                   value={veg}
                   onChange={(e) => {
                     const updated = [...regenVeggies];
@@ -530,9 +611,6 @@ export default function Nutrition() {
                   className="h-10 text-sm"
                 />
               ))}
-              <p className="text-[11px] text-muted-foreground pl-0.5">
-                Fill in what you have — empty slots are skipped and macros recalculate around what you entered.
-              </p>
             </div>
           </div>
 
@@ -543,7 +621,7 @@ export default function Nutrition() {
             <Button className="flex-1" onClick={handleRegenerate} disabled={isRegenerating}>
               {isRegenerating
                 ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Building…</>
-                : <><RefreshCcw className="w-4 h-4 mr-2" />Regenerate</>
+                : <><RefreshCcw className="w-4 h-4 mr-2" />Rebuild Meal</>
               }
             </Button>
           </DialogFooter>
