@@ -37,44 +37,49 @@ function suggestScoops(sex: string, weightLbs: number, goal: string): string {
 const VEGGIE_KEYWORDS = [
   "broccoli","spinach","kale","asparagus","zucchini","cauliflower","peppers","bell pepper",
   "cucumber","tomato","lettuce","arugula","bok choy","cabbage","green beans","edamame",
-  "celery","onion","mushroom","carrot","beet","artichoke","brussels","squash","eggplant",
-  "snap peas","peas","radish","leek","fennel","chard","collard","mixed greens","mixed veg",
-  "salad","courgette","pak choi","watercress","endive","chicory","turnip","parsnip",
+  "celery","mushroom","carrot","beet","artichoke","brussels","squash","eggplant",
+  "snap peas","radish","leek","chard","collard","mixed greens","mixed veg",
+  "courgette","pak choi","watercress","endive","chicory","turnip","parsnip",
 ];
 
-function countVeggiesInMeal(foods: any[]): number {
-  const found = foods.filter((f: any) => {
-    const name = (typeof f === "string" ? f : f.item ?? "").toLowerCase();
-    return VEGGIE_KEYWORDS.some(v => name.includes(v));
-  });
-  return Math.max(2, Math.min(found.length > 0 ? found.length : 2, 4));
-}
+const FRUIT_KEYWORDS = [
+  "apple","banana","berry","berries","strawberry","blueberry","raspberry","blackberry",
+  "mango","pineapple","grape","orange","lemon","lime","watermelon","cantaloupe",
+  "peach","plum","cherry","kiwi","papaya","fig","date","melon","pear","apricot",
+  "grapefruit","pomegranate","tangerine","mandarin","passion fruit","guava","dragonfruit",
+];
+
+const SPICE_KEYWORDS = [
+  "cinnamon","turmeric","ginger","cumin","paprika","oregano","basil","thyme",
+  "rosemary","cayenne","cardamom","cloves","nutmeg","saffron","vanilla",
+  "bay leaf","dill","mint","parsley","cilantro","coriander","allspice","sage",
+  "tarragon","marjoram","black pepper","chili flake","curry powder","garam masala",
+  "five spice","za'atar","sumac","fenugreek","mustard seed","star anise","fennel seed",
+  "onion powder","garlic powder","smoked paprika","chipotle","harissa",
+];
 
 // Oils, nuts, seeds, and butters — always fat regardless of portion size / calories
 const FAT_KEYWORDS = [
-  // oils
   "olive oil","extra virgin olive oil","coconut oil","mct oil","avocado oil",
   "sesame oil","flaxseed oil","walnut oil","canola oil","vegetable oil","ghee",
   "butter","heavy cream",
-  // nuts
   "almond","almonds","walnut","walnuts","cashew","cashews","pecan","pecans",
   "macadamia","pistachio","pistachios","hazelnut","hazelnuts","peanut","peanuts",
   "brazil nut","brazil nuts","pine nut","pine nuts",
-  // seeds
   "pumpkin seed","sunflower seed","chia seed","hemp seed","flaxseed","sesame seed",
   "pumpkin seeds","sunflower seeds","chia seeds","hemp seeds","flaxseeds","sesame seeds",
-  // nut/seed butters & spreads
   "peanut butter","almond butter","cashew butter","tahini","sunflower butter",
-  // other whole fats
   "avocado","dark chocolate","full-fat","whole milk","cheese","cream cheese","egg yolk",
 ];
 
-/** Infer a food's macro role from its nutrient ratios. */
-function guessCategory(food: any): "protein" | "carb" | "fat" | "veggie" {
+type FoodCategory = "protein" | "carb" | "fat" | "veggie" | "fruit" | "spice";
+
+/** Infer a food's macro role from name keywords first, then nutrient ratios. */
+function guessCategory(food: any): FoodCategory {
   const name = (food.item ?? "").toLowerCase();
-  // Fat keywords checked first — oils and nuts can be tiny portions (< 60 cal) that
-  // would otherwise fall through to the "veggie" calorie shortcut.
+  if (SPICE_KEYWORDS.some(k => name.includes(k))) return "spice";
   if (FAT_KEYWORDS.some(k => name.includes(k))) return "fat";
+  if (FRUIT_KEYWORDS.some(k => name.includes(k))) return "fruit";
   if (VEGGIE_KEYWORDS.some(v => name.includes(v))) return "veggie";
   const { protein = 0, carbs = 0, fat = 0, calories = 0 } = food;
   if (calories < 40) return "veggie";
@@ -93,19 +98,29 @@ function guessCategory(food: any): "protein" | "carb" | "fat" | "veggie" {
   return "fat";
 }
 
-/** Extract the primary ingredient name for each macro slot from a meal's food list. */
-function parseMealIngredients(foods: any[]) {
-  const result = { protein: "", carb: "", fat: "", veggies: [] as string[] };
+interface ParsedIngredients {
+  protein: string; carb: string; fat: string;
+  veggies: string[]; fruits: string[]; spices: string[];
+}
+
+function parseMealIngredients(foods: any[]): ParsedIngredients {
+  const result: ParsedIngredients = { protein: "", carb: "", fat: "", veggies: [], fruits: [], spices: [] };
   for (const f of foods) {
     const name = typeof f === "string" ? f : (f.item ?? "");
     const cat = guessCategory(typeof f === "string" ? { item: f, calories: 100 } : f);
-    if (cat === "protein" && !result.protein) result.protein = name;
+    if      (cat === "protein" && !result.protein) result.protein = name;
     else if (cat === "carb"    && !result.carb)    result.carb    = name;
     else if (cat === "fat"     && !result.fat)     result.fat     = name;
-    else if (cat === "veggie") result.veggies.push(name);
+    else if (cat === "veggie")  result.veggies.push(name);
+    else if (cat === "fruit")   result.fruits.push(name);
+    else if (cat === "spice")   result.spices.push(name);
   }
+  // Always show at least 2 veggie slots
+  while (result.veggies.length < 2) result.veggies.push("");
   return result;
 }
+
+const REMOVED = "__REMOVED__";
 
 interface RegenerateState {
   mealIndex: number;
@@ -115,7 +130,51 @@ interface RegenerateState {
   targetProtein: number;
   targetCarbs: number;
   targetFat: number;
-  vegCount: number;
+}
+
+function SwapSlot({
+  label, value, originalValue, onChange, onRemove, onUndo,
+}: {
+  label: string; value: string; originalValue: string;
+  onChange: (v: string) => void; onRemove: () => void; onUndo: () => void;
+}) {
+  if (value === REMOVED) {
+    return (
+      <div className="flex items-center justify-between bg-muted/50 border border-dashed border-muted-foreground/30 rounded-lg px-3 py-2.5">
+        <span className="text-sm text-muted-foreground">
+          <span className="font-medium">{label}</span>
+          {originalValue && <> — <span className="line-through opacity-60">{originalValue}</span></>}
+          <span className="ml-1 text-rose-500 font-medium">removed</span>
+        </span>
+        <button type="button" onClick={onUndo} className="text-xs text-primary font-semibold hover:underline ml-3 shrink-0">Undo</button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label className="text-sm font-semibold">{label}</Label>
+        <div className="flex gap-3 items-center">
+          {value && (
+            <button type="button" onClick={() => onChange("")} className="text-[11px] text-muted-foreground hover:text-foreground underline transition-colors">
+              Clear (AI picks)
+            </button>
+          )}
+          {originalValue && (
+            <button type="button" onClick={onRemove} className="text-[11px] text-rose-500 hover:text-rose-700 font-semibold transition-colors">
+              × Remove
+            </button>
+          )}
+        </div>
+      </div>
+      <Input
+        placeholder="Leave blank — AI will choose…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 text-sm"
+      />
+    </div>
+  );
 }
 
 export default function Nutrition() {
@@ -144,6 +203,10 @@ export default function Nutrition() {
   const [regenCarbs, setRegenCarbs] = useState("");
   const [regenFats, setRegenFats] = useState("");
   const [regenVeggies, setRegenVeggies] = useState<string[]>([]);
+  const [regenFruits, setRegenFruits] = useState<string[]>([]);
+  const [regenSpices, setRegenSpices] = useState<string[]>([]);
+  const [excludedItems, setExcludedItems] = useState<string[]>([]);
+  const [slotOriginals, setSlotOriginals] = useState<Record<string, string>>({});
   const [isRegenerating, setIsRegenerating] = useState(false);
 
   const runGenerate = (cfg: PlanConfig) => {
@@ -226,15 +289,23 @@ export default function Nutrition() {
   const openRegenDialog = (e: React.MouseEvent, meal: any, index: number) => {
     e.stopPropagation();
     const foods = meal.foods ?? [];
-    const vegCount = countVeggiesInMeal(foods);
     const parsed = parseMealIngredients(foods);
-    // Pre-fill with current meal ingredients so patient sees what's already there
     setRegenProtein(parsed.protein);
     setRegenCarbs(parsed.carb);
     setRegenFats(parsed.fat);
-    // Pre-fill veggie slots with current veggies, pad with empty strings to vegCount
-    const vegSlots = Array(vegCount).fill("").map((_, i) => parsed.veggies[i] ?? "");
-    setRegenVeggies(vegSlots);
+    setRegenVeggies(parsed.veggies);
+    setRegenFruits(parsed.fruits);
+    setRegenSpices(parsed.spices);
+    setExcludedItems([]);
+    const origMap: Record<string, string> = {
+      protein: parsed.protein,
+      carbs: parsed.carb,
+      fats: parsed.fat,
+    };
+    parsed.veggies.forEach((v, i) => { origMap[`veggie-${i}`] = v; });
+    parsed.fruits.forEach((v, i) => { origMap[`fruit-${i}`] = v; });
+    parsed.spices.forEach((v, i) => { origMap[`spice-${i}`] = v; });
+    setSlotOriginals(origMap);
     setRegenTarget({
       mealIndex: index,
       mealName: meal.name,
@@ -243,14 +314,14 @@ export default function Nutrition() {
       targetProtein: meal.protein,
       targetCarbs: meal.carbs,
       targetFat: meal.fat,
-      vegCount,
     });
   };
 
   const handleRegenerate = async () => {
     if (!regenTarget || !profile) return;
-    // No required fields — all slots are pre-filled; user can clear any to let AI choose
     setIsRegenerating(true);
+    const clean = (v: string) => (v && v !== REMOVED) ? v.trim() || undefined : undefined;
+    const cleanArr = (arr: string[]) => arr.filter(v => v && v !== REMOVED).map(v => v.trim()).filter(Boolean);
     try {
       const res = await fetch("/api/ai/nutrition/regenerate-meal", {
         method: "POST",
@@ -263,10 +334,13 @@ export default function Nutrition() {
           targetProtein: regenTarget.targetProtein,
           targetCarbs: regenTarget.targetCarbs,
           targetFat: regenTarget.targetFat,
-          preferredProtein: regenProtein.trim(),
-          preferredCarbs: regenCarbs.trim() || undefined,
-          preferredFats: regenFats.trim() || undefined,
-          preferredVegetables: regenVeggies.map(v => v.trim()).filter(Boolean),
+          preferredProtein: clean(regenProtein),
+          preferredCarbs: clean(regenCarbs),
+          preferredFats: clean(regenFats),
+          preferredVegetables: cleanArr(regenVeggies),
+          preferredFruits: cleanArr(regenFruits),
+          preferredSpices: cleanArr(regenSpices),
+          excludedItems,
           goal: profile.goal,
         }),
       });
@@ -276,7 +350,8 @@ export default function Nutrition() {
       updatedMeals[regenTarget.mealIndex] = { ...newMeal, isShake: false };
       setDailyMealPlan({ ...dailyMealPlan, meals: updatedMeals });
       setRegenTarget(null);
-      toast({ title: `${regenTarget.mealName} updated`, description: `Built around ${regenProtein}` });
+      const mainIngredient = clean(regenProtein) ?? clean(regenCarbs) ?? "your preferences";
+      toast({ title: `${regenTarget.mealName} rebuilt`, description: `Built around ${mainIngredient}` });
     } catch {
       toast({ title: "Couldn't regenerate meal", variant: "destructive" });
     } finally {
@@ -532,13 +607,11 @@ export default function Nutrition() {
             <DialogTitle>Swap Ingredients</DialogTitle>
           </DialogHeader>
 
-          {/* Instruction banner */}
           <div className="bg-primary/5 border border-primary/20 rounded-lg px-3 py-2.5 text-xs text-muted-foreground leading-relaxed">
-            <span className="font-semibold text-foreground">Each field shows what's currently in this meal.</span>{" "}
-            Change only what you want to swap — leave the rest as-is. Clear a field completely to let the AI choose.
+            <span className="font-semibold text-foreground">Pre-filled with what's in this meal.</span>{" "}
+            Edit to swap, clear to let AI pick, or tap × Remove to exclude it entirely.
           </div>
 
-          {/* Macro target strip */}
           <div className="flex gap-3 text-xs font-medium text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
             <span className="text-foreground font-semibold">Same macros:</span>
             <span>{regenTarget?.targetCalories} kcal</span>
@@ -547,93 +620,109 @@ export default function Nutrition() {
             <span>{regenTarget?.targetFat}g F</span>
           </div>
 
-          <div className="space-y-3 py-1">
-            {/* Protein */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-semibold">Protein</Label>
-                {regenProtein && (
-                  <button
-                    type="button"
-                    onClick={() => setRegenProtein("")}
-                    className="text-[11px] text-muted-foreground hover:text-destructive underline transition-colors"
-                  >
-                    Clear (let AI pick)
-                  </button>
-                )}
-              </div>
-              <Input
-                placeholder="Clear to let AI choose…"
-                value={regenProtein}
-                onChange={(e) => setRegenProtein(e.target.value)}
-                className="h-11"
-              />
-            </div>
+          <div className="space-y-3 py-1 max-h-[55vh] overflow-y-auto pr-0.5">
+            {/* Protein / Carbs / Fats */}
+            <SwapSlot
+              label="Protein" value={regenProtein} originalValue={slotOriginals.protein ?? ""}
+              onChange={setRegenProtein}
+              onRemove={() => { if (regenProtein && regenProtein !== REMOVED) setExcludedItems(ex => [...ex, regenProtein]); setRegenProtein(REMOVED); }}
+              onUndo={() => { setExcludedItems(ex => ex.filter(x => x !== slotOriginals.protein)); setRegenProtein(slotOriginals.protein ?? ""); }}
+            />
+            <SwapSlot
+              label="Carbs" value={regenCarbs} originalValue={slotOriginals.carbs ?? ""}
+              onChange={setRegenCarbs}
+              onRemove={() => { if (regenCarbs && regenCarbs !== REMOVED) setExcludedItems(ex => [...ex, regenCarbs]); setRegenCarbs(REMOVED); }}
+              onUndo={() => { setExcludedItems(ex => ex.filter(x => x !== slotOriginals.carbs)); setRegenCarbs(slotOriginals.carbs ?? ""); }}
+            />
+            <SwapSlot
+              label="Fats" value={regenFats} originalValue={slotOriginals.fats ?? ""}
+              onChange={setRegenFats}
+              onRemove={() => { if (regenFats && regenFats !== REMOVED) setExcludedItems(ex => [...ex, regenFats]); setRegenFats(REMOVED); }}
+              onUndo={() => { setExcludedItems(ex => ex.filter(x => x !== slotOriginals.fats)); setRegenFats(slotOriginals.fats ?? ""); }}
+            />
 
-            {/* Carbs */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-semibold">Carbs</Label>
-                {regenCarbs && (
-                  <button
-                    type="button"
-                    onClick={() => setRegenCarbs("")}
-                    className="text-[11px] text-muted-foreground hover:text-destructive underline transition-colors"
-                  >
-                    Clear (let AI pick)
-                  </button>
-                )}
+            {/* Fruits */}
+            {regenFruits.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Fruit</p>
+                {regenFruits.map((fruit, i) => (
+                  <SwapSlot
+                    key={`fruit-${i}`}
+                    label={regenFruits.length > 1 ? `Fruit ${i + 1}` : "Fruit"}
+                    value={fruit}
+                    originalValue={slotOriginals[`fruit-${i}`] ?? ""}
+                    onChange={(val) => { const u = [...regenFruits]; u[i] = val; setRegenFruits(u); }}
+                    onRemove={() => {
+                      const orig = slotOriginals[`fruit-${i}`] ?? fruit;
+                      if (orig && fruit !== REMOVED) setExcludedItems(ex => [...ex, orig]);
+                      const u = [...regenFruits]; u[i] = REMOVED; setRegenFruits(u);
+                    }}
+                    onUndo={() => {
+                      const orig = slotOriginals[`fruit-${i}`] ?? "";
+                      setExcludedItems(ex => ex.filter(x => x !== orig));
+                      const u = [...regenFruits]; u[i] = orig; setRegenFruits(u);
+                    }}
+                  />
+                ))}
               </div>
-              <Input
-                placeholder="Clear to let AI choose…"
-                value={regenCarbs}
-                onChange={(e) => setRegenCarbs(e.target.value)}
-                className="h-11"
-              />
-            </div>
-
-            {/* Fats */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-semibold">Fats</Label>
-                {regenFats && (
-                  <button
-                    type="button"
-                    onClick={() => setRegenFats("")}
-                    className="text-[11px] text-muted-foreground hover:text-destructive underline transition-colors"
-                  >
-                    Clear (let AI pick)
-                  </button>
-                )}
-              </div>
-              <Input
-                placeholder="Clear to let AI choose…"
-                value={regenFats}
-                onChange={(e) => setRegenFats(e.target.value)}
-                className="h-11"
-              />
-            </div>
+            )}
 
             {/* Vegetables */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-semibold">Vegetables</Label>
-                <span className="text-xs text-muted-foreground">{regenVeggies.filter(v => v.trim()).length}/{regenTarget?.vegCount ?? 0} slots</span>
-              </div>
+            <div className="space-y-2 pt-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Vegetables</p>
               {regenVeggies.map((veg, i) => (
-                <Input
-                  key={i}
-                  placeholder="Clear to let AI choose…"
+                <SwapSlot
+                  key={`veg-${i}`}
+                  label={regenVeggies.length > 1 ? `Vegetable ${i + 1}` : "Vegetable"}
                   value={veg}
-                  onChange={(e) => {
-                    const updated = [...regenVeggies];
-                    updated[i] = e.target.value;
-                    setRegenVeggies(updated);
+                  originalValue={slotOriginals[`veggie-${i}`] ?? ""}
+                  onChange={(val) => { const u = [...regenVeggies]; u[i] = val; setRegenVeggies(u); }}
+                  onRemove={() => {
+                    const orig = slotOriginals[`veggie-${i}`] ?? veg;
+                    if (orig && veg !== REMOVED) setExcludedItems(ex => [...ex, orig]);
+                    const u = [...regenVeggies]; u[i] = REMOVED; setRegenVeggies(u);
                   }}
-                  className="h-10 text-sm"
+                  onUndo={() => {
+                    const orig = slotOriginals[`veggie-${i}`] ?? "";
+                    setExcludedItems(ex => ex.filter(x => x !== orig));
+                    const u = [...regenVeggies]; u[i] = orig; setRegenVeggies(u);
+                  }}
                 />
               ))}
             </div>
+
+            {/* Spices */}
+            {regenSpices.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Spices & Herbs</p>
+                {regenSpices.map((spice, i) => (
+                  <SwapSlot
+                    key={`spice-${i}`}
+                    label={regenSpices.length > 1 ? `Spice ${i + 1}` : "Spice / Herb"}
+                    value={spice}
+                    originalValue={slotOriginals[`spice-${i}`] ?? ""}
+                    onChange={(val) => { const u = [...regenSpices]; u[i] = val; setRegenSpices(u); }}
+                    onRemove={() => {
+                      const orig = slotOriginals[`spice-${i}`] ?? spice;
+                      if (orig && spice !== REMOVED) setExcludedItems(ex => [...ex, orig]);
+                      const u = [...regenSpices]; u[i] = REMOVED; setRegenSpices(u);
+                    }}
+                    onUndo={() => {
+                      const orig = slotOriginals[`spice-${i}`] ?? "";
+                      setExcludedItems(ex => ex.filter(x => x !== orig));
+                      const u = [...regenSpices]; u[i] = orig; setRegenSpices(u);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Excluded summary pill */}
+            {excludedItems.length > 0 && (
+              <div className="bg-rose-50 border border-rose-100 rounded-lg px-3 py-2 text-xs text-rose-600">
+                <span className="font-semibold">AI will not use: </span>{excludedItems.join(", ")}
+              </div>
+            )}
           </div>
 
           <DialogFooter className="gap-2">

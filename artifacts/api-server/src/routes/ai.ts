@@ -327,32 +327,43 @@ router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response)
       mealName, mealTime,
       targetCalories, targetProtein, targetCarbs, targetFat,
       preferredProtein, preferredCarbs, preferredFats,
+      preferredVegetables = [],
+      preferredFruits = [],
+      preferredSpices = [],
+      excludedItems = [],
       goal,
     } = req.body;
 
     const client = getOpenAIClient();
 
-    const { preferredVegetables = [] } = req.body;
+    const veggies  = (preferredVegetables as string[]).filter(Boolean);
+    const fruits   = (preferredFruits as string[]).filter(Boolean);
+    const spices   = (preferredSpices as string[]).filter(Boolean);
+    const excluded = (excludedItems as string[]).filter(Boolean);
 
-    const proteinLine = preferredProtein ? `- Protein source: ${preferredProtein}` : "";
-    const carbLine    = preferredCarbs   ? `- Carb source: ${preferredCarbs}` : "";
-    const fatLine     = preferredFats    ? `- Fat source: ${preferredFats}` : "";
-    const veggies     = (preferredVegetables as string[]).filter(Boolean);
-    const vegLine     = veggies.length > 0 ? `- Vegetables (use ONLY these, no others): ${veggies.join(", ")}` : "";
-    const prefsSection = [proteinLine, carbLine, fatLine, vegLine].filter(Boolean).join("\n");
+    const prefLines = [
+      preferredProtein ? `- Protein source: ${preferredProtein}` : "",
+      preferredCarbs   ? `- Carb source: ${preferredCarbs}` : "",
+      preferredFats    ? `- Fat source: ${preferredFats}` : "",
+      veggies.length   ? `- Vegetables (use ONLY these): ${veggies.join(", ")}` : "",
+      fruits.length    ? `- Fruits (use ONLY these): ${fruits.join(", ")}` : "",
+      spices.length    ? `- Spices/herbs (use ONLY these): ${spices.join(", ")}` : "",
+      excluded.length  ? `- NEVER include these (patient removed them): ${excluded.join(", ")}` : "",
+    ].filter(Boolean).join("\n");
 
     const prompt = `Regenerate a single meal called "${mealName}" (${mealTime}) that hits these EXACT macro targets:
 - Calories: ${targetCalories} kcal
 - Protein: ${targetProtein}g, Carbs: ${targetCarbs}g, Fat: ${targetFat}g
 - Goal context: ${goal}
 
-${prefsSection ? `Patient's ingredient preferences:\n${prefsSection}\n` : ""}
-Rules:
-- The preferred protein/carb/fat MUST be the main sources for those macros
-- ${veggies.length > 0 ? `Use ONLY the ${veggies.length} specified vegetable(s) — do not add other vegetables` : "Choose appropriate vegetables that complement the meal"}
-- Adjust vegetable portions to fit remaining calories after protein/carb/fat anchors
+${prefLines ? `Patient's ingredient preferences:\n${prefLines}\n` : ""}Rules:
+- Preferred protein/carb/fat MUST be the primary sources for those macros
+- ${veggies.length ? `Use ONLY the specified vegetable(s) — no substitutions` : "Choose vegetables that complement the meal"}
+- ${fruits.length ? `Use ONLY the specified fruit(s)` : "Include fruit only if it suits the meal style"}
+- ${spices.length ? `Use ONLY the specified spice(s)/herb(s)` : "Choose complementary seasonings or omit"}
+- ${excluded.length ? `ABSOLUTELY do NOT include any of: ${excluded.join(", ")}` : ""}
 - Every food item must have exact portion with grams/oz
-- Sum of food item macros must match the targets (within ±3g protein, ±5g carbs, ±3g fat)
+- Sum of food item macros must match targets (within ±3g protein, ±5g carbs, ±3g fat)
 - Include a short microbiomeTip about gut health
 
 Return ONLY this JSON, no markdown:
