@@ -50,12 +50,34 @@ function countVeggiesInMeal(foods: any[]): number {
   return Math.max(2, Math.min(found.length > 0 ? found.length : 2, 4));
 }
 
+// Oils, nuts, seeds, and butters — always fat regardless of portion size / calories
+const FAT_KEYWORDS = [
+  // oils
+  "olive oil","extra virgin olive oil","coconut oil","mct oil","avocado oil",
+  "sesame oil","flaxseed oil","walnut oil","canola oil","vegetable oil","ghee",
+  "butter","heavy cream",
+  // nuts
+  "almond","almonds","walnut","walnuts","cashew","cashews","pecan","pecans",
+  "macadamia","pistachio","pistachios","hazelnut","hazelnuts","peanut","peanuts",
+  "brazil nut","brazil nuts","pine nut","pine nuts",
+  // seeds
+  "pumpkin seed","sunflower seed","chia seed","hemp seed","flaxseed","sesame seed",
+  "pumpkin seeds","sunflower seeds","chia seeds","hemp seeds","flaxseeds","sesame seeds",
+  // nut/seed butters & spreads
+  "peanut butter","almond butter","cashew butter","tahini","sunflower butter",
+  // other whole fats
+  "avocado","dark chocolate","full-fat","whole milk","cheese","cream cheese","egg yolk",
+];
+
 /** Infer a food's macro role from its nutrient ratios. */
 function guessCategory(food: any): "protein" | "carb" | "fat" | "veggie" {
   const name = (food.item ?? "").toLowerCase();
+  // Fat keywords checked first — oils and nuts can be tiny portions (< 60 cal) that
+  // would otherwise fall through to the "veggie" calorie shortcut.
+  if (FAT_KEYWORDS.some(k => name.includes(k))) return "fat";
   if (VEGGIE_KEYWORDS.some(v => name.includes(v))) return "veggie";
   const { protein = 0, carbs = 0, fat = 0, calories = 0 } = food;
-  if (calories < 60) return "veggie";
+  if (calories < 40) return "veggie";
   const pCal = protein * 4;
   const cCal = carbs * 4;
   const fCal = fat * 9;
