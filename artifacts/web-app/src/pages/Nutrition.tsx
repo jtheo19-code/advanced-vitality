@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
-import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw, Camera, CheckCircle2, AlertCircle, X } from "lucide-react";
+import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw, Camera, CheckCircle2, AlertCircle, X, Scale } from "lucide-react";
 import { useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -201,6 +201,7 @@ export default function Nutrition() {
 
   const scanInputRef = useRef<HTMLInputElement>(null);
   const [isScanning, setIsScanning] = useState(false);
+  const [isRebalancing, setIsRebalancing] = useState(false);
   const [scanResult, setScanResult] = useState<any | null>(null);
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string>("");
   const [replaceMealIndex, setReplaceMealIndex] = useState<string>("");
@@ -238,11 +239,13 @@ export default function Nutrition() {
     e.target.value = "";
   };
 
-  const handleReplaceMeal = () => {
+  const handleReplaceMeal = async () => {
     if (!scanResult || replaceMealIndex === "" || !dailyMealPlan) return;
     const idx = parseInt(replaceMealIndex);
     const original = dailyMealPlan.meals[idx];
-    const updatedMeal = {
+
+    // Build the scanned meal
+    const scannedMeal = {
       ...original,
       calories: scanResult.totals.calories,
       protein: scanResult.totals.protein,
@@ -259,12 +262,65 @@ export default function Nutrition() {
       microbiomeTip: "Scanned meal — macros are AI-estimated from your photo.",
       isScanned: true,
     };
+
+    // Immediately apply the scanned meal
     const updatedMeals = [...dailyMealPlan.meals];
-    updatedMeals[idx] = updatedMeal;
+    updatedMeals[idx] = scannedMeal;
     setDailyMealPlan({ ...dailyMealPlan, meals: updatedMeals });
     setScanResult(null);
     setScanPreviewUrl("");
-    toast({ title: `${original.name} updated`, description: "Replaced with your scanned meal." });
+
+    // Rebalance remaining meals if any exist
+    const remainingIndices = updatedMeals.map((_, i) => i).filter(i => i !== idx);
+    if (remainingIndices.length === 0) {
+      toast({ title: `${original.name} updated`, description: "Replaced with your scanned meal." });
+      return;
+    }
+
+    setIsRebalancing(true);
+    try {
+      const dailyTargets = {
+        calories: dailyMealPlan.calories ?? dailyMealPlan.totalCalories ?? nutritionPlan?.targetCalories ?? 2000,
+        protein: dailyMealPlan.protein ?? dailyMealPlan.totalProtein ?? nutritionPlan?.targetProtein ?? 150,
+        carbs: dailyMealPlan.carbs ?? dailyMealPlan.totalCarbs ?? nutritionPlan?.targetCarbs ?? 200,
+        fat: dailyMealPlan.fat ?? dailyMealPlan.totalFat ?? nutritionPlan?.targetFat ?? 70,
+      };
+
+      const res = await fetch("/api/ai/rebalance-meals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          dailyTargets,
+          lockedMeals: [scannedMeal],
+          mealsToRebalance: remainingIndices.map(i => updatedMeals[i]),
+          profile,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Rebalance failed");
+      const data = await res.json();
+
+      if (data.meals?.length === remainingIndices.length) {
+        const rebalanced = [...updatedMeals];
+        remainingIndices.forEach((mealIdx, i) => {
+          rebalanced[mealIdx] = {
+            ...updatedMeals[mealIdx],
+            ...data.meals[i],
+            isRebalanced: true,
+          };
+        });
+        setDailyMealPlan(prev => ({ ...prev, meals: rebalanced }));
+        toast({
+          title: "Meals rebalanced",
+          description: data.adjustmentNote || "Remaining meals adjusted to hit your daily targets.",
+        });
+      }
+    } catch {
+      toast({ title: `${original.name} updated`, description: "Couldn't rebalance — check remaining meals manually." });
+    } finally {
+      setIsRebalancing(false);
+    }
   };
 
   const [regenTarget, setRegenTarget] = useState<RegenerateState | null>(null);
@@ -671,10 +727,13 @@ export default function Nutrition() {
                     <Button
                       size="sm"
                       className="h-9 px-4 shrink-0"
-                      disabled={replaceMealIndex === ""}
+                      disabled={replaceMealIndex === "" || isRebalancing}
                       onClick={handleReplaceMeal}
                     >
-                      Sub It
+                      {isRebalancing
+                        ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />Rebalancing…</>
+                        : "Sub It"
+                      }
                     </Button>
                   </div>
                 </div>
@@ -728,6 +787,16 @@ export default function Nutrition() {
                         {isShakeMeal && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full">
                             <FlaskConical className="w-2.5 h-2.5" /> ISO
+                          </span>
+                        )}
+                        {meal.isScanned && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-cyan-100 text-cyan-700 px-1.5 py-0.5 rounded-full">
+                            <Camera className="w-2.5 h-2.5" /> Scanned
+                          </span>
+                        )}
+                        {meal.isRebalanced && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">
+                            <Scale className="w-2.5 h-2.5" /> Rebalanced
                           </span>
                         )}
                       </div>

@@ -705,6 +705,93 @@ Return ONLY valid JSON in this exact format:
   }
 });
 
+router.post("/ai/rebalance-meals", async (req: Request, res: Response) => {
+  try {
+    const { dailyTargets, lockedMeals, mealsToRebalance, profile } = req.body;
+    if (!dailyTargets || !mealsToRebalance?.length) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    const client = getOpenAIClient();
+
+    const lockedSum = (lockedMeals || []).reduce(
+      (acc: any, m: any) => ({
+        calories: acc.calories + (m.calories || 0),
+        protein: acc.protein + (m.protein || 0),
+        carbs: acc.carbs + (m.carbs || 0),
+        fat: acc.fat + (m.fat || 0),
+      }),
+      { calories: 0, protein: 0, carbs: 0, fat: 0 }
+    );
+
+    const remaining = {
+      calories: Math.max(0, dailyTargets.calories - lockedSum.calories),
+      protein: Math.max(0, dailyTargets.protein - lockedSum.protein),
+      carbs: Math.max(0, dailyTargets.carbs - lockedSum.carbs),
+      fat: Math.max(0, dailyTargets.fat - lockedSum.fat),
+    };
+
+    const lockedSummary = (lockedMeals || []).map((m: any) =>
+      `- ${m.name}: ${m.calories} kcal (${m.protein}g P / ${m.carbs}g C / ${m.fat}g F)`
+    ).join("\n");
+
+    const mealsSummary = mealsToRebalance.map((m: any, i: number) =>
+      `Meal ${i + 1} — ${m.name} (${m.time}): currently ${m.calories} kcal\n  Foods: ${
+        (m.foods || []).map((f: any) => `${f.item} (${f.portion})`).join(", ") || "TBD"
+      }`
+    ).join("\n");
+
+    const prompt = `You are a nutrition coach rebalancing a patient's remaining meals for the day.
+
+DAILY TARGETS: ${dailyTargets.calories} kcal | ${dailyTargets.protein}g protein | ${dailyTargets.carbs}g carbs | ${dailyTargets.fat}g fat
+
+ALREADY CONSUMED today:
+${lockedSummary || "None yet"}
+→ Consumed so far: ${lockedSum.calories} kcal | ${lockedSum.protein}g P | ${lockedSum.carbs}g C | ${lockedSum.fat}g F
+
+REMAINING BUDGET for the day: ${remaining.calories} kcal | ${remaining.protein}g P | ${remaining.carbs}g C | ${remaining.fat}g F
+
+MEALS TO REBALANCE (${mealsToRebalance.length} meals must share the remaining budget):
+${mealsSummary}
+
+Patient profile: ${profile?.sex || "unknown"}, ${profile?.weightLbs || "?"}lbs, goal: ${profile?.goal || "general health"}
+
+Rebalance each meal so that together they hit exactly the remaining budget. Adjust portions and foods as needed. Keep each meal's name and time slot. Keep meals practical and tasty.
+
+Return ONLY this JSON, no markdown:
+{
+  "meals": [
+    {
+      "name": "meal name",
+      "time": "original time",
+      "calories": 0,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 0,
+      "foods": [
+        { "item": "food name", "portion": "amount", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 }
+      ],
+      "microbiomeTip": "brief tip or null"
+    }
+  ],
+  "adjustmentNote": "one sentence explaining the key change made"
+}`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-4.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+      max_tokens: 1200,
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(result);
+  } catch (err: any) {
+    req.log?.error({ err }, "Meal rebalance failed");
+    return res.status(500).json({ error: "Failed to rebalance meals" });
+  }
+});
+
 router.post("/ai/scan-food", async (req: Request, res: Response) => {
   try {
     const { imageBase64 } = req.body;
