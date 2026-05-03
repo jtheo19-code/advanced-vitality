@@ -1006,8 +1006,8 @@ export default function Nutrition() {
             {/* Removed summary pill */}
             {removedItems.length > 0 && (
               <div className="bg-rose-50 border border-rose-100 rounded-lg px-3 py-2 text-xs text-rose-600">
-                <span className="font-semibold">Removed (no substitution): </span>{removedItems.join(", ")}
-                <span className="block mt-0.5 text-rose-400">Meal calories will be lower — nothing added back.</span>
+                <span className="font-semibold">Removed: </span>{removedItems.join(", ")}
+                <span className="block mt-0.5 text-rose-400">Remaining foods will increase in portion to hit the same targets.</span>
               </div>
             )}
           </div>
