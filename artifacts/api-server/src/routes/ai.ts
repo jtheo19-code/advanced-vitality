@@ -330,7 +330,7 @@ router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response)
       preferredVegetables = [],
       preferredFruits = [],
       preferredSpices = [],
-      excludedItems = [],
+      removedItems = [],
       goal,
     } = req.body;
 
@@ -339,7 +339,8 @@ router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response)
     const veggies  = (preferredVegetables as string[]).filter(Boolean);
     const fruits   = (preferredFruits as string[]).filter(Boolean);
     const spices   = (preferredSpices as string[]).filter(Boolean);
-    const excluded = (excludedItems as string[]).filter(Boolean);
+    const removed  = (removedItems as string[]).filter(Boolean);
+    const hasRemovals = removed.length > 0;
 
     const prefLines = [
       preferredProtein ? `- Protein source: ${preferredProtein}` : "",
@@ -348,32 +349,38 @@ router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response)
       veggies.length   ? `- Vegetables (use ONLY these): ${veggies.join(", ")}` : "",
       fruits.length    ? `- Fruits (use ONLY these): ${fruits.join(", ")}` : "",
       spices.length    ? `- Spices/herbs (use ONLY these): ${spices.join(", ")}` : "",
-      excluded.length  ? `- NEVER include these (patient removed them): ${excluded.join(", ")}` : "",
     ].filter(Boolean).join("\n");
 
-    const prompt = `Regenerate a single meal called "${mealName}" (${mealTime}) that hits these EXACT macro targets:
-- Calories: ${targetCalories} kcal
-- Protein: ${targetProtein}g, Carbs: ${targetCarbs}g, Fat: ${targetFat}g
-- Goal context: ${goal}
+    const removalRule = hasRemovals
+      ? `REMOVAL RULE (critical): The patient has permanently removed the following items: ${removed.join(", ")}. Do NOT include these items. Do NOT add any other food to replace or compensate for them. The meal will naturally have fewer calories as a result — that is correct and intentional.`
+      : "";
 
-${prefLines ? `Patient's ingredient preferences:\n${prefLines}\n` : ""}Rules:
+    const calorieInstruction = hasRemovals
+      ? `Approximate calorie target: ~${targetCalories} kcal (will be lower due to removals — do NOT compensate)`
+      : `Hit these EXACT macro targets: ${targetCalories} kcal | ${targetProtein}g protein | ${targetCarbs}g carbs | ${targetFat}g fat`;
+
+    const prompt = `Regenerate a single meal called "${mealName}" (${mealTime}).
+${calorieInstruction}
+Goal context: ${goal}
+
+${prefLines ? `Patient's ingredient preferences:\n${prefLines}\n` : ""}${removalRule ? `\n${removalRule}\n` : ""}
+Rules:
 - Preferred protein/carb/fat MUST be the primary sources for those macros
 - ${veggies.length ? `Use ONLY the specified vegetable(s) — no substitutions` : "Choose vegetables that complement the meal"}
 - ${fruits.length ? `Use ONLY the specified fruit(s)` : "Include fruit only if it suits the meal style"}
 - ${spices.length ? `Use ONLY the specified spice(s)/herb(s)` : "Choose complementary seasonings or omit"}
-- ${excluded.length ? `ABSOLUTELY do NOT include any of: ${excluded.join(", ")}` : ""}
 - Every food item must have exact portion with grams/oz
-- Sum of food item macros must match targets (within ±3g protein, ±5g carbs, ±3g fat)
+- Sum of food item macros must match total calories shown in the JSON (protein*4 + carbs*4 + fat*9 ≈ calories)
 - Include a short microbiomeTip about gut health
 
 Return ONLY this JSON, no markdown:
 {
   "name": "${mealName}",
   "time": "${mealTime}",
-  "calories": ${targetCalories},
-  "protein": ${targetProtein},
-  "carbs": ${targetCarbs},
-  "fat": ${targetFat},
+  "calories": 0,
+  "protein": 0,
+  "carbs": 0,
+  "fat": 0,
   "foods": [
     { "item": "food name", "portion": "Xg / X oz", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 }
   ],
@@ -387,6 +394,11 @@ Return ONLY this JSON, no markdown:
     });
 
     const meal = JSON.parse(response.choices[0].message.content || "{}");
+    // When items were removed, use AI's actual calculated macros (meal is intentionally lower)
+    // When no removals, enforce the original targets so totals stay on plan
+    if (hasRemovals) {
+      return res.json(meal);
+    }
     return res.json({ ...meal, calories: targetCalories, protein: targetProtein, carbs: targetCarbs, fat: targetFat });
   } catch (err: any) {
     req.log?.error({ err }, "AI meal regeneration failed");

@@ -361,7 +361,7 @@ export default function Nutrition() {
   const [regenVeggies, setRegenVeggies] = useState<string[]>([]);
   const [regenFruits, setRegenFruits] = useState<string[]>([]);
   const [regenSpices, setRegenSpices] = useState<string[]>([]);
-  const [excludedItems, setExcludedItems] = useState<string[]>([]);
+  const [removedItems, setRemovedItems] = useState<string[]>([]);
   const [slotOriginals, setSlotOriginals] = useState<Record<string, string>>({});
   const [isRegenerating, setIsRegenerating] = useState(false);
 
@@ -452,7 +452,7 @@ export default function Nutrition() {
     setRegenVeggies(parsed.veggies);
     setRegenFruits(parsed.fruits);
     setRegenSpices(parsed.spices);
-    setExcludedItems([]);
+    setRemovedItems([]);
     const origMap: Record<string, string> = {
       protein: parsed.protein,
       carbs: parsed.carb,
@@ -496,7 +496,7 @@ export default function Nutrition() {
           preferredVegetables: cleanArr(regenVeggies),
           preferredFruits: cleanArr(regenFruits),
           preferredSpices: cleanArr(regenSpices),
-          excludedItems,
+          removedItems,
           goal: profile.goal,
         }),
       });
@@ -911,20 +911,20 @@ export default function Nutrition() {
             <SwapSlot
               label="Protein" value={regenProtein} originalValue={slotOriginals.protein ?? ""}
               onChange={setRegenProtein}
-              onRemove={() => { if (regenProtein && regenProtein !== REMOVED) setExcludedItems(ex => [...ex, regenProtein]); setRegenProtein(REMOVED); }}
-              onUndo={() => { setExcludedItems(ex => ex.filter(x => x !== slotOriginals.protein)); setRegenProtein(slotOriginals.protein ?? ""); }}
+              onRemove={() => { if (regenProtein && regenProtein !== REMOVED) setRemovedItems(r => [...r, regenProtein]); setRegenProtein(REMOVED); }}
+              onUndo={() => { setRemovedItems(r => r.filter(x => x !== slotOriginals.protein)); setRegenProtein(slotOriginals.protein ?? ""); }}
             />
             <SwapSlot
               label="Carbs" value={regenCarbs} originalValue={slotOriginals.carbs ?? ""}
               onChange={setRegenCarbs}
-              onRemove={() => { if (regenCarbs && regenCarbs !== REMOVED) setExcludedItems(ex => [...ex, regenCarbs]); setRegenCarbs(REMOVED); }}
-              onUndo={() => { setExcludedItems(ex => ex.filter(x => x !== slotOriginals.carbs)); setRegenCarbs(slotOriginals.carbs ?? ""); }}
+              onRemove={() => { if (regenCarbs && regenCarbs !== REMOVED) setRemovedItems(r => [...r, regenCarbs]); setRegenCarbs(REMOVED); }}
+              onUndo={() => { setRemovedItems(r => r.filter(x => x !== slotOriginals.carbs)); setRegenCarbs(slotOriginals.carbs ?? ""); }}
             />
             <SwapSlot
               label="Fats" value={regenFats} originalValue={slotOriginals.fats ?? ""}
               onChange={setRegenFats}
-              onRemove={() => { if (regenFats && regenFats !== REMOVED) setExcludedItems(ex => [...ex, regenFats]); setRegenFats(REMOVED); }}
-              onUndo={() => { setExcludedItems(ex => ex.filter(x => x !== slotOriginals.fats)); setRegenFats(slotOriginals.fats ?? ""); }}
+              onRemove={() => { if (regenFats && regenFats !== REMOVED) setRemovedItems(r => [...r, regenFats]); setRegenFats(REMOVED); }}
+              onUndo={() => { setRemovedItems(r => r.filter(x => x !== slotOriginals.fats)); setRegenFats(slotOriginals.fats ?? ""); }}
             />
 
             {/* Fruits */}
@@ -940,12 +940,12 @@ export default function Nutrition() {
                     onChange={(val) => { const u = [...regenFruits]; u[i] = val; setRegenFruits(u); }}
                     onRemove={() => {
                       const orig = slotOriginals[`fruit-${i}`] ?? fruit;
-                      if (orig && fruit !== REMOVED) setExcludedItems(ex => [...ex, orig]);
+                      if (orig && fruit !== REMOVED) setRemovedItems(r => [...r, orig]);
                       const u = [...regenFruits]; u[i] = REMOVED; setRegenFruits(u);
                     }}
                     onUndo={() => {
                       const orig = slotOriginals[`fruit-${i}`] ?? "";
-                      setExcludedItems(ex => ex.filter(x => x !== orig));
+                      setRemovedItems(r => r.filter(x => x !== orig));
                       const u = [...regenFruits]; u[i] = orig; setRegenFruits(u);
                     }}
                   />
@@ -965,12 +965,12 @@ export default function Nutrition() {
                   onChange={(val) => { const u = [...regenVeggies]; u[i] = val; setRegenVeggies(u); }}
                   onRemove={() => {
                     const orig = slotOriginals[`veggie-${i}`] ?? veg;
-                    if (orig && veg !== REMOVED) setExcludedItems(ex => [...ex, orig]);
+                    if (orig && veg !== REMOVED) setRemovedItems(r => [...r, orig]);
                     const u = [...regenVeggies]; u[i] = REMOVED; setRegenVeggies(u);
                   }}
                   onUndo={() => {
                     const orig = slotOriginals[`veggie-${i}`] ?? "";
-                    setExcludedItems(ex => ex.filter(x => x !== orig));
+                    setRemovedItems(r => r.filter(x => x !== orig));
                     const u = [...regenVeggies]; u[i] = orig; setRegenVeggies(u);
                   }}
                 />
@@ -990,12 +990,12 @@ export default function Nutrition() {
                     onChange={(val) => { const u = [...regenSpices]; u[i] = val; setRegenSpices(u); }}
                     onRemove={() => {
                       const orig = slotOriginals[`spice-${i}`] ?? spice;
-                      if (orig && spice !== REMOVED) setExcludedItems(ex => [...ex, orig]);
+                      if (orig && spice !== REMOVED) setRemovedItems(r => [...r, orig]);
                       const u = [...regenSpices]; u[i] = REMOVED; setRegenSpices(u);
                     }}
                     onUndo={() => {
                       const orig = slotOriginals[`spice-${i}`] ?? "";
-                      setExcludedItems(ex => ex.filter(x => x !== orig));
+                      setRemovedItems(r => r.filter(x => x !== orig));
                       const u = [...regenSpices]; u[i] = orig; setRegenSpices(u);
                     }}
                   />
@@ -1003,10 +1003,11 @@ export default function Nutrition() {
               </div>
             )}
 
-            {/* Excluded summary pill */}
-            {excludedItems.length > 0 && (
+            {/* Removed summary pill */}
+            {removedItems.length > 0 && (
               <div className="bg-rose-50 border border-rose-100 rounded-lg px-3 py-2 text-xs text-rose-600">
-                <span className="font-semibold">AI will not use: </span>{excludedItems.join(", ")}
+                <span className="font-semibold">Removed (no substitution): </span>{removedItems.join(", ")}
+                <span className="block mt-0.5 text-rose-400">Meal calories will be lower — nothing added back.</span>
               </div>
             )}
           </div>
