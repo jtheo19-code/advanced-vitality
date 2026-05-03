@@ -92,32 +92,32 @@ function calcMacros(
   };
   const tdee = Math.round(bmr * (activityMultipliers[activityLevel] ?? 1.55));
 
-  const lbm = weightLbs * (1 - (bodyFatPercent ?? 15) / 100);
-
   let calories: number;
   let protein: number;
   let fatCalPct: number;
 
+  const isMale = sex === "male";
+
   switch (goal) {
     case "lose_fat":
-      calories = Math.round(tdee * 0.80);        // 20% deficit
-      protein  = Math.round(lbm * 1.1);          // 1.1 g/lb LBM – preserve muscle
+      calories  = Math.round(tdee * 0.80);                              // 20% deficit
+      protein   = Math.round(weightLbs * (isMale ? 1.25 : 1.0));       // male 1.25 g/lb · female 1.0 g/lb
       fatCalPct = 0.25;
       break;
     case "build_muscle":
-      calories = Math.round(tdee * 1.10);        // 10% surplus
-      protein  = Math.round(lbm * 0.9);          // 0.9 g/lb LBM
+      calories  = Math.round(tdee * 1.10);                              // 10% surplus
+      protein   = Math.round(weightLbs * (isMale ? 1.4 : 1.2));        // male 1.4 g/lb · female 1.2 g/lb
       fatCalPct = 0.28;
       break;
     case "recomp":
-      calories = Math.round(tdee * 0.95);        // small deficit
-      protein  = Math.round(lbm * 1.2);          // highest protein
+      calories  = Math.round(tdee * 0.95);                              // small deficit
+      protein   = Math.round(weightLbs * (isMale ? 1.25 : 1.0));       // same as lose_fat
       fatCalPct = 0.25;
       break;
     default: // maintain
-      calories = tdee;
-      protein  = Math.round(lbm * 0.85);
-      fatCalPct = 0.30;
+      calories  = tdee;
+      protein   = Math.round(weightLbs * (isMale ? 1.25 : 1.0));       // same rates at maintenance
+      fatCalPct = 0.28;
   }
 
   const fat   = Math.round((calories * fatCalPct) / 9);
