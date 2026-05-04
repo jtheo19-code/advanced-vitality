@@ -144,12 +144,35 @@ router.post("/ai/nutrition", async (req: Request, res: Response) => {
     // Use custom macros if provided, otherwise calculate from profile stats
     const hasCustom = customCalories && customProtein && customCarbs && customFat;
     const auto = hasCustom ? null : calcMacros(age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel);
-    const calories = hasCustom ? Number(customCalories) : auto!.calories;
-    const protein  = hasCustom ? Number(customProtein)  : auto!.protein;
-    const carbs    = hasCustom ? Number(customCarbs)    : auto!.carbs;
-    const fat      = hasCustom ? Number(customFat)      : auto!.fat;
+    let calories = hasCustom ? Number(customCalories) : auto!.calories;
+    let protein  = hasCustom ? Number(customProtein)  : auto!.protein;
+    let carbs    = hasCustom ? Number(customCarbs)    : auto!.carbs;
+    let fat      = hasCustom ? Number(customFat)      : auto!.fat;
     const tdee     = auto?.tdee ?? calories;
     const deficit  = hasCustom ? 0 : auto!.deficit;
+
+    // Diet style macro adjustments
+    const dietStyle: string = req.body.dietStyle ?? "balanced";
+    if (dietStyle === "low_carb") {
+      carbs = Math.min(carbs, 100);
+      fat   = Math.max(30, Math.round((calories - protein * 4 - carbs * 4) / 9));
+    } else if (dietStyle === "low_fat") {
+      fat   = Math.max(25, Math.round(calories * 0.18 / 9));
+      carbs = Math.max(0,  Math.round((calories - protein * 4 - fat * 9) / 4));
+    } else if (dietStyle === "ketogenic") {
+      carbs   = Math.max(20, Math.round(calories * 0.05 / 4));
+      protein = Math.max(Math.round(protein * 0.7), Math.round(calories * 0.25 / 4));
+      fat     = Math.round((calories - protein * 4 - carbs * 4) / 9);
+    }
+    // plant_based & balanced: macros unchanged, only food choices differ
+
+    const dietStyleFoodRules: Record<string, string> = {
+      balanced:    "Use a diverse mix of whole-food proteins (chicken, beef, fish, eggs, dairy), complex carbs (oats, rice, quinoa, sweet potato), and healthy fats (avocado, olive oil, nuts). Include colorful vegetables.",
+      low_carb:    `STRICT LOW CARB (max ${carbs}g carbs total): ELIMINATE all grains, bread, pasta, rice, potatoes, beans, and sugary foods. ONLY USE: meat, poultry, fish, eggs, full-fat dairy (cheese, Greek yogurt), non-starchy vegetables (broccoli, spinach, zucchini, peppers, cauliflower), nuts, seeds, avocado, olive oil. Every meal must stay under its carb allocation.`,
+      low_fat:     `STRICT LOW FAT (max ${fat}g fat total): AVOID oils, butter, nuts, nut butters, fatty meats, full-fat dairy. ONLY USE: skinless chicken breast, turkey, white fish (cod, tilapia, tuna in water), egg whites, non-fat Greek yogurt, lentils, beans, whole grains, fruits, vegetables. Cook by steaming, baking, or dry-frying — no added fat.`,
+      ketogenic:   `STRICT KETO (max ${carbs}g net carbs): USE ONLY keto-approved foods — fatty cuts of meat (ribeye, ground beef 80/20, lamb, bacon), salmon, sardines, eggs, hard cheese, cream cheese, heavy cream, butter, ghee, avocado, olive oil, coconut oil, macadamia nuts, pecans, almonds, leafy greens, broccoli, cauliflower, zucchini, cucumbers. ABSOLUTELY FORBIDDEN: ALL grains, ALL legumes, starchy vegetables (potatoes, corn, peas), ALL fruit except small berries, anything with sugar.`,
+      plant_based: "PLANT-BASED ONLY: Use exclusively plant-based protein sources — tofu, tempeh, seitan, edamame, lentils, chickpeas, black beans, kidney beans, nutritional yeast, hemp seeds, pea protein, quinoa, soy milk. NO meat, poultry, seafood, eggs, or dairy. Use diverse plant proteins across meals to hit the protein target. Add nuts, seeds, and avocado for healthy fats.",
+    };
 
     const goalDescriptions: Record<string, string> = {
       lose_fat: "fat loss (calorie deficit, high protein to preserve muscle)",
@@ -198,16 +221,20 @@ Rules for each shake-containing meal:
 - Total Calories: ${calories} kcal/day
 - Total Protein: ${protein}g | Total Carbs: ${carbs}g | Total Fat: ${fat}g
 - Goal: ${goalDescriptions[goal] || goal}
+- Diet Style: ${dietStyle.replace("_", " ").toUpperCase()}
 - Person: ${age}yo ${sex}, ${weightLbs} lbs, ${bodyFatPercent}% body fat
 
 Meal names for this plan: ${allMealNames.join(", ")}
 ${shakeSection}
+DIET STYLE FOOD RULES (MANDATORY):
+${dietStyleFoodRules[dietStyle] ?? dietStyleFoodRules.balanced}
+
 STRICT RULES:
 1. Use EXACTLY ${numMeals} meals named: ${allMealNames.join(", ")}
 2. All ${numMeals} meals MUST sum to exactly ${calories} kcal, ${protein}g protein, ${carbs}g carbs, ${fat}g fat
 3. Each food item: item name, portion (with grams/oz), calories, protein, carbs, fat
-4. For all meals without a shake: use whole food protein sources (chicken, beef, fish, eggs, Greek yogurt, cottage cheese, legumes)
-5. Include diverse whole foods, fermented foods for gut health
+4. For all meals without a shake: use whole food protein sources appropriate to the diet style
+5. Include diverse whole foods, fermented foods for gut health where diet style permits
 
 Return this JSON with NO deviation on the top-level calorie/macro numbers:
 {

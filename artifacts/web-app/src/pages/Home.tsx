@@ -4,12 +4,19 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { useAppContext } from "@/context/AppContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dumbbell, Utensils, Droplets, Activity, FileText, Users, ArrowRight } from "lucide-react";
+import { Dumbbell, Utensils, Droplets, Activity, FileText, Users, ArrowRight, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import brand from "@/brand.config";
+
+const GOAL_LABELS: Record<string, string> = {
+  lose_fat: "Lose Fat",
+  build_muscle: "Build Muscle",
+  maintain: "Maintain",
+  recomp: "Body Recomposition",
+};
 
 export default function Home() {
   const { state } = useAppContext();
-  const { profile, activeWorkout, dailyMealPlan } = state;
+  const { profile, activeWorkout, dailyMealPlan, weightEntries } = state;
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -88,6 +95,68 @@ export default function Home() {
             </Card>
           </div>
         </div>
+
+        {/* Goal Progress Tracker */}
+        {profile && weightEntries.length >= 1 && (() => {
+          const sorted = [...weightEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+          const startW = sorted[0].weightLbs;
+          const currentW = sorted[sorted.length - 1].weightLbs;
+          const change = currentW - startW;
+          const isLoseFat = profile.goal === "lose_fat" || profile.goal === "recomp";
+          const isBuild = profile.goal === "build_muscle";
+          const isPositive = isLoseFat ? change < 0 : isBuild ? change > 0 : Math.abs(change) < 2;
+          const isNeutral = profile.goal === "maintain" || profile.goal === "recomp";
+
+          // Implied target: 10% loss for lose_fat, 5% gain for build_muscle
+          const targetChange = isLoseFat ? startW * -0.10 : isBuild ? startW * 0.05 : 0;
+          const progress = targetChange !== 0
+            ? Math.min(100, Math.max(0, Math.round(Math.abs(change) / Math.abs(targetChange) * 100)))
+            : Math.max(0, Math.min(100, 100 - Math.round(Math.abs(change) / 5 * 100)));
+
+          const TrendIcon = isLoseFat ? TrendingDown : isBuild ? TrendingUp : Minus;
+          const progressColor = isPositive ? "bg-accent" : isNeutral ? "bg-primary" : "bg-rose-400";
+          const changeLabel = change === 0 ? "No change yet" : `${change > 0 ? "+" : ""}${change.toFixed(1)} lbs since start`;
+          const statusLabel = isPositive ? "On track" : isNeutral ? "Stable" : "Check in";
+
+          return (
+            <div className="space-y-3">
+              <h2 className="text-lg font-semibold tracking-tight">Goal Progress</h2>
+              <Link href="/progress">
+                <Card className="hover:bg-gray-50/50 transition-colors cursor-pointer">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isPositive ? "bg-accent/10" : isNeutral ? "bg-primary/10" : "bg-rose-50"}`}>
+                          <TrendIcon className={`w-4 h-4 ${isPositive ? "text-accent" : isNeutral ? "text-primary" : "text-rose-500"}`} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold">{GOAL_LABELS[profile.goal]}</p>
+                          <p className="text-xs text-muted-foreground">{changeLabel}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-bold">{currentW.toFixed(1)}</p>
+                        <p className="text-xs text-muted-foreground">lbs now</p>
+                      </div>
+                    </div>
+                    {targetChange !== 0 && (
+                      <>
+                        <div className="h-2 bg-muted rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all duration-700 ${progressColor}`} style={{ width: `${progress}%` }} />
+                        </div>
+                        <div className="flex justify-between text-[11px] text-muted-foreground">
+                          <span>Start: {startW.toFixed(1)} lbs</span>
+                          <span className={`font-semibold ${isPositive ? "text-accent" : "text-muted-foreground"}`}>{statusLabel} · {progress}%</span>
+                          <span>Target: {(startW + targetChange).toFixed(1)} lbs</span>
+                        </div>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          );
+        })()}
 
         <div className="space-y-4">
           <h2 className="text-lg font-semibold tracking-tight">Quick Actions</h2>

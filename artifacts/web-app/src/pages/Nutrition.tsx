@@ -20,7 +20,24 @@ interface PlanConfig {
   includeShakes: boolean;
   shakesPerDay: string;
   scoopsPerShake: string;
+  dietStyle: string;
 }
+
+const DIET_STYLE_OPTIONS = [
+  { value: "balanced",    label: "Balanced",     desc: "Variety of proteins, carbs & fats" },
+  { value: "low_carb",    label: "Low Carb",      desc: "≤100g carbs · fat fills rest" },
+  { value: "low_fat",     label: "Low Fat",       desc: "≤18% calories from fat" },
+  { value: "ketogenic",   label: "Ketogenic",     desc: "~5% carbs · 70% fat" },
+  { value: "plant_based", label: "Plant-Based",   desc: "No meat, dairy, or eggs" },
+];
+
+const DIET_STYLE_BADGES: Record<string, { bg: string; text: string }> = {
+  balanced:    { bg: "bg-emerald-100", text: "text-emerald-700" },
+  low_carb:    { bg: "bg-amber-100",   text: "text-amber-700"   },
+  low_fat:     { bg: "bg-blue-100",    text: "text-blue-700"    },
+  ketogenic:   { bg: "bg-purple-100",  text: "text-purple-700"  },
+  plant_based: { bg: "bg-green-100",   text: "text-green-700"   },
+};
 
 const SCOOP_MACROS: Record<string, { cal: number; protein: number; carbs: number; fat: number; label: string }> = {
   "1":   { cal: 120, protein: 25,  carbs: 2, fat: 2, label: "1 scoop"   },
@@ -195,7 +212,26 @@ export default function Nutrition() {
   const [scoopsPerShake, setScoopsPerShake] = useState(() =>
     profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1"
   );
+  const [dietStyle, setDietStyle] = useState("balanced");
   const [activePlanConfig, setActivePlanConfig] = useState<PlanConfig | null>(null);
+
+  // Meal eaten tracking — resets each new day
+  const todayKey = new Date().toISOString().split("T")[0];
+  const [eatenMeals, setEatenMeals] = useState<Set<number>>(() => {
+    try {
+      const stored = localStorage.getItem(`@av/eatenMeals_${todayKey}`);
+      return stored ? new Set(JSON.parse(stored)) : new Set<number>();
+    } catch { return new Set<number>(); }
+  });
+
+  const toggleEaten = (index: number) => {
+    setEatenMeals(prev => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index); else next.add(index);
+      localStorage.setItem(`@av/eatenMeals_${todayKey}`, JSON.stringify([...next]));
+      return next;
+    });
+  };
 
   const suggestedScoops = profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1";
 
@@ -384,7 +420,8 @@ export default function Nutrition() {
         includeShakes: cfg.includeShakes,
         shakesPerDay: cfg.includeShakes ? parseInt(cfg.shakesPerDay) : 0,
         scoopsPerShake: cfg.scoopsPerShake,
-      }
+        dietStyle: cfg.dietStyle,
+      } as any
     }, {
       onSuccess: (data) => {
         setNutritionPlan(data);
@@ -400,7 +437,7 @@ export default function Nutrition() {
   };
 
   const handleGenerate = () => {
-    const cfg = { mealsPerDay, includeShakes, shakesPerDay, scoopsPerShake };
+    const cfg = { mealsPerDay, includeShakes, shakesPerDay, scoopsPerShake, dietStyle };
     runGenerate(cfg);
   };
 
@@ -538,6 +575,34 @@ export default function Nutrition() {
                 </Select>
               </div>
 
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Diet Style</Label>
+                <div className="space-y-1.5">
+                  {DIET_STYLE_OPTIONS.map(opt => {
+                    const badge = DIET_STYLE_BADGES[opt.value];
+                    const isSelected = dietStyle === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setDietStyle(opt.value)}
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 text-left transition-all ${
+                          isSelected ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/30"
+                        }`}
+                      >
+                        <div>
+                          <span className="text-sm font-semibold">{opt.label}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{opt.desc}</span>
+                        </div>
+                        {isSelected && (
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${badge.bg} ${badge.text}`}>✓</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="space-y-4 pt-2 border-t border-border">
                 <div className="flex items-center justify-between">
                   <div>
@@ -626,32 +691,52 @@ export default function Nutrition() {
           </Button>
         </div>
 
-        <div className="grid grid-cols-4 gap-2">
-          <Card className="bg-primary/5 border-primary/20">
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground font-medium uppercase">Kcal</p>
-              <p className="text-lg font-bold text-primary">{dailyMealPlan.calories ?? dailyMealPlan.totalCalories}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground font-medium uppercase">Pro</p>
-              <p className="text-lg font-bold">{dailyMealPlan.protein ?? dailyMealPlan.totalProtein}g</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground font-medium uppercase">Carbs</p>
-              <p className="text-lg font-bold">{dailyMealPlan.carbs ?? dailyMealPlan.totalCarbs}g</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground font-medium uppercase">Fat</p>
-              <p className="text-lg font-bold">{dailyMealPlan.fat ?? dailyMealPlan.totalFat}g</p>
-            </CardContent>
-          </Card>
-        </div>
+        {/* Macro progress — actual eaten vs daily target */}
+        {(() => {
+          const tCal  = dailyMealPlan.calories    ?? dailyMealPlan.totalCalories  ?? 0;
+          const tPro  = dailyMealPlan.protein     ?? dailyMealPlan.totalProtein   ?? 0;
+          const tCarb = dailyMealPlan.carbs       ?? dailyMealPlan.totalCarbs     ?? 0;
+          const tFat  = dailyMealPlan.fat         ?? dailyMealPlan.totalFat       ?? 0;
+          const aCal  = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.calories ?? 0) : s, 0);
+          const aPro  = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.protein  ?? 0) : s, 0);
+          const aCarb = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.carbs    ?? 0) : s, 0);
+          const aFat  = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.fat      ?? 0) : s, 0);
+          const pct   = (a: number, t: number) => Math.min(100, t > 0 ? Math.round(a / t * 100) : 0);
+          const rows = [
+            { label: "Calories", actual: aCal,  target: tCal,  unit: "kcal", color: "bg-primary" },
+            { label: "Protein",  actual: aPro,  target: tPro,  unit: "g",    color: "bg-blue-500" },
+            { label: "Carbs",    actual: aCarb, target: tCarb, unit: "g",    color: "bg-amber-400" },
+            { label: "Fat",      actual: aFat,  target: tFat,  unit: "g",    color: "bg-rose-400" },
+          ];
+          return (
+            <Card>
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daily Progress</p>
+                  {activePlanConfig?.dietStyle && activePlanConfig.dietStyle !== "balanced" && (() => {
+                    const b = DIET_STYLE_BADGES[activePlanConfig.dietStyle] ?? DIET_STYLE_BADGES.balanced;
+                    const label = DIET_STYLE_OPTIONS.find(o => o.value === activePlanConfig.dietStyle)?.label ?? activePlanConfig.dietStyle;
+                    return <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${b.bg} ${b.text}`}>{label}</span>;
+                  })()}
+                </div>
+                {rows.map(({ label, actual, target, unit, color }) => (
+                  <div key={label} className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-medium">{label}</span>
+                      <span className="text-muted-foreground">{actual}{unit} <span className="text-foreground font-semibold">/ {target}{unit}</span></span>
+                    </div>
+                    <div className="h-2 bg-muted rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full transition-all duration-500 ${color}`} style={{ width: `${pct(actual, target)}%` }} />
+                    </div>
+                  </div>
+                ))}
+                {eatenMeals.size === 0 && (
+                  <p className="text-[11px] text-muted-foreground text-center pt-1">Tap <strong>✓ Eaten</strong> on each meal as you finish it</p>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })()}
 
         {/* Scan Your Plate */}
         <div>
@@ -808,13 +893,15 @@ export default function Nutrition() {
                   className="p-4 flex items-center justify-between cursor-pointer bg-white"
                   onClick={() => setExpandedMeal(isExpanded ? null : meal.name)}
                 >
-                  <div className="flex items-center space-x-4">
-                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold shrink-0">
-                      {index + 1}
+                  <div className="flex items-center space-x-3 flex-1 min-w-0">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 transition-colors ${
+                      eatenMeals.has(index) ? "bg-green-100 text-green-700" : "bg-primary/10 text-primary"
+                    }`}>
+                      {eatenMeals.has(index) ? <CheckCircle2 className="w-5 h-5" /> : index + 1}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="font-semibold">{meal.name}</h3>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className={`font-semibold ${eatenMeals.has(index) ? "text-muted-foreground line-through" : ""}`}>{meal.name}</h3>
                         {isShakeMeal && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full">
                             <FlaskConical className="w-2.5 h-2.5" /> ISO
@@ -834,7 +921,20 @@ export default function Nutrition() {
                       <p className="text-xs text-muted-foreground">{meal.time} &bull; {meal.calories} kcal</p>
                     </div>
                   </div>
-                  {isExpanded ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); toggleEaten(index); }}
+                      className={`text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${
+                        eatenMeals.has(index)
+                          ? "bg-green-100 text-green-700 border-green-200"
+                          : "bg-white text-muted-foreground border-border hover:border-green-300 hover:text-green-600"
+                      }`}
+                    >
+                      {eatenMeals.has(index) ? "✓ Eaten" : "Mark Eaten"}
+                    </button>
+                    {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                  </div>
                 </div>
 
                 {isExpanded && (
