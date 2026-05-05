@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
@@ -68,12 +68,6 @@ export default function CheckIn() {
   const [photoAnalysis, setPhotoAnalysis] = useState<any>(null);
   const [photoAnalysisStatus, setPhotoAnalysisStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
-  useEffect(() => {
-    if (adjustStatus === "done" && adjustChoice !== "cardio" && result?.action !== "adjust_cardio") {
-      const timer = setTimeout(() => setLocation("/nutrition"), 1800);
-      return () => clearTimeout(timer);
-    }
-  }, [adjustStatus, adjustChoice, result?.action]);
 
   // Determine if photos are far enough apart (>= 21 days) for a valid comparison
   const eligiblePhotoPair = useMemo(() => {
@@ -194,10 +188,12 @@ export default function CheckIn() {
       const updated = await res.json();
       if (type === "nutrition") {
         setNutritionPlan({ ...(nutritionPlan ?? {}), ...updated, calorieOverride: true });
+        setAdjustStatus("done");
+        setTimeout(() => setLocation("/nutrition"), 1500);
       } else {
         setCardioPlan(updated);
+        setAdjustStatus("done");
       }
-      setAdjustStatus("done");
     } catch {
       toast({ title: "Could not apply adjustment — please try again", variant: "destructive" });
       setAdjustStatus("idle");
