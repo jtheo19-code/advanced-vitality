@@ -719,6 +719,31 @@ export default function Nutrition() {
           </Button>
         </div>
 
+        {/* Check-in override banner — visible even when a plan already exists */}
+        {(nutritionPlan as any)?.calorieOverride && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold text-amber-800">Check-In Adjustment Active</p>
+                <p className="text-xs text-amber-700 mt-0.5">
+                  Your calorie target was adjusted to <strong>{(nutritionPlan as any).calories} kcal</strong> from your weekly check-in. Tap below to rebuild your meals around this target.
+                </p>
+              </div>
+            </div>
+            <Button
+              className="w-full h-10 text-sm font-semibold"
+              onClick={handleGenerate}
+              disabled={isGenerating}
+            >
+              {isGenerating
+                ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Building…</>
+                : <><RefreshCw className="w-4 h-4 mr-2" /> Rebuild at {(nutritionPlan as any).calories} kcal</>
+              }
+            </Button>
+          </div>
+        )}
+
         {/* Macro progress — actual eaten vs daily target */}
         {(() => {
           const tCal  = dailyMealPlan.calories    ?? dailyMealPlan.totalCalories  ?? 0;
