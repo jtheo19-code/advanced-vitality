@@ -455,6 +455,16 @@ export default function Nutrition() {
     runGenerate(cfg);
   };
 
+  const handleResetOverride = () => {
+    const plan = { ...(nutritionPlan as any) };
+    delete plan.calorieOverride;
+    const tdee = plan.tdee ?? 0;
+    const deficit = plan.deficit ?? 0;
+    plan.calories = tdee + deficit;
+    setNutritionPlan(plan);
+    toast({ title: "Calorie target reset", description: `Restored to your original ${plan.calories} kcal target.` });
+  };
+
   const handleRefreshMeals = () => {
     if (!nutritionPlan || !profile) return;
     setIsRefreshing(true);
@@ -663,14 +673,22 @@ export default function Nutrition() {
               </div>
 
               {(nutritionPlan as any)?.calorieOverride && (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-semibold text-amber-800">Check-In Adjustment Active</p>
-                    <p className="text-xs text-amber-700 mt-0.5">
-                      Your calorie target was adjusted to <strong>{(nutritionPlan as any).calories} kcal</strong> from your weekly check-in. Generating will rebuild your meals around this target.
-                    </p>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-semibold text-amber-800">Check-In Adjustment Active</p>
+                      <p className="text-xs text-amber-700 mt-0.5">
+                        Your calorie target was adjusted to <strong>{(nutritionPlan as any).calories} kcal</strong> from your weekly check-in. Generating will rebuild your meals around this target.
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    className="text-xs text-amber-700 underline w-full text-center"
+                    onClick={handleResetOverride}
+                  >
+                    Reset to original calories ({((nutritionPlan as any).tdee ?? 0) + ((nutritionPlan as any).deficit ?? 0)} kcal)
+                  </button>
                 </div>
               )}
 
@@ -741,6 +759,12 @@ export default function Nutrition() {
                 : <><RefreshCw className="w-4 h-4 mr-2" /> Rebuild at {(nutritionPlan as any).calories} kcal</>
               }
             </Button>
+            <button
+              className="text-xs text-amber-700 underline w-full text-center"
+              onClick={handleResetOverride}
+            >
+              Reset to original calories ({((nutritionPlan as any).tdee ?? 0) + ((nutritionPlan as any).deficit ?? 0)} kcal)
+            </button>
           </div>
         )}
 
