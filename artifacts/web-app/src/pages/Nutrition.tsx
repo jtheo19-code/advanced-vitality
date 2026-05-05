@@ -405,6 +405,15 @@ export default function Nutrition() {
     if (!profile) return;
     setIsGenerating(true);
 
+    // If a check-in calorie adjustment was approved, use those targets instead of recalculating TDEE
+    const hasOverride = !!(nutritionPlan as any)?.calorieOverride;
+    const overrideMacros = hasOverride ? {
+      customCalories: (nutritionPlan as any).calories,
+      customProtein:  (nutritionPlan as any).protein,
+      customCarbs:    (nutritionPlan as any).carbs,
+      customFat:      (nutritionPlan as any).fat,
+    } : {};
+
     generateNutrition.mutate({
       data: {
         userId,
@@ -421,13 +430,18 @@ export default function Nutrition() {
         shakesPerDay: cfg.includeShakes ? parseInt(cfg.shakesPerDay) : 0,
         scoopsPerShake: cfg.scoopsPerShake,
         dietStyle: cfg.dietStyle,
+        ...overrideMacros,
       } as any
     }, {
       onSuccess: (data) => {
-        setNutritionPlan(data);
+        // Preserve the override flag so subsequent regenerations also respect it
+        setNutritionPlan({ ...data, ...(hasOverride ? { calorieOverride: true } : {}) });
         setDailyMealPlan(data);
         setActivePlanConfig(cfg);
         setIsGenerating(false);
+        if (hasOverride) {
+          toast({ title: "Meal plan updated", description: `Meals rebuilt around your adjusted ${(nutritionPlan as any).calories} kcal target.` });
+        }
       },
       onError: () => {
         toast({ title: "Failed to generate nutrition plan", variant: "destructive" });
@@ -648,6 +662,18 @@ export default function Nutrition() {
                 )}
               </div>
 
+              {(nutritionPlan as any)?.calorieOverride && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-semibold text-amber-800">Check-In Adjustment Active</p>
+                    <p className="text-xs text-amber-700 mt-0.5">
+                      Your calorie target was adjusted to <strong>{(nutritionPlan as any).calories} kcal</strong> from your weekly check-in. Generating will rebuild your meals around this target.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <Button
                 className="w-full h-12 text-lg font-semibold shadow-md"
                 onClick={handleGenerate}
@@ -655,6 +681,8 @@ export default function Nutrition() {
               >
                 {isGenerating ? (
                   <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Building your plan…</>
+                ) : (nutritionPlan as any)?.calorieOverride ? (
+                  <><RefreshCw className="w-5 h-5 mr-2" /> Rebuild at {(nutritionPlan as any).calories} kcal</>
                 ) : (
                   <><Utensils className="w-5 h-5 mr-2" /> Generate My Plan</>
                 )}

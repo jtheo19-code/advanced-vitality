@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft, Utensils, Bike, Check, X, Camera, Sparkles, Star } from "lucide-react";
-import { Link } from "wouter";
+import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft, Utensils, Bike, Check, X, Camera, Sparkles, Star, RefreshCw } from "lucide-react";
+import { Link, useLocation } from "wouter";
 
 const STEP_LABELS = ["Adherence", "Body Changes", "How You Feel", "Results"];
 
@@ -57,6 +57,7 @@ export default function CheckIn() {
   const { state, setNutritionPlan, setCardioPlan } = useAppContext();
   const { profile, userId, weightEntries, nutritionPlan, cardioPlan, progressPhotos } = state;
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
 
   const [step, setStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -185,7 +186,7 @@ export default function CheckIn() {
       if (!res.ok) throw new Error("Failed");
       const updated = await res.json();
       if (type === "nutrition") {
-        setNutritionPlan({ ...(nutritionPlan ?? {}), ...updated });
+        setNutritionPlan({ ...(nutritionPlan ?? {}), ...updated, calorieOverride: true });
       } else {
         setCardioPlan(updated);
       }
@@ -665,16 +666,27 @@ export default function CheckIn() {
               )}
 
               {adjustStatus === "done" && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-emerald-800 text-sm">Adjustment Applied</p>
-                    <p className="text-emerald-700 text-xs mt-1">
-                      {adjustChoice === "cardio" || result.action === "adjust_cardio"
-                        ? "Your cardio plan has been updated. Head to the Cardio page to see your new schedule."
-                        : "Your nutrition targets have been updated. Refresh your meal plan to get new meals matching the adjusted calories."}
-                    </p>
+                <div className="space-y-3">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-emerald-800 text-sm">Adjustment Applied</p>
+                      <p className="text-emerald-700 text-xs mt-1">
+                        {adjustChoice === "cardio" || result.action === "adjust_cardio"
+                          ? "Your cardio plan has been updated. Head to the Cardio page to see your new schedule."
+                          : `Calorie target updated to ${(nutritionPlan?.calories ?? 0)} kcal. Now regenerate your meal plan so your meals reflect the new target.`}
+                      </p>
+                    </div>
                   </div>
+                  {(adjustChoice !== "cardio" && result.action !== "adjust_cardio") && (
+                    <Button
+                      className="w-full h-12 bg-primary text-white gap-2"
+                      onClick={() => setLocation("/nutrition")}
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      Recalculate My Meal Plan
+                    </Button>
+                  )}
                 </div>
               )}
 
