@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
-import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw, Camera, CheckCircle2, AlertCircle, X, Scale } from "lucide-react";
+import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw, Camera, CheckCircle2, AlertCircle, X, Scale, Settings } from "lucide-react";
 import { useRef } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -214,6 +214,7 @@ export default function Nutrition() {
   );
   const [dietStyle, setDietStyle] = useState("balanced");
   const [activePlanConfig, setActivePlanConfig] = useState<PlanConfig | null>(null);
+  const [showRebuildPanel, setShowRebuildPanel] = useState(false);
 
   // Meal eaten tracking — resets each new day
   const todayKey = new Date().toISOString().split("T")[0];
@@ -732,10 +733,133 @@ export default function Nutrition() {
             <h1 className="text-3xl font-bold tracking-tight">Today's Fuel</h1>
             <p className="text-muted-foreground">TDEE: {nutritionPlan.tdee} kcal &bull; Deficit: {nutritionPlan.deficit} kcal</p>
           </div>
-          <Button variant="outline" size="icon" onClick={handleRefreshMeals} disabled={isRefreshing} title="Refresh daily meals">
-            {isRefreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon" onClick={() => setShowRebuildPanel(v => !v)} title="Rebuild plan settings">
+              <Settings className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="icon" onClick={handleRefreshMeals} disabled={isRefreshing} title="Refresh daily meals">
+              {isRefreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            </Button>
+          </div>
         </div>
+
+        {/* Collapsible rebuild settings panel */}
+        {showRebuildPanel && (
+          <Card className="border-2 border-primary/20">
+            <CardContent className="p-5 space-y-5">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-sm">Rebuild Plan Settings</p>
+                <button onClick={() => setShowRebuildPanel(false)} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Meals per Day</Label>
+                <Select value={mealsPerDay} onValueChange={setMealsPerDay}>
+                  <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="3">3 Meals</SelectItem>
+                    <SelectItem value="4">4 Meals</SelectItem>
+                    <SelectItem value="5">5 Meals</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Diet Style</Label>
+                <div className="space-y-1.5">
+                  {DIET_STYLE_OPTIONS.map(opt => {
+                    const badge = DIET_STYLE_BADGES[opt.value];
+                    const isSelected = dietStyle === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setDietStyle(opt.value)}
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 text-left transition-all ${
+                          isSelected ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/30"
+                        }`}
+                      >
+                        <div>
+                          <span className="text-sm font-semibold">{opt.label}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{opt.desc}</span>
+                        </div>
+                        {isSelected && (
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${badge.bg} ${badge.text}`}>✓</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-4 pt-2 border-t border-border">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-sm">Include Protein Shakes</p>
+                    <p className="text-xs text-muted-foreground">{brand.supplementPartner.shakeProductShort}</p>
+                  </div>
+                  <Switch checked={includeShakes} onCheckedChange={setIncludeShakes} />
+                </div>
+
+                {includeShakes && (
+                  <div className="space-y-4 pl-1">
+                    <div className="space-y-2">
+                      <Label className="text-sm">Shakes Per Day</Label>
+                      <Select value={shakesPerDay} onValueChange={setShakesPerDay}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Shake — replaces protein in 1 meal</SelectItem>
+                          <SelectItem value="2">2 Shakes — replaces protein in 2 meals</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-sm">Scoops Per Shake</Label>
+                      <Select value={scoopsPerShake} onValueChange={setScoopsPerShake}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Scoop — 120 cal · 25g protein</SelectItem>
+                          <SelectItem value="1.5">1½ Scoops — 180 cal · 38g protein</SelectItem>
+                          <SelectItem value="2">2 Scoops — 240 cal · 50g protein</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[11px] text-muted-foreground pl-0.5">
+                        Women: 1 scoop · Men 165–200 lbs: 1½ · Men 200+ or bulking: 2
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {profile?.customCalories && (
+                <div className="pt-1 border-t border-border">
+                  <Link href="/custom-macros">
+                    <Button variant="ghost" size="sm" className="w-full text-muted-foreground text-xs">
+                      Using custom macros · Edit
+                    </Button>
+                  </Link>
+                </div>
+              )}
+
+              <Button
+                className="w-full h-12 font-semibold"
+                onClick={() => { setShowRebuildPanel(false); handleGenerate(); }}
+                disabled={isGenerating}
+              >
+                {isGenerating
+                  ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Building your plan…</>
+                  : <><Utensils className="w-4 h-4 mr-2" />
+                    {(nutritionPlan as any)?.calorieOverride
+                      ? `Rebuild at ${(nutritionPlan as any).calories} kcal`
+                      : "Rebuild My Plan"}
+                  </>
+                }
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Check-in override banner — visible even when a plan already exists */}
         {(nutritionPlan as any)?.calorieOverride && (
