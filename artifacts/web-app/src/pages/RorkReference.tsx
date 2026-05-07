@@ -1049,13 +1049,75 @@ function CopyButton({ targetId, content }: { targetId: string; content: string }
   );
 }
 
+function CopyAllButton() {
+  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
+
+  function handleCopy() {
+    const all = sections.map((s, i) => {
+      const isCode = s.id.startsWith("c");
+      const label = isCode ? s.id.toUpperCase() : `Section ${i + 1}`;
+      return `\n\n${"=".repeat(60)}\n${label}: ${s.title}\n${"=".repeat(60)}\n\n${s.content}`;
+    }).join("");
+
+    const doFallback = () => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = all;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        setStatus(ok ? "copied" : "error");
+      } catch {
+        setStatus("error");
+      }
+      setTimeout(() => setStatus("idle"), 3000);
+    };
+
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(all).then(() => {
+        setStatus("copied");
+        setTimeout(() => setStatus("idle"), 3000);
+      }).catch(doFallback);
+    } else {
+      doFallback();
+    }
+  }
+
+  return (
+    <button
+      onClick={handleCopy}
+      style={{
+        width: "100%",
+        padding: "16px",
+        fontSize: 16,
+        fontWeight: 700,
+        border: "none",
+        borderRadius: 12,
+        cursor: "pointer",
+        marginBottom: 24,
+        background: status === "copied" ? "#22C55E" : status === "error" ? "#f59e0b" : "#06B6D4",
+        color: "white",
+        transition: "background 0.15s",
+        boxShadow: "0 2px 8px rgba(6,182,212,0.3)",
+      }}
+    >
+      {status === "copied" ? "✓ All 10 Sections Copied — paste into Rork!" : status === "error" ? "Try again or use Ctrl+A, Ctrl+C below" : "Copy All 10 Sections at Once"}
+    </button>
+  );
+}
+
 export default function RorkReference() {
   return (
     <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", background: "#F5F9F8", minHeight: "100vh", padding: "24px 16px" }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "#06B6D4", marginBottom: 4 }}>Advanced Vitality — Rork Reference</h1>
-      <p style={{ fontSize: 13, color: "#555", marginBottom: 32 }}>
+      <p style={{ fontSize: 13, color: "#555", marginBottom: 16 }}>
         10 sections total — sections 1–5 are specs, Code A–E are backend source. Paste all 10 into Rork before building.
       </p>
+      <CopyAllButton />
 
       {sections.map((sec, i) => {
         const isCode = sec.id.startsWith("c");
