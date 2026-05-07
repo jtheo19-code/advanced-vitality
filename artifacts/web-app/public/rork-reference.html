@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Advanced Vitality — Rork Reference</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #F5F9F8; color: #1a1a1a; padding: 24px 16px; }
+  h1 { font-size: 22px; font-weight: 700; color: #06B6D4; margin-bottom: 6px; }
+  .subtitle { font-size: 14px; color: #555; margin-bottom: 32px; }
+  .section { background: white; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .section-title { font-size: 16px; font-weight: 700; color: #06B6D4; }
+  .section-desc { font-size: 12px; color: #666; margin-top: 2px; }
+  .copy-btn {
+    background: #06B6D4; color: white; border: none; border-radius: 8px;
+    padding: 8px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s, transform 0.1s; white-space: nowrap; flex-shrink: 0;
+  }
+  .copy-btn:hover { background: #0891b2; }
+  .copy-btn:active { transform: scale(0.97); }
+  .copy-btn.copied { background: #22C55E; }
+  textarea {
+    width: 100%; height: 220px; font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 11.5px; line-height: 1.6; border: 1px solid #e5e7eb; border-radius: 8px;
+    padding: 12px; resize: vertical; color: #1a1a1a; background: #f8fafc;
+    outline: none;
+  }
+  textarea:focus { border-color: #06B6D4; }
+  .tip { font-size: 12px; color: #888; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>Advanced Vitality — Rork Reference</h1>
+<p class="subtitle">5 sections. Copy each one into Rork in order, starting with Section 1.</p>
+
+<!-- SECTION 1 -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Section 1 — Overview, Branding &amp; Auth Setup</div>
+      <div class="section-desc">What you're building, colors, access code, cookie auth</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'sec1')">Copy</button>
+  </div>
+  <textarea id="sec1" readonly>
+# Advanced Vitality — Mobile App Reference (Section 1 of 5)
+# Paste all 5 sections before asking Rork to build anything.
+
+## WHAT YOU ARE BUILDING
+
+An AI-powered fitness and health mobile app called Advanced Vitality for HRT and GLP-1 patients.
+The backend API is already live and deployed. You only build the mobile UI — all data comes from the API.
+
+- App name: Advanced Vitality
+- Access code for new patients: advancedvitality123
+- Brand colors: background #F5F9F8, primary teal #06B6D4, accent green #22C55E
+- Supplement partner: NuEthix Formulations (purchased at ScoobyHealth.com, discount code SCOOBY10 saves 10%)
+- Protein shake used in meal plans: NuEthix ISO Perfect Protein
+
+## API BASE URL & AUTH
+
+Base URL: https://YOUR-DEPLOYED-DOMAIN/api
+All requests: Content-Type: application/json
+Auth method: Cookie sessions (cookie name: av.sid, httpOnly)
+
+On iOS/React Native, cookies are handled automatically by URLSession.
+If using fetch in React Native, add credentials: "include" to every request.
+
+## SESSION MANAGEMENT LOGIC
+
+On app launch:
+  → GET /api/auth/me
+  → 200: User logged in → load user + weightEntries → go to Home screen
+  → 401: Not logged in → go to Access screen
+
+After login or register:
+  → Response contains { user, weightEntries }
+  → Store user in app state
+  → plans (nutritionPlan, activeWorkout, cardioPlan, supplements) are inside user object
+  → Go to Home screen (or Onboarding for new patients)
+
+Generating a plan:
+  → POST /api/ai/nutrition (or workout, cardio, supplements)
+  → Receive plan object
+  → PUT /api/users/:userId with { nutritionPlan: plan } to save it
+  → Update local state
+
+Check-in approved adjustment:
+  → POST /api/check-in/apply-adjustment
+  → Server saves new macros/plan to DB automatically
+  → Locally update user.nutritionPlan or user.cardioPlan with the returned data
+  → Set calorieOverride: true on nutritionPlan if nutrition adjustment
+  → Navigate to Nutrition screen, show amber banner
+
+Logout:
+  → POST /api/auth/logout
+  → Clear all local state
+  → Navigate to Access screen
+
+## USER FLOW
+
+App Launch → GET /api/auth/me
+  200 → Home Screen
+  401 → Access Screen
+           New Patient tab:
+             Enter access code → POST /api/auth/validate-code
+             6-step onboarding → POST /api/auth/register → Home Screen
+           Returning Patient tab:
+             Username + Password → POST /api/auth/login → Home Screen
+  </textarea>
+  <p class="tip">Paste this into Rork first, then continue with sections 2–5.</p>
+</div>
+
+<!-- SECTION 2 -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Section 2 — Database Schema &amp; Data Models</div>
+      <div class="section-desc">All JSON shapes for User, NutritionPlan, Workout, Cardio, Supplements, WeightEntry</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'sec2')">Copy</button>
+  </div>
+  <textarea id="sec2" readonly>
+# Advanced Vitality — Mobile App Reference (Section 2 of 5)
+
+## DATABASE SCHEMA
+
+users table:
+  id               TEXT PRIMARY KEY      -- "user_1234567890_abc1234"
+  username         TEXT UNIQUE           -- lowercase, min 3 chars
+  password_hash    TEXT
+  name             TEXT NOT NULL
+  age              INTEGER NOT NULL
+  sex              TEXT NOT NULL         -- "male" | "female"
+  weight_lbs       NUMERIC NOT NULL
+  height_ft        INTEGER NOT NULL
+  height_in        INTEGER NOT NULL
+  body_fat_percent NUMERIC NOT NULL
+  goal             TEXT NOT NULL         -- "lose_fat" | "build_muscle" | "maintain" | "recomp"
+  activity_level   TEXT NOT NULL         -- "sedentary" | "light" | "moderate" | "active" | "very_active"
+  equipment        TEXT                  -- "full_gym" | "home_gym" | "bodyweight"
+  bio              TEXT
+  avatar_uri       TEXT
+  is_premium       BOOLEAN DEFAULT false
+  nutrition_plan   JSONB
+  cardio_plan      JSONB
+  active_workout   JSONB
+  supplements      JSONB
+  created_at       TIMESTAMP
+  updated_at       TIMESTAMP
+
+weight_entries table:
+  id          SERIAL PRIMARY KEY
+  user_id     TEXT NOT NULL
+  date        TEXT NOT NULL             -- "2026-05-05" (ISO date)
+  weight_lbs  NUMERIC NOT NULL
+  notes       TEXT
+  created_at  TIMESTAMP
+
+## DATA MODEL SHAPES (JSON)
+
+### User object (returned from login/register/me — never includes password_hash)
+{
+  "id": "user_1234567890_abc1234",
+  "username": "jtheo19",
+  "name": "John",
+  "age": 35,
+  "sex": "male",
+  "weightLbs": "185.0",       // NOTE: returned as string, use parseFloat() before math
+  "heightFt": 5,
+  "heightIn": 11,
+  "bodyFatPercent": "18.0",   // NOTE: returned as string
+  "goal": "lose_fat",
+  "activityLevel": "moderate",
+  "equipment": "full_gym",
+  "bio": null,
+  "avatarUri": null,
+  "isPremium": true,
+  "nutritionPlan": { ...NutritionPlan },
+  "cardioPlan": { ...CardioPlan },
+  "activeWorkout": { ...WorkoutPlan },
+  "supplements": { ...Supplements },
+  "createdAt": "2026-05-01T00:00:00.000Z",
+  "updatedAt": "2026-05-05T00:00:00.000Z"
+}
+
+### NutritionPlan
+{
+  "calories": 2040,
+  "protein": 158,
+  "carbs": 200,
+  "fat": 70,
+  "tdee": 2550,
+  "deficit": -510,
+  "calorieOverride": true,   // true = check-in adjusted calories, show amber banner
+  "meals": [
+    {
+      "name": "Breakfast",
+      "time": "7:00 AM",
+      "calories": 510,
+      "protein": 42,
+      "carbs": 48,
+      "fat": 16,
+      "isShake": false,
+      "foods": [
+        { "item": "Scrambled eggs", "portion": "3 large eggs (150g)", "calories": 220, "protein": 18, "carbs": 2, "fat": 16 },
+        { "item": "Whole grain toast", "portion": "2 slices (60g)", "calories": 160, "protein": 6, "carbs": 30, "fat": 2 }
+      ],
+      "microbiomeTip": "Greek yogurt feeds beneficial gut bacteria"
+    }
+  ],
+  "notes": ["Drink 1 gallon of water daily"]
+}
+
+### WorkoutPlan
+{
+  "name": "4-Day Upper/Lower Split",
+  "description": "Designed for fat loss with muscle preservation",
+  "daysPerWeek": 4,
+  "durationWeeks": 8,
+  "days": [
+    {
+      "day": "Day 1",
+      "name": "Upper Body",
+      "focus": "chest, shoulders, triceps",
+      "exercises": [
+        { "name": "Bench Press", "sets": 4, "reps": "8-10", "rest": "90s", "notes": "Keep elbows at 45 degrees" }
+      ]
+    }
+  ],
+  "tips": ["Progressive overload each week"]
+}
+
+### CardioPlan
+{
+  "weeklyPlan": [
+    { "day": "Monday", "type": "HIIT Sprint Intervals", "duration": "25 minutes", "intensity": "90-100% max HR", "description": "30s sprint, 90s walk x8", "caloriesBurned": 280 }
+  ],
+  "stepGoal": 9000,
+  "weeklyCardioMinutes": 150,
+  "estimatedWeeklyCaloriesBurned": 900,
+  "hiitProtocol": { "work": "30 seconds", "rest": "90 seconds", "rounds": 8, "exercises": ["Sprint", "Bike sprint"] },
+  "tips": ["Stay hydrated"],
+  "notes": "Mixed HIIT + LISS plan"
+}
+
+### Supplements
+{
+  "supplements": [
+    {
+      "name": "Thyro-Boost by NuEthix",
+      "dosage": "2 capsules/day",
+      "timing": "Morning with food",
+      "benefit": "Supports thyroid to prevent metabolic slowdown. Critical for GLP-1 patients.",
+      "priority": "essential",    // "essential" | "recommended" | "optional"
+      "brand": "NuEthix",
+      "url": "https://www.scoobyhealth.com/products/thyro-boost"
+    }
+  ],
+  "notes": ["Take fat-soluble supplements with your largest meal"],
+  "disclaimer": "These are general recommendations. Always consult your healthcare provider."
+}
+
+### WeightEntry
+{
+  "id": 1,
+  "userId": "user_1234567890_abc1234",
+  "date": "2026-05-05",
+  "weightLbs": "179.0",
+  "notes": "Morning, before food",
+  "createdAt": "2026-05-05T08:00:00.000Z"
+}
+  </textarea>
+</div>
+
+<!-- SECTION 3 -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Section 3 — Auth &amp; User API Endpoints</div>
+      <div class="section-desc">Login, register, logout, profile update, weight entries</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'sec3')">Copy</button>
+  </div>
+  <textarea id="sec3" readonly>
+# Advanced Vitality — Mobile App Reference (Section 3 of 5)
+
+## AUTH ENDPOINTS
+
+### POST /api/auth/validate-code
+Request:  { "code": "advancedvitality123" }
+200:      { "valid": true }
+400:      { "error": "Invalid access code" }
+
+### POST /api/auth/register
+Request:
+{
+  "username": "jtheo19",
+  "password": "mypassword",
+  "profile": {
+    "name": "John",
+    "age": 35,
+    "sex": "male",
+    "weightLbs": 185,
+    "heightFt": 5,
+    "heightIn": 11,
+    "bodyFatPercent": 18,
+    "goal": "lose_fat",
+    "activityLevel": "moderate",
+    "equipment": "full_gym"
+  }
+}
+200: { "user": { ...UserObject }, "weightEntries": [] }
+400: { "error": "Username must be at least 3 characters" }
+400: { "error": "Password must be at least 6 characters" }
+400: { "error": "Username already taken" }
+Sets session cookie av.sid. User is now logged in.
+
+### POST /api/auth/login
+Request:  { "username": "jtheo19", "password": "mypassword" }
+200:      { "user": { ...UserObject }, "weightEntries": [ ...WeightEntry ] }
+401:      { "error": "Invalid username or password" }
+Sets session cookie av.sid.
+
+### GET /api/auth/me
+Call this on every app launch to check if still logged in.
+200: { "user": { ...UserObject }, "weightEntries": [ ...WeightEntry ] }
+401: { "error": "Not authenticated" }
+
+### POST /api/auth/logout
+200: { "ok": true }
+Clears cookie. Navigate to Access screen after.
+
+## USER ENDPOINTS
+
+### PUT /api/users/:userId
+Update any user fields. Also used to save AI-generated plans back to the server.
+Request (any subset):
+  { "name": "John T", "weightLbs": 182 }
+  { "nutritionPlan": { ...NutritionPlan } }
+  { "activeWorkout": { ...WorkoutPlan } }
+  { "cardioPlan": { ...CardioPlan } }
+  { "supplements": { ...Supplements } }
+  { "bio": "Love hiking" }
+  { "avatarUri": "data:image/jpeg;base64,..." }
+Note: passwordHash and username are always ignored even if sent.
+200: { ...UserObject }
+
+## WEIGHT ENTRY ENDPOINTS
+
+### GET /api/users/:userId/weight-entries
+200: [ ...WeightEntry ] (sorted oldest to newest)
+
+### POST /api/users/:userId/weight-entries
+Request: { "date": "2026-05-05", "weightLbs": 179.2, "notes": "Morning" }
+200:     { ...WeightEntry }
+
+### DELETE /api/users/:userId/weight-entries/:entryId
+200: { "ok": true }
+  </textarea>
+</div>
+
+<!-- SECTION 4 -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Section 4 — AI &amp; Check-In Endpoints</div>
+      <div class="section-desc">Generate nutrition/workout/cardio/supplement plans, weekly check-in logic</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'sec4')">Copy</button>
+  </div>
+  <textarea id="sec4" readonly>
+# Advanced Vitality — Mobile App Reference (Section 4 of 5)
+
+## AI ENDPOINTS
+All AI routes call OpenAI and take 5-15 seconds. Always show a loading spinner.
+After receiving a plan, save it via PUT /api/users/:userId.
+
+### POST /api/ai/nutrition
+Request:
+{
+  "age": 35, "sex": "male", "weightLbs": 185,
+  "heightFt": 5, "heightIn": 11, "bodyFatPercent": 18,
+  "goal": "lose_fat",
+  "activityLevel": "moderate",
+  "mealsPerDay": 4,
+  "dietStyle": "balanced",
+  "includeShakes": true,
+  "shakesPerDay": 1,
+  "scoopsPerShake": "1.5",
+  // OPTIONAL — only send when rebuilding after a check-in adjustment:
+  "customCalories": 1940,
+  "customProtein": 158,
+  "customCarbs": 180,
+  "customFat": 65
+}
+200: { ...NutritionPlan }
+mealsPerDay: 3 | 4 | 5
+dietStyle: "balanced" | "low_carb" | "low_fat" | "ketogenic" | "plant_based"
+goal: "lose_fat" | "build_muscle" | "maintain" | "recomp"
+activityLevel: "sedentary" | "light" | "moderate" | "active" | "very_active"
+scoopsPerShake: "1" | "1.5" | "2"
+
+### POST /api/ai/nutrition/refresh-meals
+Get a brand-new set of meals with different foods (same macros). For daily variety.
+Request:
+{
+  "calories": 2040, "protein": 158, "carbs": 200, "fat": 70,
+  "goal": "lose_fat", "age": 35, "sex": "male", "mealsPerDay": 4,
+  "avoidFoods": ["chicken breast", "oatmeal"],
+  "preferFoods": ["salmon", "sweet potato"]
+}
+200: { "meals": [...], "totalCalories": 2040, "totalProtein": 158, "totalCarbs": 200, "totalFat": 70, "varietyNote": "..." }
+
+### POST /api/ai/nutrition/regenerate-meal
+Regenerate one meal (food swap).
+Request:
+{
+  "mealName": "Lunch", "mealTime": "12:30 PM",
+  "targetCalories": 540, "targetProtein": 45, "targetCarbs": 55, "targetFat": 18,
+  "goal": "lose_fat",
+  "preferredProtein": "salmon",     // optional
+  "preferredCarbs": "rice",          // optional
+  "preferredFats": "avocado",        // optional
+  "preferredVegetables": ["broccoli"],  // optional
+  "removedItems": ["chicken breast"] // optional — foods to never use
+}
+200: { ...MealObject }
+
+### POST /api/ai/workout
+Request:
+{ "age": 35, "sex": "male", "weightLbs": 185, "bodyFatPercent": 18,
+  "goal": "lose_fat", "activityLevel": "moderate", "daysPerWeek": 4, "equipment": "full_gym" }
+200: { ...WorkoutPlan }
+equipment: "full_gym" | "home_gym" | "bodyweight"
+daysPerWeek: 3 | 4 | 5 | 6
+
+### POST /api/ai/cardio
+Request:
+{ "goal": "lose_fat", "sex": "male", "age": 35, "weightLbs": 185,
+  "activityLevel": "moderate", "daysPerWeek": 3, "cardioType": "mixed" }
+200: { ...CardioPlan }
+cardioType: "steps" | "zone2" | "liss" | "mixed" | "hiit"
+  steps = daily step goals only, no structured cardio
+  zone2 = 60-70% max HR steady state, 40-60 min sessions
+  liss  = low intensity steady state walks/bike/elliptical
+  mixed = alternates HIIT (2x/week max) + LISS sessions
+  hiit  = high intensity intervals, 2-3 days/week
+
+### POST /api/ai/supplements
+Request:
+{ "goal": "lose_fat", "sex": "male", "age": 35, "bodyFatPercent": 18, "activityLevel": "moderate" }
+200: { ...Supplements }
+
+### POST /api/ai/analyze-labs (Server-Sent Events — streaming)
+Request: { "labText": "Testosterone: 650 ng/dL...", "labType": "hormone panel", "goal": "lose_fat", "age": 35, "sex": "male" }
+Use an SSE/EventSource client — NOT regular fetch.
+SSE events:
+  { "type": "progress" }           -- keep-alive during processing
+  { "type": "result", "data": {    -- final result
+      "markers": [ { "name": "...", "value": "...", "unit": "...", "referenceRange": "...", "status": "normal", "interpretation": "..." } ],
+      "summary": "...", "recommendations": [...], "urgentFlags": [...], "disclaimer": "..."
+  }}
+  { "type": "error", "error": "..." }
+status: "normal" | "low" | "high" | "critical_low" | "critical_high"
+
+## CHECK-IN ENDPOINTS
+
+### POST /api/check-in
+Request:
+{
+  "userId": "user_1234567890_abc1234",
+  "goal": "lose_fat",
+  "mealAdherence": 90,       // 0-100
+  "cardioAdherence": 85,     // 0-100
+  "trainingAdherence": 90,   // 0-100
+  "stepsAdherence": 80,      // 0-100
+  "clothesFit": "looser",    // "much_looser"|"looser"|"same"|"tighter"|"much_tighter"
+  "lookLeaner": "yes",       // "yes"|"no"|"unsure"
+  "waistTrend": "smaller",   // "smaller"|"same"|"larger"
+  "hunger": "satisfied",     // "satisfied"|"slightly_hungry"|"very_hungry"
+  "energy": "high",          // "high"|"moderate"|"low"|"very_low"
+  "sleepQuality": "good",    // "great"|"good"|"poor"|"terrible"
+  "stress": "low",           // "low"|"moderate"|"high"|"very_high"
+  "digestion": "normal",     // "normal"|"sluggish"|"bloated"|"issues"
+  "bloating": "none",        // "none"|"mild"|"moderate"|"severe"
+  "waterRetention": "none",  // "none"|"mild"|"moderate"|"significant"
+  "trainingPerformance": "improving",  // "improving"|"maintaining"|"declining"
+  "symptomsReported": "none"           // "none"|"fatigue"|"soreness"|"mood_changes"|"other"
+}
+201: {
+  "action": "adjust_diet",
+  "reason": "Weight trending up despite good adherence",
+  "recommendation": "Reduce calories by 100 kcal/day",
+  "calorieDelta": -100,
+  "cardioSessionsDelta": 1,
+  "coachReviewNeeded": false,
+  "isActionable": true,
+  "weightTrend": { "direction": "up", "avgWeeklyChange": 0.4, "dataPoints": 4 },
+  "checkInId": 42,
+  "date": "2026-05-05"
+}
+action: "hold" | "adjust_diet" | "adjust_cardio" | "adjust_diet_or_cardio" | "adherence_focus" | "coach_review"
+IMPORTANT: Only show Approve/Reject buttons when action is NOT "hold" or "adherence_focus"
+IMPORTANT: Adherence must average >= 85% to trigger diet/cardio adjustments
+
+### POST /api/check-in/apply-adjustment
+For nutrition:
+{
+  "adjustmentType": "nutrition",
+  "userId": "user_1234567890_abc1234",
+  "currentCalories": 2040, "calorieDelta": -100,
+  "currentProtein": 158, "currentCarbs": 200, "currentFat": 70
+}
+200: { "calories": 1940, "protein": 158, "carbs": 185, "fat": 68 }
+Server saves to DB automatically. Set calorieOverride: true locally.
+
+For cardio:
+{
+  "adjustmentType": "cardio",
+  "userId": "user_1234567890_abc1234",
+  "currentSessionsPerWeek": 3, "cardioSessionsDelta": 1,
+  "cardioType": "mixed", "goal": "lose_fat",
+  "sex": "male", "age": 35, "weightLbs": 185, "activityLevel": "moderate"
+}
+200: { ...new CardioPlan }
+Server saves to DB automatically.
+
+### GET /api/check-in/history?userId=:userId
+200: [ last 12 check-ins, newest first ]
+  </textarea>
+</div>
+
+<!-- SECTION 5 -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Section 5 — All Screens &amp; Important Notes</div>
+      <div class="section-desc">Every screen spec + supplement catalog + gotchas</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'sec5')">Copy</button>
+  </div>
+  <textarea id="sec5" readonly>
+# Advanced Vitality — Mobile App Reference (Section 5 of 5)
+
+## APP SCREENS (11 total)
+
+### Screen 1: Access (launch screen — shown when not logged in)
+Two tabs:
+NEW PATIENT tab:
+  - Text field: "Enter access code"
+  - Button: "Continue"
+  - On submit: POST /api/auth/validate-code with { code: input }
+  - On success: navigate to Onboarding
+  - On error: show error message
+
+RETURNING PATIENT tab:
+  - Text field: Username
+  - Secure field: Password
+  - Button: "Sign In"
+  - On submit: POST /api/auth/login
+  - On success: navigate to Home
+  - On error: show "Invalid username or password"
+
+### Screen 2: Onboarding (6 steps — new patients only)
+Step 1 — Name: full name text field
+Step 2 — Body Stats: weight lbs, height ft+in, body fat % (optional)
+Step 3 — Goal picker:
+  Lose Fat (lose_fat) | Build Muscle (build_muscle) | Maintain (maintain) | Body Recomp (recomp)
+Step 4 — Activity Level picker:
+  Sedentary (sedentary) | Lightly Active (light) | Moderately Active (moderate) | Active (active) | Very Active (very_active)
+Step 5 — Equipment picker:
+  Full Gym (full_gym) | Home Gym (home_gym) | Bodyweight Only (bodyweight)
+Step 6 — Create Account:
+  - Username (min 3 chars), Password (min 6 chars), Confirm Password
+  - Button: "Create My Account"
+  - POST /api/auth/register with all collected data
+  - On success: navigate to Home
+
+### Screen 3: Home (main dashboard)
+- "Good morning, [name]" header with avatar
+- Today's calorie target card (from nutritionPlan.calories)
+- Current weight + goal weight card
+- Quick-action cards navigating to all other screens
+
+### Screen 4: Nutrition
+IF no plan: setup card with meals/day (3|4|5), diet style, shakes toggle, scoops → "Generate Plan" → POST /api/ai/nutrition → save
+IF calorieOverride=true: amber banner "Check-In Adjustment Active — target is X kcal"
+  + "Rebuild at X kcal" button (POST ai/nutrition with customCalories)
+  + "Reset to original calories" link (remove calorieOverride flag)
+Plan view:
+  - Daily macro progress bars (calories, protein, carbs, fat)
+  - Meal list: name, time, total calories — tap to expand food list
+  - Each food: name, portion, macros — tap to swap food (POST ai/nutrition/regenerate-meal)
+  - Gear icon → collapsible rebuild settings panel → Rebuild button
+  - "Refresh All Meals" button → POST /api/ai/nutrition/refresh-meals
+
+### Screen 5: Workouts
+IF no plan: setup (days/week, equipment) → Generate → POST /api/ai/workout → save
+Plan view:
+  - Program name, description, days/week, duration
+  - Workout days list → tap to see exercise list (sets, reps, rest, form notes)
+  - "Regenerate Program" button
+
+### Screen 6: Cardio
+IF no plan: setup (days/week, cardio type) → Generate → POST /api/ai/cardio → save
+Plan view:
+  - Daily step goal badge
+  - Weekly session cards: day, type, duration, intensity, description, cals burned
+  - HIIT protocol card (if hiitProtocol is not null)
+  - Weekly stats, tips
+  - "Regenerate Plan" button
+
+### Screen 7: Progress
+- Line chart of weight entries (date vs weight lbs)
+- "Log Weight" button → date picker + weight input + notes → POST /api/users/:id/weight-entries
+- Weight entry list with delete buttons → DELETE /api/users/:id/weight-entries/:id
+- Progress photos grid: local device storage only
+  - Camera/library picker to add photos
+  - Long-press to delete
+  - "AI Compare" button (only if 2+ photos at least 3 weeks apart) → POST /api/ai/compare-photos
+
+### Screen 8: Supplements
+IF no plan: "Get My Supplement Plan" → POST /api/ai/supplements → save via PUT /api/users/:id
+Plan view:
+  - Sections: Essential → Recommended → Optional
+  - Each supplement: name, brand, dosage, timing, benefit, priority badge
+  - "Buy at ScoobyHealth.com" button → opens supplement URL
+  - "Use code SCOOBY10 for 10% off" banner
+  - Disclaimer at bottom
+  - "Regenerate" button
+
+### Screen 9: Weekly Check-In (3 steps)
+Step 1 — Adherence (4 sliders 0-100%):
+  Meal Plan | Cardio | Weight Training | Step Goal
+  Show numeric % value on each. Note: "85%+ average required to trigger adjustments"
+
+Step 2 — Body Changes (pickers):
+  Clothes fit, Looking leaner, Waist trend
+  Hunger, Energy, Sleep quality, Stress, Digestion, Bloating, Water retention, Training performance, Symptoms
+
+Step 3 — Results:
+  POST /api/check-in → show result card
+  If action = adjust_diet or adjust_cardio or adjust_diet_or_cardio:
+    Green Approve button → POST /api/check-in/apply-adjustment → navigate to Nutrition/Cardio
+    Red Reject button → dismiss
+  If action = hold or adherence_focus:
+    Show info card only — no approve/reject buttons
+
+### Screen 10: Lab Analyzer
+- Text area: paste lab report text
+- Dropdown: hormone panel | metabolic panel | lipid panel | CBC | thyroid panel | other
+- Button: "Analyze Labs"
+- SSE stream from POST /api/ai/analyze-labs (use EventSource or SSE library)
+- Loading: "Analyzing your labs..." spinner
+- Results: summary, markers list with status badges, urgent flags, recommendations, disclaimer
+- Status badge colors: normal=green, low=yellow, high=orange, critical_low/high=red
+
+### Screen 11: More / Settings
+- Avatar (tap to change), Name, @username
+- Profile stats: age, weight, height, goal, activity, equipment
+- "Edit Profile" → update form → PUT /api/users/:userId
+- Check-In History → GET /api/check-in/history?userId=...
+- "Sign Out" → POST /api/auth/logout → navigate to Access screen
+
+## NUETHIX SUPPLEMENT CATALOG (ScoobyHealth.com — use code SCOOBY10 for 10% off)
+1.  Thyro-Boost — https://www.scoobyhealth.com/products/thyro-boost — Fat loss/GLP-1 ESSENTIAL
+2.  Liposomal L-Carnitine — https://www.scoobyhealth.com/products/liposomal-l-carnitine — Fat burning ESSENTIAL
+3.  Nu-Creatine — https://www.scoobyhealth.com/products/nu-creatine — Muscle building ESSENTIAL
+4.  Nu-D3 + K2 — https://www.scoobyhealth.com/products/nu-d3-k2-and-reishi — All patients foundational
+5.  Nu-Glutamine — https://www.scoobyhealth.com/products/nu-glutamine — Recovery, gut health
+6.  GDA-MAX Pro — https://www.scoobyhealth.com/products/gda-max-pro — Blood sugar, insulin sensitivity
+7.  Ashwagandha KSM-66 — https://www.scoobyhealth.com/products/ashwaganda-ksm-66 — Cortisol, stress
+8.  Herbal Adrena+ — https://www.scoobyhealth.com/products/herbal-adrena — Adrenal support
+9.  Prosorb+ Magnesium — https://www.scoobyhealth.com/products/prosorb-magnesium-flavored — Sleep, recovery
+10. Fatty Acids Pro — https://www.scoobyhealth.com/products/fatty-acids-pro — Omega-3, inflammation
+11. Medipure DS — https://www.scoobyhealth.com/products/medipure — Liver, digestion
+12. DHEA Capsules — https://www.scoobyhealth.com/products/dhea-capsules — HRT patients 35+
+13. Estro-Cort — https://www.scoobyhealth.com/products/estro-cort — Female HRT, estrogen balance
+14. Nu-Woman — https://www.scoobyhealth.com/products/nu-woman — Perimenopause/menopause
+15. Cort-Eaze — https://www.scoobyhealth.com/products/cort-eaze — Cortisol, mood
+16. Bloat-Eaze Pro — https://www.scoobyhealth.com/products/bloat-eaze-pro — Gut lining, bloating
+17. Nu-Multi — https://www.scoobyhealth.com/products/nu-multi — Multivitamin
+18. Flora-Protect — https://www.scoobyhealth.com/products/flora-protect — Probiotic, gut microbiome
+19. NU-LYTES — https://www.scoobyhealth.com/products/essential-energy-bcaa-eaa-keto-salts-copy — Electrolytes
+
+## IMPORTANT NOTES FOR RORK
+
+1. EVERY request needs credentials: "include" so cookies are sent automatically.
+2. Plans live on the server — read user.nutritionPlan, user.activeWorkout, user.cardioPlan, user.supplements from the login/me response. Cache locally but always refresh on launch.
+3. After generating any AI plan, save it: PUT /api/users/:userId with the plan as a field.
+4. After a check-in nutrition adjustment, set calorieOverride: true locally so the amber banner shows.
+5. AI endpoints take 5-15 seconds — always show a loading spinner while waiting.
+6. Progress photos are stored on the device only (not uploaded to the server).
+7. The /api/ai/analyze-labs endpoint uses SSE — use EventSource, not fetch.
+8. Username is always stored lowercase — normalize to lowercase before register/login.
+9. weightLbs and bodyFatPercent are returned as strings from the API — use parseFloat() before doing math.
+  </textarea>
+</div>
+
+<script>
+function copySection(btn, id) {
+  const el = document.getElementById(id);
+  el.select();
+  el.setSelectionRange(0, 99999);
+  navigator.clipboard.writeText(el.value.trim()).then(() => {
+    btn.textContent = "Copied!";
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.textContent = "Copy";
+      btn.classList.remove("copied");
+    }, 2000);
+  }).catch(() => {
+    document.execCommand("copy");
+    btn.textContent = "Copied!";
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.textContent = "Copy";
+      btn.classList.remove("copied");
+    }, 2000);
+  });
+}
+</script>
+
+</body>
+</html>
