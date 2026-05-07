@@ -875,6 +875,228 @@ Step 3 — Results:
 //   engineSignal: "improving"|"stalled"|"regressing"`,
   },
   {
+    id: "cJ",
+    title: "Code J — Nutrition Screen (full logic)",
+    desc: "Setup, calorie override banner, meal expand/collapse, food scan, meal swap dialog, eaten tracking, refresh/rebalance",
+    content: `// SOURCE: artifacts/web-app/src/pages/Nutrition.tsx
+
+// ── SETUP STATE (defaults) ──
+// mealsPerDay:   "3"          // "3" | "4" | "5"
+// includeShakes: false
+// shakesPerDay:  "1"          // always "1" for now
+// scoopsPerShake: auto from suggestScoops():
+//   female → "1"
+//   male + build_muscle OR weightLbs >= 200 → "2"
+//   male + weightLbs >= 165 → "1.5"
+//   else → "1"
+// dietStyle: "balanced"       // see options below
+// showRebuildPanel: false      // gear icon in header toggles this
+
+// SCOOP MACROS (NuEthix ISO Perfect Protein):
+//   "1"  → 120 cal, 25g protein, 2g carbs, 2g fat
+//   "1.5"→ 180 cal, 38g protein, 3g carbs, 3g fat
+//   "2"  → 240 cal, 50g protein, 4g carbs, 4g fat
+
+// DIET STYLE OPTIONS:
+//   balanced    → "Variety of proteins, carbs & fats"
+//   low_carb    → "≤100g carbs · fat fills rest"
+//   low_fat     → "≤18% calories from fat"
+//   ketogenic   → "~5% carbs · 70% fat"
+//   plant_based → "No meat, dairy, or eggs"
+
+// ── EMPTY STATE (nutritionPlan === null) ──
+// Setup card with:
+//   Meals/day selector (3 | 4 | 5)
+//   Diet style selector (5 options above)
+//   Include Protein Shakes toggle
+//   If toggle on: scoop selector (1 | 1.5 | 2) + live macro preview
+//   "Generate Plan" button → handleGenerate()
+
+// ── handleGenerate / runGenerate ──
+// Checks nutritionPlan.calorieOverride flag first:
+//   If calorieOverride=true → pass customCalories/Protein/Carbs/Fat to API
+//   (rebuilds at adjusted targets, NOT original TDEE)
+// POST /api/ai/nutrition with full profile + config
+// On success: setNutritionPlan({ ...data, calorieOverride: true if had override })
+//             setDailyMealPlan(data)
+//             setActivePlanConfig(cfg)
+
+// ── CALORIE OVERRIDE AMBER BANNER ──
+// Shown when nutritionPlan.calorieOverride === true
+// Content: "Check-In Adjustment Active — your target is X kcal"
+// Two actions:
+//   "Rebuild at X kcal" button → runGenerate(activePlanConfig) with override macros
+//   "Reset to original calories" link → handleResetOverride()
+//
+// handleResetOverride():
+//   Removes calorieOverride flag from plan
+//   Recalculates: plan.calories = plan.tdee + plan.deficit
+//   Calls setNutritionPlan(plan)
+//   Toast: "Calorie target reset — restored to X kcal target"
+
+// ── PLAN VIEW HEADER ──
+// Title: "Your Nutrition Plan"
+// Right side: gear icon (⚙) → toggles showRebuildPanel
+// If showRebuildPanel:
+//   Shows inline rebuild settings (same mealsPerDay/dietStyle/shakes pickers)
+//   "Rebuild Plan" button → runGenerate(new config)
+
+// ── MACRO SUMMARY BARS (4 bars) ──
+// Calories  → teal    (#06B6D4)
+// Protein   → green   (#22C55E)
+// Carbs     → amber   (#F59E0B)
+// Fat       → rose    (#F43F5E)
+// Each bar: label | value | colored progress bar (fill = value/target %)
+
+// ── MEALS LIST ──
+// Each meal card:
+//   Header row: meal name + time + total cal (tap to expand/collapse)
+//   If expanded: foods list + microbiomeTip
+//   Each food: item name | portion | cal | P/C/F macros
+//   Tap food item → opens meal swap dialog (regenTarget)
+//   Eat checkbox at top-right of card:
+//     Mark eaten → stored in localStorage @av/eatenMeals_YYYY-MM-DD
+//     Eaten meals get opacity-60 styling
+
+// ── MEAL SWAP DIALOG ──
+// Opens when user taps a food item in a meal
+// Shows 4 SwapSlot inputs (pre-filled from meal's existing foods):
+//   Protein slot, Carbs slot, Fat slot, 2x Veggie slots
+// Each slot: text input (optional) + "Remove" button
+// "Remove" marks item as REMOVED → AI increases other portions instead
+// "Regenerate This Meal" button:
+//   POST /api/ai/nutrition/regenerate-meal with:
+//   { mealName, mealTime, targetCalories/Protein/Carbs/Fat (from original meal),
+//     preferredProtein, preferredCarbs, preferredFats,
+//     preferredVegetables: string[],
+//     removedItems: string[] }
+//   Replaces only that one meal in dailyMealPlan.meals[index]
+
+// ── FOOD SCANNER ──
+// Camera icon in header → triggers file input (image/*)
+// handleScanPhoto: reads file as base64 → POST /api/ai/scan-food { imageBase64 }
+// Shows scan result: items list + totals
+// "Replace which meal?" dropdown → select meal index
+// "Apply & Rebalance" button → handleReplaceMeal():
+//   Replaces selected meal with scanned data
+//   Then POST /api/ai/rebalance-meals with:
+//     { dailyTargets, lockedMeals: [scannedMeal], mealsToRebalance: remainingMeals, profile }
+//   Updates remaining meals in dailyMealPlan
+//   If it was the last meal: shows end-of-day toast with cal diff vs target
+
+// ── REFRESH ALL MEALS BUTTON ──
+// handleRefreshMeals():
+//   POST /api/ai/nutrition/refresh-meals with:
+//     { calories, protein, carbs, fat, goal, age, sex, mealsPerDay,
+//       avoidFoods: last 15 foods from current dailyMealPlan (for variety) }
+//   Updates dailyMealPlan with new meals (same macro targets, different foods)`,
+  },
+  {
+    id: "cK",
+    title: "Code K — Progress Screen",
+    desc: "Log weight form, photo upload, collapsible photo guide, 2-col grid, delete, AI Ready badge, 21-day eligibility check",
+    content: `// SOURCE: artifacts/web-app/src/pages/Progress.tsx
+
+// ── LOG WEIGHT SECTION ──
+// Input (number, step 0.1) + "Log" button
+// handleLogWeight: addWeightEntry({ id: uuid, date: new Date().toISOString(), weightLbs: Number(weight) })
+// Shows latest weight in header of card
+// "View Full History" link → /weight-history (shows full chart + all entries)
+
+// ── PHOTOS SECTION ──
+// Header: "Photos" + "AI Ready" badge (only if hasEligiblePair)
+// "Add Photo" button → triggers hidden file input (accept="image/*")
+// handlePhotoUpload: reads file as base64 DataURL → addProgressPhoto(...)
+//   { id: uuid, date: new Date().toISOString(), dataUrl: base64, weightLbs: weightEntries[0]?.weightLbs }
+
+// AI ELIGIBLE CHECK (hasEligiblePair):
+//   Need 2+ photos where newest and at least one other are >= 21 days apart
+//   If eligible: show "AI Ready" teal badge + info card:
+//     "Your photos are far enough apart — run it from the Check-In page"
+//     This is intentional: photo comparison runs from Check-In, NOT Progress
+
+// ── PHOTO GUIDE (collapsible) ──
+// Teal bordered card, starts open if no photos yet
+// 6 rules: Morning only, Same spot, Even lighting, Same clothing, Three angles, Every 4 weeks
+// "Why this matters" amber warning box inside
+// Chevron up/down toggles guide visibility
+
+// ── PHOTO GRID ──
+// 2-column grid, aspect-ratio 3:4 per card
+// Each card:
+//   <img src={photo.dataUrl} object-cover />
+//   Bottom gradient overlay: date + weight at time
+//   Delete button (top-right, trash icon): appears on hover/tap
+//   → deleteProgressPhoto(photo.id)
+// Empty state: camera icon + "No photos yet" + "Upload First Photo" button
+
+// ── DATA FLOW ──
+// progressPhotos: comes from AppContext
+//   On web: stored in localStorage (@av/progressPhotos) as base64
+//   On mobile: store in AsyncStorage OR send to POST /api/progress/photos
+//     { userId, date, photoUri: base64, label? }
+// addProgressPhoto / deleteProgressPhoto update both local state + server
+// weightEntries: array from server (GET /api/users/:id/weight-entries)
+//   Sorted newest first in UI (reverse the array for display)
+//   weightLbs is a STRING from server → parseFloat() before display
+
+// IMPORTANT FOR MOBILE:
+//   Use expo-image-picker or react-native-image-picker for photo selection
+//   Convert to base64 and POST to /api/progress/photos
+//   Store photoUri as base64 data URI in DB
+//   Display grid with FlatList (2 columns), AspectRatio 3:4
+//   Long-press to delete (not hover)`,
+  },
+  {
+    id: "cL",
+    title: "Code L — More / Settings Screen",
+    desc: "Avatar initial, name, @username, goal badge, menu links list, Sign Out button",
+    content: `// SOURCE: artifacts/web-app/src/pages/More.tsx
+// This is the "More" tab — the 5th bottom tab. Acts as a settings/hub screen.
+
+// ── HEADER ──
+// App logo centered at top
+// Avatar circle: first letter of profile.name, uppercase, in teal circle
+// Name: profile.name (large bold)
+// @username: profile.username shown as "@username" (smaller muted text)
+// Goal badge (tappable → /profile):
+//   lose_fat     → orange bg (#FED7AA), orange text
+//   build_muscle → blue bg  (#DBEAFE), blue text
+//   maintain     → green bg (#DCFCE7), green text
+//   recomp       → purple bg (#F3E8FF), purple text
+//   Shows: target icon + goal label + "· Change" link
+// Premium badge: green dot (animated pulse) + "Premium" or "Standard Access"
+
+// ── MENU LINKS ──
+// Each item: icon (colored square) + title + subtitle + chevron-right
+// ORDER:
+//   My Profile        → /profile    (blue icon)   "Goal, body stats & activity level"
+//   Weekly Check-In   → /check-in   (green icon)  "Log weight, energy & sleep"
+//   Supplement Stack  → /supplements (blue icon)  "Your personalized stack"
+//   Lab Analyzer      → /labs       (purple icon)  "Upload & interpret bloodwork"
+//   Community         → /community  (orange icon)  "Connect with other patients"
+
+// ── SIGN OUT ──
+// Red/destructive ghost button at bottom
+// Calls logout() from AppContext:
+//   POST /api/auth/logout
+//   Clears all localStorage keys:
+//     @av/nutritionPlan, @av/activeWorkout, @av/dailyMealPlan,
+//     @av/supplements, @av/cardioPlan, @av/progressPhotos
+//   Resets all AppContext state to null
+//   Navigates to /access (login screen)
+
+// ── BOTTOM TAB BAR ORDER (AppLayout) ──
+// Tab 1: Home      → /home
+// Tab 2: Nutrition → /nutrition
+// Tab 3: Workouts  → /workouts
+// Tab 4: Progress  → /progress
+// Tab 5: More      → /more
+
+// NOTE: Cardio, Check-In, Labs, Supplements, Community, Profile
+//   are ALL accessed via the More tab — not in the bottom bar directly.`,
+  },
+  {
     id: "cG",
     title: "Code G — Check-In Screen (full logic)",
     desc: "3-step flow, all form fields & exact values, handleSubmit, handleApply, approve/reject, photo analysis trigger",
@@ -1492,7 +1714,7 @@ export default function RorkReference() {
     <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", background: "#F5F9F8", minHeight: "100vh", padding: "24px 16px" }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "#06B6D4", marginBottom: 4 }}>Advanced Vitality — Rork Reference</h1>
       <p style={{ fontSize: 13, color: "#555", marginBottom: 16 }}>
-        14 sections total — sections 1–5 are specs, Code A–I are backend + screen logic. Paste all into Rork before building.
+        17 sections total — sections 1–5 are specs, Code A–L are backend + screen logic. Paste all into Rork before building.
       </p>
       <CopyAllButton />
 
