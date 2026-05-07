@@ -1097,6 +1097,289 @@ Step 3 — Results:
 //   are ALL accessed via the More tab — not in the bottom bar directly.`,
   },
   {
+    id: "cM",
+    title: "Code M — Workouts Screen",
+    desc: "Setup (days/week, equipment), generate AI program, collapsible day cards, exercises list, trainer notes",
+    content: `// SOURCE: artifacts/web-app/src/pages/Workouts.tsx
+
+// ── EMPTY STATE (activeWorkout === null) ──
+// Two selectors:
+//   Days Per Week: 2 | 3 | 4 | 5 | 6  (default "4")
+//   Equipment: "full_gym" | "home_gym" | "bodyweight"
+//     Labels: "Full Commercial Gym" | "Home Gym" | "Bodyweight Only"
+//     Default: profile.equipment or "full_gym"
+// "Generate AI Program" button → handleGenerate()
+
+// handleGenerate():
+//   POST /api/ai/workout (via useGenerateWorkout hook) with:
+//   { userId, age, sex, weightLbs, bodyFatPercent, goal, activityLevel,
+//     daysPerWeek: parseInt(daysPerWeek), equipment }
+//   On success: setActiveWorkout(program) — stored in localStorage @av/activeWorkout
+
+// ── ACTIVE WORKOUT VIEW ──
+// Header: program.name (large bold) + "X Days/Week • Y Weeks" subtitle
+// "New" button (top right) → setActiveWorkout(null) to regenerate
+// Program description paragraph
+
+// ── DAY CARDS (collapsible) ──
+// Each card: numbered circle (1,2,3…) + day.name + day.focus
+// Tap header → expand/collapse exercises
+// When expanded (bg-gray-50):
+//   List of exercises, each row:
+//     Left: ex.name (bold) + "X sets × Y reps" + optional notes (italic, tiny)
+//     Right: "Rest: Xs" pill badge
+
+// ── TRAINER NOTES ──
+// Shown at bottom if activeWorkout.tips.length > 0
+// Teal card with bullet list of tips
+
+// ── DATA SHAPE (activeWorkout) ──
+// {
+//   name: string,           // e.g. "Upper/Lower Power Split"
+//   daysPerWeek: number,
+//   durationWeeks: number,
+//   description: string,
+//   days: [{
+//     day: string,          // "Day 1"
+//     name: string,         // "Upper Body — Push"
+//     focus: string,        // "Chest, Shoulders, Triceps"
+//     exercises: [{
+//       name: string,
+//       sets: number,
+//       reps: string,       // "8-10" or "12" or "To failure"
+//       rest: string,       // "90s"
+//       notes?: string
+//     }]
+//   }],
+//   tips: string[]
+// }`,
+  },
+  {
+    id: "cN",
+    title: "Code N — Cardio Screen",
+    desc: "Setup (modality), generate plan, stat tiles, weekly schedule cards, HIIT protocol, trainer tips",
+    content: `// SOURCE: artifacts/web-app/src/pages/Cardio.tsx
+// Accessed via More tab → no bottom tab of its own
+// Has back arrow → /more in sticky header
+
+// ── EMPTY STATE (cardioPlan === null) ──
+// Preferred Modality selector:
+//   "mixed"  → "Mixed (HIIT & LISS)"
+//   "hiit"   → "HIIT Focus"
+//   "zone2"  → "Zone 2 Focus"
+//   "liss"   → "Low Intensity (LISS)"
+//   "steps"  → "Step Count Focus"
+// "Generate Plan" button → handleGenerate()
+
+// handleGenerate():
+//   POST /api/ai/cardio with:
+//   { userId, goal, sex, age, weightLbs, activityLevel, daysPerWeek: 3, cardioType }
+//   On success: setCardioPlan(plan) — stored in localStorage @av/cardioPlan
+
+// ── PLAN VIEW ──
+// Header: "Your Plan" + modality subtitle + "New" button → setCardioPlan(null)
+
+// STAT TILES ROW (up to 3 tiles):
+//   cardioPlan.weeklyCardioMinutes  → "X Min/Week"
+//   cardioPlan.stepGoal             → "X Daily Steps"  (if present)
+//   cardioPlan.estimatedWeeklyCaloriesBurned → "X Cal/Week" (if present)
+
+// WEEKLY SCHEDULE:
+//   Array from: cardioPlan.weeklyPlan ?? cardioPlan.weeklySchedule
+//   Each card: numbered rose circle + day.type (bold) + day.duration (teal) + day.intensity + day.description + "~X cal" (if caloriesBurned)
+
+// HIIT PROTOCOL CARD (if cardioPlan.hiitProtocol exists):
+//   Rose-tinted card showing: warmup, work interval, rest interval, rounds, cooldown, exercises list
+
+// TRAINER TIPS (if cardioPlan.tips):
+//   Bullet list with rose dots
+
+// ── DATA SHAPE (cardioPlan) ──
+// {
+//   weeklyCardioMinutes: number,
+//   stepGoal?: number,
+//   estimatedWeeklyCaloriesBurned?: number,
+//   weeklyPlan: [{
+//     day?: string,
+//     type: string,         // "HIIT", "Zone 2", "Rest", "LISS"
+//     duration: string,     // "30 min"
+//     intensity?: string,
+//     description: string,
+//     caloriesBurned?: number
+//   }],
+//   hiitProtocol?: {
+//     warmup?: string,
+//     work?: string, workInterval?: string,
+//     rest?: string, restInterval?: string,
+//     rounds: number,
+//     cooldown?: string,
+//     exercises?: string[]
+//   },
+//   tips: string[]
+// }`,
+  },
+  {
+    id: "cO",
+    title: "Code O — Profile Edit Screen",
+    desc: "Avatar photo, name, bio, body stats form, goal + activity selectors, macros-changed reset logic, body fat guide modal",
+    content: `// SOURCE: artifacts/web-app/src/pages/Profile.tsx
+// Accessed via More tab → back arrow → /more in sticky header
+
+// ── AVATAR ──
+// 112×112 circle — shows avatarUri (base64 img) or initial letter fallback
+// Tap circle or camera button → triggers hidden file input
+// handleAvatarChange: reads file as base64 DataURL → setAvatarUri(dataUrl)
+// NOTE: avatarUri is saved as base64 string in DB via PUT /api/users/:id
+
+// ── ABOUT ME CARD ──
+// Display Name: text input
+// Bio: textarea, maxLength=300, shows char counter "X/300"
+
+// ── BODY STATS CARD (2-col grid) ──
+// Age (number), Sex (Male/Female select)
+// Weight (lbs, number), Body Fat % (number)
+// Height ft (number), Height in (number)
+// "Not sure? Estimate →" link next to Body Fat → opens BodyFatGuide modal
+//   BodyFatGuide: shows visual reference photos, user selects range, auto-fills bodyFatPercent
+
+// ── TRAINING CARD ──
+// Primary Goal: lose_fat | build_muscle | maintain | recomp
+// Activity Level: sedentary | light | moderate | active | very_active
+
+// ── SAVE LOGIC ──
+// handleSave():
+//   Checks macrosChanged flag:
+//     true if goal, activityLevel, sex, weightLbs, bodyFatPercent, age, height changed
+//   Calls setProfile({...updated}) → PUT /api/users/:id persists to DB
+//   If macrosChanged:
+//     setNutritionPlan(null) + setDailyMealPlan(null) (force regenerate)
+//     Toast: "Profile saved — nutrition plan reset. Go to Nutrition tab to regenerate."
+//   Else: toast "Profile saved!"
+
+// ── SAVE BUTTON ──
+// Appears BOTH in sticky header (small) AND at bottom of page (full-width)
+// Both call the same handleSave()`,
+  },
+  {
+    id: "cP",
+    title: "Code P — Community Screen",
+    desc: "Live post feed, category filter pills, create post dialog, post cards with reply count",
+    content: `// SOURCE: artifacts/web-app/src/pages/Community.tsx
+// Accessed via More tab. Real-time posts stored in DB, not localStorage.
+
+// ── CATEGORIES (horizontal scroll pills) ──
+// all | general | progress | nutrition | supplements | labs | workouts
+// Active pill: teal bg + white text. Inactive: gray bg.
+// Selecting a category filters: GET /api/community/posts?category=X
+//   "all" → no category param
+
+// ── POST FEED ──
+// useGetCommunityPosts(queryParams) — React Query, refetchInterval: 30s
+// Each post card:
+//   Avatar circle (first letter of username) + username + date
+//   Category badge (color-coded):
+//     progress→green, nutrition→orange, supplements→blue,
+//     labs→purple, workouts→rose, general/other→gray
+//   Title (1 line clamp) + content preview (2 lines)
+//   "X Replies" count at bottom
+//   Tap → navigate to /community/:postId (CommunityPost screen)
+
+// ── CREATE POST ──
+// "+" floating button (top right) → opens Dialog
+// Form fields:
+//   Category select (all categories except "all")
+//   Title input (maxLength 100)
+//   Content textarea (min 150px)
+// Submit → POST /api/community/posts via useCreateCommunityPost:
+//   { userId, username: profile.name, title, content, category }
+// On success: close dialog, clear fields, refetch feed
+
+// ── API SHAPE ──
+// Post: { id, userId, username, title, content, category, repliesCount, createdAt }
+// Reply: { id, postId, userId, username, content, createdAt }
+// CommunityPost screen (/community/:id): shows full post + replies thread
+//   GET /api/community/posts/:id + GET /api/community/posts/:id/replies
+//   POST /api/community/posts/:id/replies to add a reply`,
+  },
+  {
+    id: "cQ",
+    title: "Code Q — Weight History Screen",
+    desc: "Line chart (Recharts), full entry list, delete entry, total change stat, back to /progress",
+    content: `// SOURCE: artifacts/web-app/src/pages/WeightHistory.tsx
+// Accessed from Progress screen → "View Full History" link
+// Back arrow → /progress in sticky header
+
+// ── LINE CHART ──
+// Library: Recharts (LineChart, ResponsiveContainer)
+// Only shown if weightEntries.length > 0
+// Data sorted oldest→newest for correct left-to-right trend
+// chartData = entries.map(e => ({ date: format(e.date, "MMM d"), weight: e.weightLbs }))
+// Line: teal (#06B6D4), strokeWidth 3, dots r=4
+// XAxis: date labels, no axis line/tick line
+// YAxis: domain auto (fits data), no axis line/tick line
+// Tooltip: rounded card, teal text for weight value
+
+// TOTAL CHANGE STAT (below chart, if 2+ entries):
+//   diff = latest - oldest
+//   Negative (loss): green TrendingDown icon
+//   Positive (gain): orange TrendingUp icon
+//   Zero: gray Minus icon
+//   Shows: "X.X lbs"
+
+// ── ENTRIES LIST ──
+// Sorted newest→oldest
+// Each row: weight bold + "lbs" + full date/time ("January 15, 2025 at 8:30 AM")
+// Trash icon button → deleteWeightEntry(entry.id) → toast "Entry deleted"
+
+// ── DATA FLOW ──
+// weightEntries from AppContext — loaded from server on login (GET /api/users/:id/weight-entries)
+// deleteWeightEntry: DELETE /api/users/:id/weight-entries/:entryId
+// weightLbs comes from server as string — parseFloat() if doing math
+
+// MOBILE NOTES:
+//   Use Victory Native or react-native-chart-kit for the line chart
+//   Or use a simple custom SVG path if those are too heavy
+//   Long-press on entry row to delete (no hover state on mobile)`,
+  },
+  {
+    id: "cR",
+    title: "Code R — Custom Macros Screen",
+    desc: "Manual protein/carbs/fat inputs, live calorie calc, generate meal plan at custom targets",
+    content: `// SOURCE: artifacts/web-app/src/pages/CustomMacros.tsx
+// Accessed from Nutrition screen (link on setup page or in rebuild panel)
+// Back arrow → /nutrition in sticky header
+
+// ── PURPOSE ──
+// Lets advanced users set exact macro targets instead of using AI-calculated TDEE.
+// These override the AI's calculated calorie/macro targets for meal generation.
+
+// ── INPUTS (defaults) ──
+// Protein: 150g
+// Carbs:   200g
+// Fat:     70g
+// Meals Per Day: 3
+
+// ── LIVE CALORIE CALC ──
+// calories = (protein * 4) + (carbs * 4) + (fat * 9)
+// Shown in large teal display card above the inputs, updates live as user types
+
+// ── GENERATE ──
+// handleGenerate():
+//   POST /api/ai/nutrition via useGenerateNutrition with:
+//   { userId, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent,
+//     goal, activityLevel, mealsPerDay,
+//     customCalories: calories,
+//     customProtein: parseInt(protein),
+//     customCarbs: parseInt(carbs),
+//     customFat: parseInt(fat) }
+//   On success:
+//     setNutritionPlan(plan)
+//     setDailyMealPlan({ meals: plan.meals, totalCalories: plan.calories,
+//       totalProtein: plan.protein, totalCarbs: plan.carbs, totalFat: plan.fat })
+//     Navigate to /nutrition
+//   This does NOT set calorieOverride — it's a fully manual plan with no override banner`,
+  },
+  {
     id: "cG",
     title: "Code G — Check-In Screen (full logic)",
     desc: "3-step flow, all form fields & exact values, handleSubmit, handleApply, approve/reject, photo analysis trigger",
@@ -1714,7 +1997,7 @@ export default function RorkReference() {
     <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", background: "#F5F9F8", minHeight: "100vh", padding: "24px 16px" }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "#06B6D4", marginBottom: 4 }}>Advanced Vitality — Rork Reference</h1>
       <p style={{ fontSize: 13, color: "#555", marginBottom: 16 }}>
-        17 sections total — sections 1–5 are specs, Code A–L are backend + screen logic. Paste all into Rork before building.
+        23 sections total — sections 1–5 are specs, Code A–R are backend + every screen. Paste all into Rork before building.
       </p>
       <CopyAllButton />
 
