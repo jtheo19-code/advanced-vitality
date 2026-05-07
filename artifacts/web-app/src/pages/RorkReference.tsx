@@ -875,6 +875,97 @@ Step 3 — Results:
 //   engineSignal: "improving"|"stalled"|"regressing"`,
   },
   {
+    id: "cF",
+    title: "Code F — Supplements Tab (full React source)",
+    desc: "Complete Supplements.tsx — empty state, generate call, priority sections, buy links, discount banner",
+    content: `// SOURCE: artifacts/web-app/src/pages/Supplements.tsx
+// This is the EXACT web app Supplements tab. Build the mobile version to match this logic.
+
+// STATE SHAPE (from AppContext):
+//   supplements: SupplementItem[] | null
+//   setSupplements(items): saves to localStorage + PUT /api/users/:id { supplements: items }
+
+// SUPPLEMENT ITEM SHAPE:
+// {
+//   name: "Thyro-Boost by NuEthix",
+//   dosage: "2 capsules/day",
+//   timing: "Morning with food",
+//   benefit: "Supports thyroid to prevent metabolic slowdown...",
+//   priority: "essential",          // "essential" | "recommended" | "optional"
+//   brand: "NuEthix",
+//   url: "https://www.scoobyhealth.com/products/thyro-boost"
+// }
+
+// BRAND CONFIG (hardcoded values):
+//   brand.supplementPartner.store       = "ScoobyHealth.com"
+//   brand.supplementPartner.storeUrl    = "https://www.scoobyhealth.com"
+//   brand.supplementPartner.discountCode = "SCOOBY10"
+//   brand.supplementPartner.discountPct = 10
+
+// ── EMPTY STATE (supplements === null) ──
+// Shows a card with a water droplet icon, text about AI analysis,
+// and a "Generate Stack" button.
+// On tap: POST /api/ai/supplements with:
+//   { goal, sex, age, bodyFatPercent, activityLevel }
+// On success: call setSupplements(data.supplements)
+// data.supplements is the array (NOT data itself — it's nested)
+
+// ── PLAN VIEW (supplements is an array) ──
+// Split into 3 priority groups:
+//   essential    = items where priority === "essential"
+//   recommended  = items where priority === "recommended"
+//   optional     = items where priority === "optional"
+
+// Render order:
+//   1. Header: "Your Stack" + goal label + "Refresh" button (clears plan → shows empty state)
+//   2. Discount banner card (always visible when plan exists):
+//        "Use code SCOOBY10 for 10% off all orders at ScoobyHealth.com"
+//   3. Section "Essential" → supplement cards
+//   4. Section "Highly Recommended" → supplement cards
+//   5. Section "Optional Support" → supplement cards
+//   (skip any section with 0 items)
+
+// SUPPLEMENT CARD LAYOUT:
+//   Top row: name (bold) | priority badge (right-aligned)
+//   Row 2: dosage • timing (teal color)
+//   Body: benefit text (muted)
+//   Footer (gray bg): "Find on ScoobyHealth.com →" link
+//     → opens: brand.supplementPartner.storeUrl + /search?q= + encodeURIComponent(sup.name)
+//     → on mobile use Linking.openURL()
+
+// PRIORITY BADGE COLORS:
+//   essential:   red bg   (#FEE2E2), red text   (#B91C1C)
+//   recommended: blue bg  (#DBEAFE), blue text  (#1D4ED8)
+//   optional:    gray bg  (#F3F4F6), gray text  (#374151)
+
+// GOAL LABELS (map goal → display string):
+//   lose_fat      → "fat loss"
+//   build_muscle  → "muscle gain"
+//   maintain      → "maintenance"
+//   recomp        → "body recomposition"
+
+// "Refresh" button:
+//   Clears supplements state (set to null) → shows empty state again
+//   User can then re-generate
+
+// FULL COMPONENT FLOW:
+// 1. On mount: supplements comes from AppContext (loaded from localStorage on app start)
+// 2. If null → show empty state with Generate button
+// 3. Tap Generate → POST /api/ai/supplements → setSupplements(response.supplements)
+// 4. Show plan split into 3 priority groups
+// 5. Each card footer links to ScoobyHealth search for that product
+// 6. Discount banner always shows code SCOOBY10 for 10% off
+// 7. Refresh button → setSupplements(null) → shows empty state
+
+// IMPORTANT NOTES FOR MOBILE BUILD:
+// - supplements data lives in the server (user.supplements jsonb column)
+// - On login/register, server returns user.supplements in the user object
+// - setSupplements() must BOTH update local state AND PUT to server
+// - Use Linking.openURL(url) for the buy links on mobile
+// - The "Refresh" button does NOT call the API — it just clears local state
+//   so the user can generate a fresh plan on demand`,
+  },
+  {
     id: "cE",
     title: "Code E — All Remaining Routes",
     desc: "Users CRUD, weight entries, food logs, barcode scanner, workouts, progress photos, full route list",
