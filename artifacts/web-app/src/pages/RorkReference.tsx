@@ -877,175 +877,315 @@ Step 3 — Results:
   {
     id: "cJ",
     title: "Code J — Nutrition Screen (full logic)",
-    desc: "Setup, calorie override banner, meal expand/collapse, food scan, meal swap dialog, eaten tracking, refresh/rebalance",
-    content: `// SOURCE: artifacts/web-app/src/pages/Nutrition.tsx
+    desc: "Setup card, diet style picker, shakes toggle, calorie override banner, daily progress bars, scan plate, meal cards, swap dialog, refresh, rebuild panel",
+    content: `// SOURCE: artifacts/web-app/src/pages/Nutrition.tsx (~1332 lines)
 
-// ── SETUP STATE (defaults) ──
-// mealsPerDay:   "3"          // "3" | "4" | "5"
-// includeShakes: false
-// shakesPerDay:  "1"          // always "1" for now
-// scoopsPerShake: auto from suggestScoops():
-//   female → "1"
-//   male + build_muscle OR weightLbs >= 200 → "2"
-//   male + weightLbs >= 165 → "1.5"
-//   else → "1"
-// dietStyle: "balanced"       // see options below
-// showRebuildPanel: false      // gear icon in header toggles this
+// ══════════════════════════════════════════════════════
+// PART 1 — EMPTY STATE (nutritionPlan === null)
+// ══════════════════════════════════════════════════════
 
-// SCOOP MACROS (NuEthix ISO Perfect Protein):
-//   "1"  → 120 cal, 25g protein, 2g carbs, 2g fat
-//   "1.5"→ 180 cal, 38g protein, 3g carbs, 3g fat
-//   "2"  → 240 cal, 50g protein, 4g carbs, 4g fat
+// Title: "Nutrition" / subtitle: "AI-powered meal plan built for your macros"
+// Single setup card with these fields in order:
 
-// DIET STYLE OPTIONS:
-//   balanced    → "Variety of proteins, carbs & fats"
-//   low_carb    → "≤100g carbs · fat fills rest"
-//   low_fat     → "≤18% calories from fat"
-//   ketogenic   → "~5% carbs · 70% fat"
-//   plant_based → "No meat, dairy, or eggs"
+// 1. MEALS PER DAY (Select):  3 | 4 | 5  (default "3")
 
-// ── EMPTY STATE (nutritionPlan === null) ──
-// Setup card with:
-//   Meals/day selector (3 | 4 | 5)
-//   Diet style selector (5 options above)
-//   Include Protein Shakes toggle
-//   If toggle on: scoop selector (1 | 1.5 | 2) + live macro preview
-//   "Generate Plan" button → handleGenerate()
+// 2. DIET STYLE (custom radio buttons — NOT a <select>):
+//    Each option is a full-width tappable row with:
+//      label (bold) + description (muted, same line)
+//      Selected state: teal border + teal bg + colored checkmark badge
+//    Options:
+//      balanced    "Balanced"     "Variety of proteins, carbs & fats"
+//      low_carb    "Low Carb"     "≤100g carbs · fat fills rest"
+//      low_fat     "Low Fat"      "≤18% calories from fat"
+//      ketogenic   "Ketogenic"    "~5% carbs · 70% fat"
+//      plant_based "Plant-Based"  "No meat, dairy, or eggs"
+//    Badge colors: emerald | amber | blue | purple | green
 
-// ── handleGenerate / runGenerate ──
-// Checks nutritionPlan.calorieOverride flag first:
-//   If calorieOverride=true → pass customCalories/Protein/Carbs/Fat to API
-//   (rebuilds at adjusted targets, NOT original TDEE)
-// POST /api/ai/nutrition with full profile + config
-// On success: setNutritionPlan({ ...data, calorieOverride: true if had override })
-//             setDailyMealPlan(data)
-//             setActivePlanConfig(cfg)
+// 3. INCLUDE PROTEIN SHAKES (Toggle switch):
+//    Label: "Include Protein Shakes" + subtitle: "NuEthix ISO Perfect Protein"
+//    If ON, shows two extra sub-fields:
+//      a) Shakes Per Day (Select):
+//           "1" → "1 Shake — replaces protein in 1 meal"
+//           "2" → "2 Shakes — replaces protein in 2 meals"
+//      b) Scoops Per Shake (Select) — auto-suggested based on profile:
+//           female → "1"  |  male ≥200lbs or build_muscle → "2"  |  male ≥165lbs → "1.5"  |  else "1"
+//           Options: "1 Scoop — 120 cal · 25g protein"
+//                    "1½ Scoops — 180 cal · 38g protein"
+//                    "2 Scoops — 240 cal · 50g protein"
+//           Shows "Suggested for you" badge when selected scoop = suggestedScoops
 
-// ── CALORIE OVERRIDE AMBER BANNER ──
-// Shown when nutritionPlan.calorieOverride === true
-// Content: "Check-In Adjustment Active — your target is X kcal"
-// Two actions:
-//   "Rebuild at X kcal" button → runGenerate(activePlanConfig) with override macros
-//   "Reset to original calories" link → handleResetOverride()
-//
-// handleResetOverride():
-//   Removes calorieOverride flag from plan
-//   Recalculates: plan.calories = plan.tdee + plan.deficit
-//   Calls setNutritionPlan(plan)
-//   Toast: "Calorie target reset — restored to X kcal target"
+// 4. CALORIE OVERRIDE AMBER BOX (only if nutritionPlan.calorieOverride===true):
+//    "Check-In Adjustment Active" warning
+//    Shows adjusted calorie target
+//    "Reset to original calories (X kcal)" underline link → handleResetOverride()
+//      handleResetOverride: removes calorieOverride flag, recalcs plan.calories = tdee + deficit
 
-// ── PLAN VIEW HEADER ──
-// Title: "Your Nutrition Plan"
-// Right side: gear icon (⚙) → toggles showRebuildPanel
-// If showRebuildPanel:
-//   Shows inline rebuild settings (same mealsPerDay/dietStyle/shakes pickers)
-//   "Rebuild Plan" button → runGenerate(new config)
+// 5. GENERATE BUTTON (full-width, tall):
+//    Normal: "Generate My Plan"
+//    If calorieOverride: "Rebuild at X kcal"  (with RefreshCw icon)
+//    Loading: "Building your plan…" + spinner
 
-// ── MACRO SUMMARY BARS (4 bars) ──
-// Calories  → teal    (#06B6D4)
-// Protein   → green   (#22C55E)
-// Carbs     → amber   (#F59E0B)
-// Fat       → rose    (#F43F5E)
-// Each bar: label | value | colored progress bar (fill = value/target %)
+// 6. CUSTOM MACROS LINK (only if profile.customCalories):
+//    "Using custom macros · Edit" ghost button → /custom-macros
 
-// ── MEALS LIST ──
-// Each meal card:
-//   Header row: meal name + time + total cal (tap to expand/collapse)
-//   If expanded: foods list + microbiomeTip
-//   Each food: item name | portion | cal | P/C/F macros
-//   Tap food item → opens meal swap dialog (regenTarget)
-//   Eat checkbox at top-right of card:
-//     Mark eaten → stored in localStorage @av/eatenMeals_YYYY-MM-DD
-//     Eaten meals get opacity-60 styling
 
-// ── MEAL SWAP DIALOG ──
-// Opens when user taps a food item in a meal
-// Shows 4 SwapSlot inputs (pre-filled from meal's existing foods):
-//   Protein slot, Carbs slot, Fat slot, 2x Veggie slots
-// Each slot: text input (optional) + "Remove" button
-// "Remove" marks item as REMOVED → AI increases other portions instead
-// "Regenerate This Meal" button:
-//   POST /api/ai/nutrition/regenerate-meal with:
-//   { mealName, mealTime, targetCalories/Protein/Carbs/Fat (from original meal),
-//     preferredProtein, preferredCarbs, preferredFats,
-//     preferredVegetables: string[],
-//     removedItems: string[] }
-//   Replaces only that one meal in dailyMealPlan.meals[index]
+// ══════════════════════════════════════════════════════
+// PART 2 — PLAN VIEW (nutritionPlan && dailyMealPlan exist)
+// ══════════════════════════════════════════════════════
 
-// ── FOOD SCANNER ──
-// Camera icon in header → triggers file input (image/*)
-// handleScanPhoto: reads file as base64 → POST /api/ai/scan-food { imageBase64 }
-// Shows scan result: items list + totals
-// "Replace which meal?" dropdown → select meal index
-// "Apply & Rebalance" button → handleReplaceMeal():
-//   Replaces selected meal with scanned data
-//   Then POST /api/ai/rebalance-meals with:
-//     { dailyTargets, lockedMeals: [scannedMeal], mealsToRebalance: remainingMeals, profile }
-//   Updates remaining meals in dailyMealPlan
-//   If it was the last meal: shows end-of-day toast with cal diff vs target
+// HEADER ROW:
+//   Left: Title "Today's Fuel"
+//         Subtitle: "TDEE: X kcal • Deficit: Y kcal"
+//   Right: Two icon buttons:
+//     ⚙ Settings → toggles showRebuildPanel
+//     ↺ Refresh  → handleRefreshMeals() (spinner when isRefreshing)
 
-// ── REFRESH ALL MEALS BUTTON ──
+// ── REBUILD PANEL (showRebuildPanel=true) ──
+// Inline collapsible card with teal border:
+//   Same setup fields as empty state (meals/day, diet style, shakes)
+//   "Using custom macros · Edit" link if profile.customCalories
+//   "Rebuild My Plan" button (or "Rebuild at X kcal" if calorieOverride)
+//   X close button top right
+
+// ── AMBER OVERRIDE BANNER (also shown in plan view) ──
+// Same "Check-In Adjustment Active" box
+// "Rebuild at X kcal" primary button (full width)
+// "Reset to original calories" underline link below button
+
+// ── DAILY PROGRESS CARD ──
+// Header: "Daily Progress" (tiny caps) + diet style badge (if not balanced)
+// 4 progress bars — each shows: "actual / target unit" + colored fill bar
+//   Calories  actual = sum of eatenMeals calories   color: bg-primary (teal)
+//   Protein   actual = sum of eatenMeals protein    color: bg-blue-500
+//   Carbs     actual = sum of eatenMeals carbs      color: bg-amber-400
+//   Fat       actual = sum of eatenMeals fat         color: bg-rose-400
+// Fill % = min(100, actual/target * 100)
+// If no meals eaten yet: hint "Tap ✓ Eaten on each meal as you finish it"
+
+// ── SCAN YOUR PLATE BUTTON ──
+// Full-width dashed teal border button: "📷 Scan Your Plate"
+// Uses file input with capture="environment" (rear camera on mobile)
+// While scanning: spinner + "Analyzing your plate…"
+// handleScanPhoto:
+//   Reads file → base64 DataURL
+//   Shows preview image immediately while scanning
+//   POST /api/ai/scan-food { imageBase64: dataUrl }
+//   Response: { items: [{ item, portion, calories, protein, carbs, fat }], totals: {...} }
+
+// ── SCAN RESULT CARD (appears below scan button after scan) ──
+// Left: thumbnail of scanned photo (64×64)
+// Right: scrollable list of detected foods with cal/P/C/F per item
+// Bottom section: "Replace a meal with this scan:"
+//   Meal picker dropdown (lists all meal names)
+//   "Sub It" button → handleReplaceMeal():
+//     Replaces chosen meal with scanned food data (marks isScanned: true)
+//     Then POST /api/ai/rebalance-meals {
+//       dailyTargets, lockedMeals: [scannedMeal],
+//       mealsToRebalance: remaining meals, profile }
+//     Updates remaining meals (marks isRebalanced: true)
+//     If last meal: end-of-day toast showing cal diff vs target
+// X button dismisses scan result
+
+// ── ISO SHAKE BANNER (if any meal has isShake:true) ──
+// Purple-tinted banner: "NuEthix ISO Perfect Protein included · 120 cal · 25g protein"
+// "No Shakes" button → handleSwapToFoodProtein() → runGenerate({...cfg, includeShakes:false})
+
+// ── MEAL CARDS LIST ──
+// Each card — COLLAPSED STATE:
+//   Left: numbered circle (or green ✓ if eaten) + meal name + time + calories
+//   Meal name gets line-through + muted when eaten
+//   Badges on name row:
+//     [ISO] violet — if meal.isShake
+//     [Scanned] cyan — if meal.isScanned
+//     [Rebalanced] amber — if meal.isRebalanced
+//   Right: "Mark Eaten" / "✓ Eaten" toggle button + chevron
+//     Eaten state: green bg, green text, green border
+//     "Mark Eaten" stored in localStorage @av/eatenMeals_YYYY-MM-DD
+//     Key resets each new day (date string changes)
+//   Tap anywhere on header row → expand/collapse
+
+// Each card — EXPANDED STATE (bg-gray-50):
+//   Macro pill row: "P: Xg  C: Xg  F: Xg" in white pill
+//   Two-column header: "Food" | "Weight of Food"
+//   Food list: item name (bold) | portion (muted)
+//   microbiomeTip: green leaf icon + tip text (green-tinted box)
+//   "↺ Swap Ingredients" dashed outline button (hidden for shake meals)
+//     → opens regenTarget dialog for this meal
+
+// ── SWAP INGREDIENTS DIALOG ──
+// Triggered: tap "Swap Ingredients" button on expanded meal
+// Pre-fills slots by parsing meal.foods with guessCategory():
+//   Protein slot: first food categorized as "protein"
+//   Carbs slot:   first food categorized as "carb"
+//   Fats slot:    first food categorized as "fat"
+//   Veggie slots: all "veggie" foods (min 2 slots shown)
+//   Fruit slots:  all "fruit" foods (shown if any)
+//   Spice slots:  all "spice" foods (shown if any)
+// Info box: "Pre-filled with what's in this meal. Edit to swap, clear to let AI pick, or × Remove to exclude."
+// Macro targets shown: "Same macros: X kcal  Xg P  Xg C  Xg F"
+// Each SwapSlot:
+//   Text input (blank = "AI will choose")
+//   "Clear (AI picks)" link clears to ""
+//   "× Remove" link marks as REMOVED → removed summary pill appears
+//   "Undo" button on removed slots
+// Removed items pill: "Removed: item1, item2 — Remaining foods will increase in portion"
+// Footer: "Cancel" + "Rebuild Meal" buttons
+// handleRegenerate → POST /api/ai/nutrition/regenerate-meal {
+//   mealName, mealTime, targetCalories, targetProtein, targetCarbs, targetFat,
+//   preferredProtein, preferredCarbs, preferredFats,
+//   preferredVegetables[], preferredFruits[], preferredSpices[],
+//   removedItems[], goal }
+// Replaces only that meal in dailyMealPlan.meals[index]
+// Toast: "Meal name rebuilt — Built around protein choice"
+
 // handleRefreshMeals():
-//   POST /api/ai/nutrition/refresh-meals with:
-//     { calories, protein, carbs, fat, goal, age, sex, mealsPerDay,
-//       avoidFoods: last 15 foods from current dailyMealPlan (for variety) }
-//   Updates dailyMealPlan with new meals (same macro targets, different foods)`,
+//   POST /api/ai/nutrition/refresh-meals {
+//     calories, protein, carbs, fat, goal, age, sex, mealsPerDay,
+//     avoidFoods: first 15 food names from current dailyMealPlan (variety) }
+//   Replaces all meals but keeps same macro totals
+
+// "Recalculate Plan" button at bottom:
+//   setNutritionPlan(null) + setDailyMealPlan(null) + setActivePlanConfig(null)
+//   Returns to empty/setup state
+
+// ══════════════════════════════════════════════════════
+// NUTRITION PLAN DATA SHAPE (from API)
+// ══════════════════════════════════════════════════════
+// nutritionPlan: {
+//   calories, protein, carbs, fat,   ← daily targets
+//   tdee, deficit,                    ← used for subtitle + reset
+//   calorieOverride?: true,           ← set by check-in engine
+//   meals: [...]                      ← same as dailyMealPlan.meals
+// }
+// dailyMealPlan: {
+//   calories (or totalCalories), protein (or totalProtein),
+//   carbs (or totalCarbs), fat (or totalFat),
+//   meals: [{
+//     name, time, calories, protein, carbs, fat,
+//     foods: [{ item: string, portion: string, calories, protein, carbs, fat }],
+//     microbiomeTip?: string,
+//     isShake?: boolean,
+//     isScanned?: boolean,
+//     isRebalanced?: boolean
+//   }]
+// }`,
   },
   {
     id: "cK",
     title: "Code K — Progress Screen",
-    desc: "Log weight form, photo upload, collapsible photo guide, 2-col grid, delete, AI Ready badge, 21-day eligibility check",
+    desc: "Log weight form, photo upload with DB persistence, collapsible guide, 2-col grid, delete, AI Ready badge, 21-day eligibility check",
     content: `// SOURCE: artifacts/web-app/src/pages/Progress.tsx
+// SOURCE (data layer): artifacts/web-app/src/context/AppContext.tsx
 
-// ── LOG WEIGHT SECTION ──
-// Input (number, step 0.1) + "Log" button
-// handleLogWeight: addWeightEntry({ id: uuid, date: new Date().toISOString(), weightLbs: Number(weight) })
-// Shows latest weight in header of card
-// "View Full History" link → /weight-history (shows full chart + all entries)
+// ══════════════════════════════════════════════════════
+// WEIGHT LOG CARD
+// ══════════════════════════════════════════════════════
+// CardHeader row:
+//   Left: Scale icon + "Log Weight"
+//   Right: latest weight shown as large teal number + "lbs" (only if weightEntries.length > 0)
+//
+// Form: number input (step=0.1, placeholder "Weight in lbs") + "Log" button (h-12)
+// handleLogWeight:
+//   Calls addWeightEntry({ date: new Date().toISOString(), weightLbs: Number(weight) })
+//   AppContext.addWeightEntry → POST /api/users/:id/weight-entries { date, weightLbs }
+//   Server returns saved entry with DB-generated id
+//   Prepends to weightEntries array, re-sorts newest first
+//
+// "View Full History →" link (bottom-right, only if entries exist) → /weight-history
 
-// ── PHOTOS SECTION ──
-// Header: "Photos" + "AI Ready" badge (only if hasEligiblePair)
-// "Add Photo" button → triggers hidden file input (accept="image/*")
-// handlePhotoUpload: reads file as base64 DataURL → addProgressPhoto(...)
-//   { id: uuid, date: new Date().toISOString(), dataUrl: base64, weightLbs: weightEntries[0]?.weightLbs }
+// ══════════════════════════════════════════════════════
+// PHOTOS SECTION
+// ══════════════════════════════════════════════════════
+// Section header row:
+//   Left: Camera icon + "Photos" title
+//         "AI Ready" teal badge (✦ Sparkles icon) — shown only if hasEligiblePair === true
+//   Right: "＋ Add Photo" teal link → triggers hidden file input
+//
+// handlePhotoUpload(e):
+//   Reads file as base64 DataURL via FileReader
+//   Calls addProgressPhoto({
+//     date: new Date().toISOString(),
+//     dataUrl: base64String,           ← this becomes photoUri in DB
+//     weightLbs: weightEntries[0]?.weightLbs  ← attaches most recent weight
+//   })
+//   AppContext.addProgressPhoto:
+//     POST /api/progress/photos { userId, date, photoUri: imageData, weightLbs, notes }
+//     Server saves to progressPhotosTable, returns saved record
+//     Re-attaches dataUrl alias: { ...saved, dataUrl: saved.photoUri }
+//     Sorts array newest first, saves to localStorage @av/progressPhotos
+//     FALLBACK if server fails: saves to localStorage only
+//
+// deleteProgressPhoto(id):
+//   Optimistic remove from state + localStorage immediately
+//   DELETE /api/progress/photos/:id in background
+//
+// On login/session restore:
+//   GET /api/progress/photos?userId=:id → fetches all photos from DB
+//   Maps photoUri → dataUrl for display compatibility
+//   Sorted newest first
 
-// AI ELIGIBLE CHECK (hasEligiblePair):
-//   Need 2+ photos where newest and at least one other are >= 21 days apart
-//   If eligible: show "AI Ready" teal badge + info card:
-//     "Your photos are far enough apart — run it from the Check-In page"
-//     This is intentional: photo comparison runs from Check-In, NOT Progress
+// ══════════════════════════════════════════════════════
+// AI ELIGIBILITY CHECK (hasEligiblePair)
+// ══════════════════════════════════════════════════════
+// Condition: progressPhotos.length >= 2
+//   AND newest photo date vs at least one other photo >= 21 days apart
+// Algorithm:
+//   Sort photos newest first
+//   Take newest[0].date, subtract 21 days → cutoff
+//   If any photo.date <= cutoff → eligible
+// If eligible:
+//   Show "AI Ready" teal pill badge in section header
+//   Show info card: "Your photos are far enough apart for an AI comparison
+//                    — run it from the Check-In page."
+//   (Photo comparison intentionally lives in Check-In, not here)
 
-// ── PHOTO GUIDE (collapsible) ──
-// Teal bordered card, starts open if no photos yet
-// 6 rules: Morning only, Same spot, Even lighting, Same clothing, Three angles, Every 4 weeks
-// "Why this matters" amber warning box inside
-// Chevron up/down toggles guide visibility
+// ══════════════════════════════════════════════════════
+// PHOTO GUIDE CARD (collapsible)
+// ══════════════════════════════════════════════════════
+// Teal-bordered card (border-primary/20 bg-primary/5)
+// Default open: progressPhotos.length === 0  (first-time user)
+// Toggle: chevron up/down in card header
+// Header: info icon + "How to take photos for AI analysis"
+//
+// 6 rules (each has icon + title + detail text):
+//   1. Morning only        — post-bathroom, before food/water
+//   2. Same exact spot     — blank wall, mark feet with tape
+//   3. Even lighting no flash — natural light from front, no shadows
+//   4. Same clothing       — men: shorts; women: sports bra + shorts
+//   5. Three angles        — front, right side, back; relaxed posture
+//   6. Every 4 weeks       — AI compares photos 3+ weeks apart
+//
+// Amber warning box: "Why this matters — different angle/shadow can make fat loss look like gain"
 
-// ── PHOTO GRID ──
-// 2-column grid, aspect-ratio 3:4 per card
-// Each card:
-//   <img src={photo.dataUrl} object-cover />
-//   Bottom gradient overlay: date + weight at time
-//   Delete button (top-right, trash icon): appears on hover/tap
-//   → deleteProgressPhoto(photo.id)
-// Empty state: camera icon + "No photos yet" + "Upload First Photo" button
+// ══════════════════════════════════════════════════════
+// PHOTO GRID
+// ══════════════════════════════════════════════════════
+// 2-column grid, each cell aspect-ratio 3:4
+// Each photo card:
+//   <img src={photo.dataUrl} object-cover fill />
+//   Bottom overlay (gradient black/80→transparent):
+//     Date: new Date(photo.date).toLocaleDateString()
+//     Weight: "{photo.weightLbs} lbs" (shown if not null)
+//   Delete button (top-right, 32×32 circle, black/50 bg):
+//     Web: visible on hover (opacity-0 → group-hover:opacity-100)
+//     Mobile: always visible OR trigger on long-press
+//     → deleteProgressPhoto(photo.id)
+//
+// EMPTY STATE (no photos):
+//   Dashed teal border card
+//   Camera icon (large, faded teal) + "No photos yet"
+//   "Read the guide above, then take your first set of three angles — front, side, back."
+//   "Upload First Photo" primary button → triggers file input
 
-// ── DATA FLOW ──
-// progressPhotos: comes from AppContext
-//   On web: stored in localStorage (@av/progressPhotos) as base64
-//   On mobile: store in AsyncStorage OR send to POST /api/progress/photos
-//     { userId, date, photoUri: base64, label? }
-// addProgressPhoto / deleteProgressPhoto update both local state + server
-// weightEntries: array from server (GET /api/users/:id/weight-entries)
-//   Sorted newest first in UI (reverse the array for display)
-//   weightLbs is a STRING from server → parseFloat() before display
-
-// IMPORTANT FOR MOBILE:
-//   Use expo-image-picker or react-native-image-picker for photo selection
-//   Convert to base64 and POST to /api/progress/photos
-//   Store photoUri as base64 data URI in DB
-//   Display grid with FlatList (2 columns), AspectRatio 3:4
-//   Long-press to delete (not hover)`,
+// ══════════════════════════════════════════════════════
+// MOBILE IMPLEMENTATION NOTES
+// ══════════════════════════════════════════════════════
+// Use expo-image-picker (launchImageLibraryAsync or launchCameraAsync)
+//   mediaTypes: "Images", allowsEditing: true, base64: true, quality: 0.7
+// Send base64 to POST /api/progress/photos as photoUri
+// Display grid: FlatList numColumns={2} with aspectRatio: 3/4
+// Long-press on photo → confirm delete alert → deleteProgressPhoto
+// Weight input: numeric keyboard (keyboardType="numeric")`,
   },
   {
     id: "cL",
@@ -1099,124 +1239,217 @@ Step 3 — Results:
   {
     id: "cM",
     title: "Code M — Workouts Screen",
-    desc: "Setup (days/week, equipment), generate AI program, collapsible day cards, exercises list, trainer notes",
+    desc: "Setup (days/week, equipment), generate AI program, collapsible day cards with exercises, trainer notes, data shape",
     content: `// SOURCE: artifacts/web-app/src/pages/Workouts.tsx
 
-// ── EMPTY STATE (activeWorkout === null) ──
-// Two selectors:
-//   Days Per Week: 2 | 3 | 4 | 5 | 6  (default "4")
-//   Equipment: "full_gym" | "home_gym" | "bodyweight"
-//     Labels: "Full Commercial Gym" | "Home Gym" | "Bodyweight Only"
-//     Default: profile.equipment or "full_gym"
-// "Generate AI Program" button → handleGenerate()
-
+// ══════════════════════════════════════════════════════
+// EMPTY STATE (activeWorkout === null)
+// ══════════════════════════════════════════════════════
+// Title: "Training" / subtitle: "Let's build your perfect program."
+//
+// Setup card (single card, p-6, space-y-6):
+//
+// 1. DAYS PER WEEK (Select, h-12):
+//    Options: 2 Days | 3 Days | 4 Days | 5 Days | 6 Days
+//    Default: "4"
+//
+// 2. EQUIPMENT AVAILABLE (Select, h-12):
+//    "full_gym"   → "Full Commercial Gym"
+//    "home_gym"   → "Home Gym"
+//    "bodyweight" → "Bodyweight Only"
+//    Default: profile.equipment ?? "full_gym"
+//
+// 3. "Generate AI Program" button (w-full h-12, large):
+//    Dumbbell icon | Loading: spinner + no label change
+//    → handleGenerate()
+//
 // handleGenerate():
-//   POST /api/ai/workout (via useGenerateWorkout hook) with:
-//   { userId, age, sex, weightLbs, bodyFatPercent, goal, activityLevel,
-//     daysPerWeek: parseInt(daysPerWeek), equipment }
-//   On success: setActiveWorkout(program) — stored in localStorage @av/activeWorkout
+//   setIsGenerating(true)
+//   POST /api/ai/workout via useGenerateWorkout hook:
+//   { userId, age, sex, weightLbs, bodyFatPercent,
+//     goal, activityLevel, daysPerWeek: parseInt(daysPerWeek), equipment }
+//   On success: setActiveWorkout(program)
+//     → stored in localStorage @av/activeWorkout
+//     → also persisted to DB via PUT /api/users/:id { activeWorkout: val }
+//   On error: toast "Failed to generate program"
 
-// ── ACTIVE WORKOUT VIEW ──
-// Header: program.name (large bold) + "X Days/Week • Y Weeks" subtitle
-// "New" button (top right) → setActiveWorkout(null) to regenerate
-// Program description paragraph
+// ══════════════════════════════════════════════════════
+// ACTIVE WORKOUT VIEW
+// ══════════════════════════════════════════════════════
+// HEADER ROW:
+//   Left: program.name (h1, 3xl bold)
+//         subtitle: "{daysPerWeek} Days/Week • {durationWeeks} Weeks"
+//   Right: "New" outline button (size sm) → setActiveWorkout(null) → back to setup
+//
+// DESCRIPTION: paragraph of program description text (muted, text-sm)
+//
+// ── DAY CARDS (collapsible list) ──
+// Each card has a tappable header:
+//   Left: Numbered circle (w-10 h-10, rounded-xl, green bg — matches accent color)
+//         Day name (font-semibold) + focus muscles (text-xs muted)
+//   Right: ChevronDown / ChevronUp
+//   Tap → toggle expandedDay state (one open at a time)
+//   When EXPANDED (bg-gray-50 + border-t):
+//     For each exercise:
+//       Left column:
+//         ex.name (font-medium, text-sm)
+//         "{ex.sets} sets × {ex.reps}" (text-xs muted)
+//         ex.notes (text-[10px] italic muted, if present)
+//       Right column:
+//         "Rest: {ex.rest}" white pill with border (text-xs)
+//
+// ── TRAINER NOTES CARD ──
+// Only shown if activeWorkout.tips && tips.length > 0
+// Teal-tinted card (bg-primary/5 border-primary/20)
+// Header: "Trainer Notes" (teal, font-semibold)
+// Bullet list: each tip as a text-sm muted line with teal bullet
 
-// ── DAY CARDS (collapsible) ──
-// Each card: numbered circle (1,2,3…) + day.name + day.focus
-// Tap header → expand/collapse exercises
-// When expanded (bg-gray-50):
-//   List of exercises, each row:
-//     Left: ex.name (bold) + "X sets × Y reps" + optional notes (italic, tiny)
-//     Right: "Rest: Xs" pill badge
-
-// ── TRAINER NOTES ──
-// Shown at bottom if activeWorkout.tips.length > 0
-// Teal card with bullet list of tips
-
-// ── DATA SHAPE (activeWorkout) ──
+// ══════════════════════════════════════════════════════
+// DATA SHAPE (activeWorkout from API)
+// ══════════════════════════════════════════════════════
 // {
-//   name: string,           // e.g. "Upper/Lower Power Split"
-//   daysPerWeek: number,
-//   durationWeeks: number,
-//   description: string,
+//   name: string,              // "Upper/Lower Power Split"
+//   daysPerWeek: number,       // 4
+//   durationWeeks: number,     // 8
+//   description: string,       // paragraph of program overview
 //   days: [{
-//     day: string,          // "Day 1"
-//     name: string,         // "Upper Body — Push"
-//     focus: string,        // "Chest, Shoulders, Triceps"
+//     day: string,             // "Day 1"
+//     name: string,            // "Upper Body — Push Focus"
+//     focus: string,           // "Chest, Shoulders, Triceps"
 //     exercises: [{
-//       name: string,
-//       sets: number,
-//       reps: string,       // "8-10" or "12" or "To failure"
-//       rest: string,       // "90s"
-//       notes?: string
+//       name: string,          // "Barbell Bench Press"
+//       sets: number,          // 4
+//       reps: string,          // "6-8" | "12" | "To failure"
+//       rest: string,          // "90s" | "2 min"
+//       notes?: string         // "Keep elbows at 45°"
 //     }]
 //   }],
-//   tips: string[]
-// }`,
+//   tips: string[]             // ["Progressive overload every 2 weeks", ...]
+// }
+
+// MOBILE NOTES:
+//   Store activeWorkout in AsyncStorage key "@av/activeWorkout"
+//   Accordion component for day cards (react-native-collapsible or custom)
+//   "New" button: confirmation alert before clearing
+//   Equipment default: read from profile.equipment on mount`,
   },
   {
     id: "cN",
     title: "Code N — Cardio Screen",
-    desc: "Setup (modality), generate plan, stat tiles, weekly schedule cards, HIIT protocol, trainer tips",
+    desc: "Setup (modality), generate plan, stat tiles, weekly schedule cards, HIIT protocol card, trainer tips, full data shape",
     content: `// SOURCE: artifacts/web-app/src/pages/Cardio.tsx
-// Accessed via More tab → no bottom tab of its own
-// Has back arrow → /more in sticky header
+// NOT in bottom tab bar — accessed via More tab → /cardio
+// Sticky header has back arrow → /more
 
-// ── EMPTY STATE (cardioPlan === null) ──
-// Preferred Modality selector:
-//   "mixed"  → "Mixed (HIIT & LISS)"
-//   "hiit"   → "HIIT Focus"
-//   "zone2"  → "Zone 2 Focus"
-//   "liss"   → "Low Intensity (LISS)"
-//   "steps"  → "Step Count Focus"
-// "Generate Plan" button → handleGenerate()
-
+// ══════════════════════════════════════════════════════
+// EMPTY STATE (cardioPlan === null)
+// ══════════════════════════════════════════════════════
+// Sticky header: back arrow + "AI Cardio Plan" title
+// Title: "Cardio" / subtitle: "Optimize your heart health and fat loss."
+//
+// Setup card (single card, p-6, space-y-6):
+//
+// 1. PREFERRED MODALITY (Select, h-12):
+//    "mixed"  → "Mixed (HIIT & LISS)"
+//    "hiit"   → "HIIT Focus"
+//    "zone2"  → "Zone 2 Focus"
+//    "liss"   → "Low Intensity (LISS)"
+//    "steps"  → "Step Count Focus"
+//    Default: "mixed"
+//
+// 2. "Generate Plan" button (w-full h-12):
+//    Activity icon | Loading: spinner
+//    → handleGenerate()
+//
 // handleGenerate():
-//   POST /api/ai/cardio with:
+//   POST /api/ai/cardio (direct fetch, NOT a hook):
 //   { userId, goal, sex, age, weightLbs, activityLevel, daysPerWeek: 3, cardioType }
-//   On success: setCardioPlan(plan) — stored in localStorage @av/cardioPlan
+//   daysPerWeek is hardcoded 3 — NOT user-selectable
+//   On success: setCardioPlan(plan)
+//     → stored in localStorage @av/cardioPlan
+//     → also persisted to DB via PUT /api/users/:id { cardioPlan: val }
+//   On error: toast "Generation failed"
 
-// ── PLAN VIEW ──
-// Header: "Your Plan" + modality subtitle + "New" button → setCardioPlan(null)
+// ══════════════════════════════════════════════════════
+// PLAN VIEW
+// ══════════════════════════════════════════════════════
+// Sticky header: back arrow + "AI Cardio Plan"
+//
+// HEADER ROW:
+//   Left: "Your Plan" (h1) + "{cardioType} Focus" (capitalize, muted)
+//   Right: "New" outline button → setCardioPlan(null) → back to setup
+//
+// ── STAT TILES ROW (flex row, gap-4) ──
+// Only shown if cardioPlan.weeklyCardioMinutes exists
+// Up to 3 equal-width tiles, each a Card:
+//   Tile 1 (always): large teal number + "Min/Week"
+//     → cardioPlan.weeklyCardioMinutes
+//   Tile 2 (if stepGoal): large teal number + "Daily Steps"
+//     → cardioPlan.stepGoal.toLocaleString()
+//   Tile 3 (if estimatedWeeklyCaloriesBurned): large teal number + "Cal/Week"
+//     → cardioPlan.estimatedWeeklyCaloriesBurned.toLocaleString()
+//
+// ── WEEKLY SCHEDULE ──
+// Section header: "Weekly Schedule" (text-xl font-bold)
+// Source array: cardioPlan.weeklyPlan ?? cardioPlan.weeklySchedule
+// Each day card (CardContent p-4, flex items-start):
+//   Left: numbered rose circle (w-10 h-10, rounded-xl, bg-rose-50 text-rose-500, bold)
+//   Right (flex-1):
+//     Top row: day.type (font-bold) | day.day (text-xs muted, if present)
+//     day.duration (text-sm font-medium teal/primary color)
+//     day.intensity (text-xs muted, if present)
+//     day.description (text-sm muted, mt-1)
+//     "~{day.caloriesBurned} cal" (text-xs rose-500, mt-1, if present)
+//
+// ── HIIT PROTOCOL CARD ──
+// Only shown if cardioPlan.hiitProtocol exists
+// Separator: border-t + "HIIT Protocol" header
+// Rose-tinted card (bg-rose-50 border-rose-200):
+//   All text in rose-900
+//   Warmup:  "{hiitProtocol.warmup}"  (if present)
+//   Work:    "{work ?? workInterval} at max effort"
+//   Rest:    "{rest ?? restInterval} active recovery"
+//   Rounds:  "{hiitProtocol.rounds}"
+//   Cooldown: "{hiitProtocol.cooldown}" (if present)
+//   Exercises: joined list (if hiitProtocol.exercises?.length > 0)
+//
+// ── TRAINER TIPS ──
+// Only shown if cardioPlan.tips array has items
+// Separator: border-t + "Trainer Tips" header
+// Bullet list: each tip as text-sm muted with rose-500 bullet dot
+// Has pb-8 at bottom for scroll clearance
 
-// STAT TILES ROW (up to 3 tiles):
-//   cardioPlan.weeklyCardioMinutes  → "X Min/Week"
-//   cardioPlan.stepGoal             → "X Daily Steps"  (if present)
-//   cardioPlan.estimatedWeeklyCaloriesBurned → "X Cal/Week" (if present)
-
-// WEEKLY SCHEDULE:
-//   Array from: cardioPlan.weeklyPlan ?? cardioPlan.weeklySchedule
-//   Each card: numbered rose circle + day.type (bold) + day.duration (teal) + day.intensity + day.description + "~X cal" (if caloriesBurned)
-
-// HIIT PROTOCOL CARD (if cardioPlan.hiitProtocol exists):
-//   Rose-tinted card showing: warmup, work interval, rest interval, rounds, cooldown, exercises list
-
-// TRAINER TIPS (if cardioPlan.tips):
-//   Bullet list with rose dots
-
-// ── DATA SHAPE (cardioPlan) ──
+// ══════════════════════════════════════════════════════
+// DATA SHAPE (cardioPlan from API)
+// ══════════════════════════════════════════════════════
 // {
-//   weeklyCardioMinutes: number,
-//   stepGoal?: number,
-//   estimatedWeeklyCaloriesBurned?: number,
-//   weeklyPlan: [{
-//     day?: string,
-//     type: string,         // "HIIT", "Zone 2", "Rest", "LISS"
-//     duration: string,     // "30 min"
-//     intensity?: string,
-//     description: string,
-//     caloriesBurned?: number
+//   weeklyCardioMinutes: number,            // 120
+//   stepGoal?: number,                      // 10000
+//   estimatedWeeklyCaloriesBurned?: number, // 800
+//   weeklyPlan: [{                          // (also may be weeklySchedule)
+//     day?: string,                         // "Monday" (optional)
+//     type: string,                         // "HIIT" | "Zone 2" | "Rest" | "LISS" | "Walk"
+//     duration: string,                     // "30 min"
+//     intensity?: string,                   // "High intensity, RPE 8-9"
+//     description: string,                  // "Sprint intervals on treadmill or bike"
+//     caloriesBurned?: number               // 350
 //   }],
 //   hiitProtocol?: {
-//     warmup?: string,
-//     work?: string, workInterval?: string,
-//     rest?: string, restInterval?: string,
-//     rounds: number,
-//     cooldown?: string,
-//     exercises?: string[]
+//     warmup?: string,                      // "5 min light jog"
+//     work?: string,  workInterval?: string,// "30 seconds" (either key)
+//     rest?: string,  restInterval?: string,// "60 seconds" (either key)
+//     rounds: number,                       // 8
+//     cooldown?: string,                    // "5 min walk"
+//     exercises?: string[]                  // ["sprint", "jump squats", "burpees"]
 //   },
-//   tips: string[]
-// }`,
+//   tips: string[]                          // ["Stay in Zone 2 on easy days", ...]
+// }
+
+// MOBILE NOTES:
+//   Store cardioPlan in AsyncStorage "@av/cardioPlan"
+//   Stat tiles: Row with 3 equal flex cards
+//   Rose accent color for cardio: #F43F5E (rose-500)
+//   daysPerWeek always sent as 3 regardless of workout schedule`,
   },
   {
     id: "cO",
