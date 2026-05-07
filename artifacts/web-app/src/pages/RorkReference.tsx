@@ -1,0 +1,1101 @@
+import { useState } from "react";
+
+const sections = [
+  {
+    id: "s1",
+    title: "Section 1 — Overview, Branding & Auth Setup",
+    desc: "What you're building, colors, access code, cookie auth, session flow",
+    content: `# Advanced Vitality — Mobile App Reference (Section 1 of 5)
+# Paste all 5 sections + all 5 Code sections before asking Rork to build anything.
+
+## WHAT YOU ARE BUILDING
+
+An AI-powered fitness and health mobile app called Advanced Vitality for HRT and GLP-1 patients.
+The backend API is already live and deployed. You only build the mobile UI — all data comes from the API.
+
+- App name: Advanced Vitality
+- Access code for new patients: advancedvitality123
+- Brand colors: background #F5F9F8, primary teal #06B6D4, accent green #22C55E
+- Supplement partner: NuEthix Formulations (purchased at ScoobyHealth.com, discount code SCOOBY10 saves 10%)
+- Protein shake used in meal plans: NuEthix ISO Perfect Protein
+
+## API BASE URL & AUTH
+
+Base URL: https://YOUR-DEPLOYED-DOMAIN/api
+All requests: Content-Type: application/json
+Auth method: Cookie sessions (cookie name: av.sid, httpOnly)
+Add credentials: "include" to EVERY fetch request so cookies are sent.
+
+## SESSION MANAGEMENT
+
+On app launch:
+  → GET /api/auth/me
+  → 200: user is logged in → load user + weightEntries → go to Home screen
+  → 401: not logged in → go to Access screen
+
+After login or register:
+  → Response contains { user, weightEntries }
+  → Plans (nutritionPlan, activeWorkout, cardioPlan, supplements) are inside user object
+  → Go to Home screen (new patients go through 6-step onboarding first)
+
+Generating a plan:
+  → POST /api/ai/nutrition (or /ai/workout, /ai/cardio, /ai/supplements)
+  → Receive plan object
+  → PUT /api/users/:userId with { nutritionPlan: plan } to save to server
+  → Update local state
+
+Check-in approved adjustment:
+  → POST /api/check-in/apply-adjustment
+  → Server saves new macros/plan to DB automatically
+  → Set calorieOverride: true on local nutritionPlan if nutrition adjustment
+  → Show amber banner on Nutrition screen
+
+Logout:
+  → POST /api/auth/logout → clear local state → navigate to Access screen
+
+## USER FLOW
+
+App Launch → GET /api/auth/me
+  200 → Home Screen
+  401 → Access Screen
+    New Patient tab:
+      Enter access code → POST /api/auth/validate-code (code: "advancedvitality123")
+      6-step onboarding → POST /api/auth/register → Home Screen
+    Returning Patient tab:
+      Username + Password → POST /api/auth/login → Home Screen`,
+  },
+  {
+    id: "s2",
+    title: "Section 2 — Database Schema & All Data Model Shapes",
+    desc: "Tables, User object, NutritionPlan, WorkoutPlan, CardioPlan, Supplements, WeightEntry",
+    content: `# Advanced Vitality — Mobile App Reference (Section 2 of 5)
+
+## DATABASE SCHEMA
+
+users table:
+  id               TEXT PRIMARY KEY      -- "user_1234567890_abc1234"
+  username         TEXT UNIQUE           -- always lowercase, min 3 chars
+  password_hash    TEXT                  -- never returned to client
+  name             TEXT NOT NULL
+  age              INTEGER NOT NULL
+  sex              TEXT NOT NULL         -- "male" | "female"
+  weight_lbs       NUMERIC NOT NULL      -- returned as string, use parseFloat() before math
+  height_ft        INTEGER NOT NULL
+  height_in        INTEGER NOT NULL
+  body_fat_percent NUMERIC NOT NULL      -- returned as string
+  goal             TEXT NOT NULL         -- "lose_fat"|"build_muscle"|"maintain"|"recomp"
+  activity_level   TEXT NOT NULL         -- "sedentary"|"light"|"moderate"|"active"|"very_active"
+  equipment        TEXT                  -- "full_gym"|"home_gym"|"bodyweight"
+  bio              TEXT
+  avatar_uri       TEXT
+  is_premium       BOOLEAN DEFAULT false
+  nutrition_plan   JSONB
+  cardio_plan      JSONB
+  active_workout   JSONB
+  supplements      JSONB
+  created_at       TIMESTAMP
+  updated_at       TIMESTAMP
+
+weight_entries table:
+  id          SERIAL PRIMARY KEY
+  user_id     TEXT NOT NULL
+  date        TEXT NOT NULL             -- "2026-05-05"
+  weight_lbs  NUMERIC NOT NULL          -- returned as string
+  notes       TEXT
+  created_at  TIMESTAMP
+
+## USER OBJECT (returned from login/register/me)
+{
+  "id": "user_1234567890_abc1234",
+  "username": "jtheo19",
+  "name": "John",
+  "age": 35,
+  "sex": "male",
+  "weightLbs": "185.0",
+  "heightFt": 5, "heightIn": 11,
+  "bodyFatPercent": "18.0",
+  "goal": "lose_fat",
+  "activityLevel": "moderate",
+  "equipment": "full_gym",
+  "bio": null, "avatarUri": null,
+  "isPremium": true,
+  "nutritionPlan": { ...see below },
+  "cardioPlan": { ...see below },
+  "activeWorkout": { ...see below },
+  "supplements": { ...see below },
+  "createdAt": "2026-05-01T00:00:00.000Z",
+  "updatedAt": "2026-05-05T00:00:00.000Z"
+}
+
+## NUTRITION PLAN
+{
+  "calories": 2040, "protein": 158, "carbs": 200, "fat": 70,
+  "tdee": 2550, "deficit": -510,
+  "calorieOverride": true,   // true = check-in adjusted calories, SHOW AMBER BANNER
+  "meals": [
+    {
+      "name": "Breakfast", "time": "7:00 AM",
+      "calories": 510, "protein": 42, "carbs": 48, "fat": 16,
+      "isShake": false,
+      "foods": [
+        { "item": "Scrambled eggs", "portion": "3 large eggs (150g)", "calories": 220, "protein": 18, "carbs": 2, "fat": 16 },
+        { "item": "Whole grain toast", "portion": "2 slices (60g)", "calories": 160, "protein": 6, "carbs": 30, "fat": 2 }
+      ],
+      "microbiomeTip": "Eggs provide choline for gut barrier function"
+    }
+  ],
+  "notes": ["Drink 1 gallon of water daily"]
+}
+
+## WORKOUT PLAN
+{
+  "name": "4-Day Upper/Lower Split",
+  "description": "Designed for fat loss with muscle preservation",
+  "daysPerWeek": 4, "durationWeeks": 8,
+  "days": [
+    {
+      "day": "Day 1", "name": "Upper Body", "focus": "chest, shoulders, triceps",
+      "exercises": [
+        { "name": "Bench Press", "sets": 4, "reps": "8-10", "rest": "90s", "notes": "Elbows at 45 degrees" }
+      ]
+    }
+  ],
+  "tips": ["Progressive overload each week", "Log all lifts"]
+}
+
+## CARDIO PLAN
+{
+  "weeklyPlan": [
+    { "day": "Monday", "type": "HIIT Sprint Intervals", "duration": "25 minutes",
+      "intensity": "90-100% max HR", "description": "30s sprint, 90s walk x8", "caloriesBurned": 280 }
+  ],
+  "stepGoal": 9000,
+  "weeklyCardioMinutes": 150,
+  "estimatedWeeklyCaloriesBurned": 900,
+  "hiitProtocol": { "work": "30 seconds", "rest": "90 seconds", "rounds": 8, "exercises": ["Sprint", "Bike sprint"] },
+  "tips": ["Stay hydrated"], "notes": "Mixed HIIT + LISS plan"
+}
+
+## SUPPLEMENTS
+{
+  "supplements": [
+    {
+      "name": "Thyro-Boost by NuEthix", "dosage": "2 capsules/day",
+      "timing": "Morning with food",
+      "benefit": "Supports thyroid to prevent metabolic slowdown. Critical for GLP-1 patients.",
+      "priority": "essential",   // "essential"|"recommended"|"optional"
+      "brand": "NuEthix",
+      "url": "https://www.scoobyhealth.com/products/thyro-boost"
+    }
+  ],
+  "notes": ["Take fat-soluble supplements with largest meal"],
+  "disclaimer": "General recommendations only. Consult your healthcare provider."
+}
+
+## WEIGHT ENTRY
+{ "id": 1, "userId": "user_1234567890_abc1234", "date": "2026-05-05", "weightLbs": "179.0", "notes": null, "createdAt": "..." }`,
+  },
+  {
+    id: "s3",
+    title: "Section 3 — Auth & User API Endpoints",
+    desc: "validate-code, register, login, logout, me, profile update, weight entries",
+    content: `# Advanced Vitality — Mobile App Reference (Section 3 of 5)
+
+## AUTH ENDPOINTS
+
+POST /api/auth/validate-code
+  Request:  { "code": "advancedvitality123" }
+  200:      { "valid": true }
+  400:      { "error": "Invalid access code" }
+
+POST /api/auth/register
+  Request: {
+    "username": "jtheo19",        // min 3 chars, stored lowercase
+    "password": "mypassword",     // min 6 chars
+    "profile": {
+      "name": "John", "age": 35, "sex": "male",
+      "weightLbs": 185, "heightFt": 5, "heightIn": 11, "bodyFatPercent": 18,
+      "goal": "lose_fat", "activityLevel": "moderate", "equipment": "full_gym"
+    }
+  }
+  200: { "user": { ...UserObject }, "weightEntries": [] }
+  400: { "error": "Username must be at least 3 characters" }
+  400: { "error": "Password must be at least 6 characters" }
+  400: { "error": "Username already taken" }
+  Sets session cookie av.sid. User is now logged in.
+
+POST /api/auth/login
+  Request:  { "username": "jtheo19", "password": "mypassword" }
+  200:      { "user": { ...UserObject }, "weightEntries": [ ...WeightEntry ] }
+  401:      { "error": "Invalid username or password" }
+  Sets session cookie av.sid.
+
+GET /api/auth/me
+  Call on every app launch to check session.
+  200: { "user": { ...UserObject }, "weightEntries": [ ...WeightEntry ] }
+  401: { "error": "Not authenticated" }
+
+POST /api/auth/logout
+  200: { "ok": true }
+  Clears cookie. Navigate to Access screen.
+
+## USER ENDPOINTS
+
+PUT /api/users/:userId
+  Update any fields. Use to save generated plans back to server.
+  { "nutritionPlan": { ...plan } }
+  { "activeWorkout": { ...plan } }
+  { "cardioPlan": { ...plan } }
+  { "supplements": { ...plan } }
+  { "name": "John", "weightLbs": 182, "bio": "Love hiking" }
+  { "avatarUri": "data:image/jpeg;base64,..." }
+  NOTE: passwordHash and username are always ignored even if sent.
+  200: { ...UserObject }
+
+## WEIGHT ENTRY ENDPOINTS
+
+GET /api/users/:userId/weight-entries
+  200: [ ...WeightEntry ]  (sorted oldest → newest)
+
+POST /api/users/:userId/weight-entries
+  Request: { "date": "2026-05-05", "weightLbs": 179.2, "notes": "Morning" }
+  200:     { ...WeightEntry }
+
+DELETE /api/users/:userId/weight-entries/:entryId
+  200: { "ok": true }`,
+  },
+  {
+    id: "s4",
+    title: "Section 4 — AI & Check-In Endpoints",
+    desc: "Nutrition, workout, cardio, supplements, food scan, lab analyzer, weekly check-in",
+    content: `# Advanced Vitality — Mobile App Reference (Section 4 of 5)
+
+## AI ENDPOINTS — all take 5-15 seconds, show a loading spinner
+
+POST /api/ai/nutrition
+  Request: {
+    "age": 35, "sex": "male", "weightLbs": 185,
+    "heightFt": 5, "heightIn": 11, "bodyFatPercent": 18,
+    "goal": "lose_fat",           // "lose_fat"|"build_muscle"|"maintain"|"recomp"
+    "activityLevel": "moderate",  // "sedentary"|"light"|"moderate"|"active"|"very_active"
+    "mealsPerDay": 4,             // 3 | 4 | 5
+    "dietStyle": "balanced",      // "balanced"|"low_carb"|"low_fat"|"ketogenic"|"plant_based"
+    "includeShakes": true,
+    "shakesPerDay": 1,
+    "scoopsPerShake": "1.5",      // "1"|"1.5"|"2"
+    // OPTIONAL — only when rebuilding after check-in adjustment:
+    "customCalories": 1940, "customProtein": 158, "customCarbs": 180, "customFat": 65
+  }
+  200: { ...NutritionPlan }
+  After receiving: save via PUT /api/users/:userId with { nutritionPlan: result }
+
+POST /api/ai/nutrition/refresh-meals
+  Get new meals with different foods, same macro targets (for daily variety)
+  Request: { "calories": 2040, "protein": 158, "carbs": 200, "fat": 70,
+              "goal": "lose_fat", "age": 35, "sex": "male", "mealsPerDay": 4,
+              "avoidFoods": ["chicken breast"], "preferFoods": ["salmon"] }
+  200: { "meals": [...], "totalCalories": 2040, "totalProtein": 158, "totalCarbs": 200, "totalFat": 70, "varietyNote": "..." }
+
+POST /api/ai/nutrition/regenerate-meal
+  Rebuild one meal (food swap feature)
+  Request: {
+    "mealName": "Lunch", "mealTime": "12:30 PM",
+    "targetCalories": 540, "targetProtein": 45, "targetCarbs": 55, "targetFat": 18,
+    "goal": "lose_fat",
+    "preferredProtein": "salmon",      // optional
+    "preferredCarbs": "rice",           // optional
+    "preferredFats": "avocado",         // optional
+    "preferredVegetables": ["broccoli"],// optional
+    "removedItems": ["chicken breast"]  // foods to never include
+  }
+  200: { ...MealObject }
+
+POST /api/ai/rebalance-meals
+  Rebalance remaining meals after some are already eaten
+  Request: { "dailyTargets": {calories,protein,carbs,fat}, "lockedMeals": [...], "mealsToRebalance": [...], "profile": {...} }
+  200: { "meals": [...], "adjustmentNote": "..." }
+
+POST /api/ai/workout
+  Request: { "age": 35, "sex": "male", "weightLbs": 185, "bodyFatPercent": 18,
+              "goal": "lose_fat", "activityLevel": "moderate",
+              "daysPerWeek": 4,    // 3-6
+              "equipment": "full_gym"  // "full_gym"|"home_gym"|"bodyweight" }
+  200: { ...WorkoutPlan }
+
+POST /api/ai/cardio
+  Request: { "goal": "lose_fat", "sex": "male", "age": 35, "weightLbs": 185,
+              "activityLevel": "moderate", "daysPerWeek": 3,
+              "cardioType": "mixed"  // "steps"|"zone2"|"liss"|"mixed"|"hiit" }
+  200: { ...CardioPlan }
+
+POST /api/ai/supplements
+  Request: { "goal": "lose_fat", "sex": "male", "age": 35, "bodyFatPercent": 18, "activityLevel": "moderate" }
+  200: { ...Supplements }
+
+POST /api/ai/scan-food
+  Request: { "imageBase64": "data:image/jpeg;base64,..." }
+  200: { "items": [{item, portion, calories, protein, carbs, fat}], "totals": {...}, "confidence": "high", "notes": "..." }
+
+POST /api/ai/analyze-labs   ← SSE STREAMING — use EventSource, NOT fetch
+  Request: { "labText": "...", "labType": "hormone panel", "goal": "lose_fat", "age": 35, "sex": "male" }
+  SSE events:
+    { "type": "progress" }         -- keep-alive ping
+    { "type": "result", "data": { "markers": [{name,value,unit,referenceRange,status,interpretation}],
+        "summary": "...", "recommendations": [...], "urgentFlags": [...], "disclaimer": "..." } }
+    { "type": "error", "error": "..." }
+  status: "normal"|"low"|"high"|"critical_low"|"critical_high"
+
+POST /api/ai/compare-photos
+  Request: { "userId": "...", "goal": "lose_fat" }
+  Needs 2+ photos at least 21 days apart. Returns { eligible: false } if not ready.
+  200: { eligible: true, daysApart: 28, rating: "moderate", areasImproved: [...], coachNote: "...", engineSignal: "improving" }
+
+## CHECK-IN ENDPOINTS
+
+POST /api/check-in
+  Request: {
+    "userId": "user_1234567890_abc1234", "goal": "lose_fat",
+    "mealAdherence": 90, "cardioAdherence": 85, "trainingAdherence": 90, "stepsAdherence": 80,
+    "clothesFit": "looser",          // "much_looser"|"looser"|"same"|"tighter"|"much_tighter"
+    "lookLeaner": "yes",             // "yes"|"no"|"unsure"
+    "waistTrend": "smaller",         // "smaller"|"same"|"larger"
+    "hunger": "satisfied",           // "satisfied"|"slightly_hungry"|"very_hungry"
+    "energy": "high",                // "high"|"moderate"|"low"|"very_low"
+    "sleepQuality": "good",          // "great"|"good"|"poor"|"terrible"
+    "stress": "low",                 // "low"|"moderate"|"high"|"very_high"
+    "digestion": "normal",           // "normal"|"sluggish"|"bloated"|"issues"
+    "bloating": "none",              // "none"|"mild"|"moderate"|"severe"
+    "waterRetention": "none",        // "none"|"mild"|"moderate"|"significant"
+    "trainingPerformance": "improving", // "improving"|"maintaining"|"declining"
+    "symptomsReported": "none"       // "none"|"fatigue"|"soreness"|"mood_changes"|"other"
+  }
+  201: { "action": "adjust_diet", "reason": "...", "recommendation": "...",
+          "calorieDelta": -100, "cardioSessionsDelta": 1, "coachReviewNeeded": false,
+          "weightTrend": { "direction": "up", "avgWeeklyChange": 0.4 },
+          "checkInId": 42, "date": "2026-05-05" }
+  action: "hold"|"adjust_diet"|"adjust_cardio"|"adjust_diet_or_cardio"|"adherence_focus"|"coach_review"
+  IMPORTANT: Only show Approve/Reject when action is "adjust_diet", "adjust_cardio", or "adjust_diet_or_cardio"
+  IMPORTANT: Adherence avg must be >= 85% to trigger any adjustment
+
+POST /api/check-in/apply-adjustment
+  Nutrition: { "adjustmentType": "nutrition", "userId": "...",
+               "currentCalories": 2040, "calorieDelta": -100,
+               "currentProtein": 158, "currentCarbs": 200, "currentFat": 70 }
+  200: { "calories": 1940, "protein": 158, "carbs": 185, "fat": 68 }
+  Server saves to DB automatically.
+
+  Cardio: { "adjustmentType": "cardio", "userId": "...",
+             "currentSessionsPerWeek": 3, "cardioSessionsDelta": 1,
+             "cardioType": "mixed", "goal": "lose_fat", "sex": "male", "age": 35, "weightLbs": 185, "activityLevel": "moderate" }
+  200: { ...new CardioPlan }
+  Server saves to DB automatically.
+
+GET /api/check-in/history?userId=:userId
+  200: [ last 12 check-ins, newest first ]
+
+## OTHER ENDPOINTS
+
+GET  /api/nutrition/barcode/:barcode   -- Open Food Facts lookup
+GET  /api/nutrition/logs?userId=&date= -- food log entries
+POST /api/nutrition/logs               -- log a food item
+DEL  /api/nutrition/logs/:id           -- delete food log
+
+GET  /api/workouts?userId=             -- saved workout programs
+POST /api/workouts                     -- save new program (deactivates old ones)
+
+GET  /api/progress/photos?userId=      -- progress photos from DB
+POST /api/progress/photos              -- save photo { userId, date, photoUri: base64, label? }
+DEL  /api/progress/photos/:id          -- delete photo`,
+  },
+  {
+    id: "s5",
+    title: "Section 5 — All 11 Screens",
+    desc: "Every screen with exact logic, pickers, API calls, and edge cases",
+    content: `# Advanced Vitality — Mobile App Reference (Section 5 of 5)
+
+## SCREEN 1: Access (unauthenticated launch screen)
+Two tabs:
+
+NEW PATIENT:
+  - Text field: "Enter access code"
+  - POST /api/auth/validate-code  →  success: go to Onboarding
+
+RETURNING PATIENT:
+  - Username field + Password field (secure)
+  - POST /api/auth/login  →  success: go to Home
+  - Error: show "Invalid username or password"
+
+## SCREEN 2: Onboarding (6 steps, new patients only)
+Step 1 — Name: full name
+Step 2 — Body Stats: weight (lbs), height (ft+in), body fat % (optional)
+Step 3 — Goal picker:
+  Lose Fat (lose_fat) | Build Muscle (build_muscle) | Maintain (maintain) | Body Recomp (recomp)
+Step 4 — Activity Level picker:
+  Sedentary (sedentary) | Lightly Active (light) | Moderately Active (moderate) | Active (active) | Very Active (very_active)
+Step 5 — Equipment picker:
+  Full Gym (full_gym) | Home Gym (home_gym) | Bodyweight Only (bodyweight)
+Step 6 — Create Account:
+  Username (min 3 chars, note it's stored lowercase), Password (min 6 chars), Confirm Password
+  POST /api/auth/register  →  success: go to Home
+
+## SCREEN 3: Home (dashboard)
+- "Good morning/afternoon/evening, [name]"
+- Calorie target card: nutritionPlan.calories / goal
+- Weight trend card (latest weight vs goal)
+- Quick-nav cards: Nutrition, Workouts, Cardio, Progress, Check-In, Supplements, Labs
+
+## SCREEN 4: Nutrition
+IF no plan:
+  Setup card: meals/day (3|4|5), diet style, shakes toggle, scoops per shake (1|1.5|2)
+  "Generate Plan" → POST /api/ai/nutrition → save via PUT /api/users/:id
+
+IF calorieOverride=true on plan:
+  Amber banner: "Check-In Adjustment Active — your target is X kcal"
+  "Rebuild at X kcal" button → POST /api/ai/nutrition with customCalories/Protein/Carbs/Fat
+  "Reset to original calories" link → remove calorieOverride flag, recalc from TDEE
+
+Plan view:
+  - Daily macro bars: calories (teal), protein (green), carbs (amber), fat (rose)
+  - Meal list: name, time, total cal — tap to expand food list
+  - Each food item: name, portion, macros — tap to swap (POST /api/ai/nutrition/regenerate-meal)
+  - Gear icon in header → rebuild settings panel → Rebuild button
+  - "Refresh All Meals" → POST /api/ai/nutrition/refresh-meals
+  - "Rebalance Remaining" (after marking meals eaten) → POST /api/ai/rebalance-meals
+
+## SCREEN 5: Workouts
+IF no plan:
+  Setup: days/week (3-6), equipment → "Generate Plan" → POST /api/ai/workout → save
+Plan view:
+  - Program name, description
+  - Workout days list → tap → exercise list (sets, reps, rest, form tip)
+  - "Regenerate Program" button
+
+## SCREEN 6: Cardio
+IF no plan:
+  Setup: days/week, cardio type (Steps|Zone 2|LISS|Mixed|HIIT) → "Generate Plan" → POST /api/ai/cardio → save
+Plan view:
+  - Step goal badge (e.g. 9,000 steps/day)
+  - Session cards: day, type, duration, intensity, description, cals burned
+  - HIIT protocol card if hiitProtocol is not null
+  - Weekly stats, tips
+  - "Regenerate Plan" button
+
+## SCREEN 7: Progress
+- Line chart: weight entries (date x-axis, weight y-axis)
+- "Log Weight" → date picker + weight + notes → POST /api/users/:id/weight-entries
+- Entry list with delete buttons → DELETE /api/users/:id/weight-entries/:id
+- Progress photos grid:
+  Camera/library to add → POST /api/progress/photos with base64 photoUri
+  Long-press to delete → DELETE /api/progress/photos/:id
+  "AI Compare" (only if 2+ photos at least 3 weeks apart) → POST /api/ai/compare-photos
+  Shows: rating badge, coach note, areas improved/unchanged
+
+## SCREEN 8: Supplements
+IF no plan:
+  "Get My Supplement Plan" → POST /api/ai/supplements → save via PUT /api/users/:id
+Plan view:
+  Essential → Recommended → Optional sections
+  Each card: name, brand, dosage, timing, benefit, priority badge
+  "Buy at ScoobyHealth.com" → opens supplement.url
+  Discount banner: "Use code SCOOBY10 for 10% off"
+  Disclaimer at bottom. "Regenerate" button.
+
+## SCREEN 9: Weekly Check-In (3 steps)
+Step 1 — Adherence sliders (0-100% each):
+  Meal Plan | Cardio | Weight Training | Step Goal
+  Show % value. Note: "85%+ average required to trigger plan adjustments"
+
+Step 2 — Body changes (pickers):
+  Clothes fit, Looking leaner, Waist trend
+  Hunger, Energy, Sleep, Stress, Digestion, Bloating, Water retention, Performance, Symptoms
+
+Step 3 — Results:
+  POST /api/check-in → show result card
+  If action = adjust_diet / adjust_cardio / adjust_diet_or_cardio:
+    Green Approve → POST /api/check-in/apply-adjustment → navigate to Nutrition or Cardio
+    Red Reject → dismiss
+  If action = hold / adherence_focus / coach_review:
+    Show info card only — NO approve/reject buttons
+
+## SCREEN 10: Lab Analyzer
+- Textarea: paste lab report text
+- Lab type dropdown: hormone panel | metabolic panel | lipid panel | CBC | thyroid panel | other
+- "Analyze Labs" → POST /api/ai/analyze-labs (SSE stream via EventSource)
+- Loading: "Analyzing your labs..." spinner
+- Results: summary, marker list with status badges, urgent flags, recommendations, disclaimer
+  Badge colors: normal=green, low=yellow, high=orange, critical=red
+- "Clear" button to reset
+
+## SCREEN 11: More / Settings
+- Avatar (tap to change) + Name + @username
+- Profile stats: age, weight, height, goal, activity, equipment
+- "Edit Profile" form → PUT /api/users/:userId
+- Check-In History → GET /api/check-in/history?userId=...
+  Shows: date, action taken, recommendation
+- "Sign Out" → POST /api/auth/logout → Access screen`,
+  },
+  {
+    id: "cA",
+    title: "Code A — Check-In Decision Engine",
+    desc: "Exact logic: adherence gate, red flags, goal-specific hold/adjust rules",
+    content: `// SOURCE: artifacts/api-server/src/lib/checkInEngine.ts
+// This is the EXACT engine called by POST /api/check-in
+
+// STEP 1 — Adherence gate (runs first, before any logic)
+// avgAdherence = (mealAdherence + cardioAdherence + trainingAdherence + stepsAdherence) / 4
+// If avgAdherence < 85:
+//   return { action: "hold", reason: "Adherence is X% — below 85% threshold",
+//            recommendation: "Focus on consistency before adjusting calories or cardio." }
+
+// STEP 2 — Red flag check (if any true → "coach_review")
+//   sleepQuality === "very_poor"
+//   energy === "very_low"
+//   hunger === "extreme"
+//   trainingPerformance === "significantly_worse"
+//   digestion === "severe_bloating_or_constipation"
+//   stress === "very_high"
+//   symptomsReported === true
+
+// STEP 3 — Weight trend calculation (last 14 days of weight entries)
+// weeklyRate = netWeightChange / weeksDiff
+// Trend flags:
+//   isLosingAtTargetRate:    weeklyRate <= -0.5 AND >= -1.5
+//   noLossForTwoWeeks:       netChange >= -0.25
+//   trendingDown:            weeklyRate < -0.25
+//   trendingUpForTwoWeeks:   weeklyRate > 0.5 AND daysDiff >= 10
+//   isStable:                |netChange| <= 1.5
+//   slightlyUp:              weeklyRate > 0.2 AND <= 1.0
+//   trendingDownTooFast:     weeklyRate < -1.5
+//   gainingAtTargetRate:     weeklyRate >= 0.25 AND <= 0.75
+//   notGainingForTwoWeeks:   weeklyRate < 0.25
+//   gainingTooFast:          weeklyRate > 0.75
+
+// STEP 4 — Goal-specific logic:
+
+// LOSE_FAT:
+//   isLosingAtTargetRate → hold "On track"
+//   clothesFit=looser OR lookLeaner OR waistTrend=down → hold "Body comp improving"
+//   bloating OR waterRetention OR sleep=poor OR stress=high → hold "Water retention masking progress"
+//   noLossForTwoWeeks AND (hunger=high OR energy=low OR performance=worse) → adjust_cardio +1 session
+//   noLossForTwoWeeks (no symptoms) → adjust_diet -100 kcal
+//   default → hold "Too early to judge"
+
+// MAINTAIN:
+//   isStable → hold
+//   trendingDown → adjust_diet +75 kcal
+//   trendingUpForTwoWeeks → adjust_diet_or_cardio (-75 kcal OR +2 cardio sessions)
+//   default → hold "Normal fluctuation"
+
+// RECOMP:
+//   isStable + (waistTrend=down OR lookLeaner) + performance ok → hold "Classic recomp"
+//   slightlyUp + performance=better → hold "Muscle gain signal"
+//   trendingDownTooFast → adjust_diet +75 kcal (protect muscle)
+//   trendingUpForTwoWeeks + waistTrend=up → adjust_diet_or_cardio (-75 kcal OR +1 cardio)
+//   default → hold "Reassess in 2 weeks"
+
+// BUILD_MUSCLE:
+//   gainingAtTargetRate → hold
+//   notGainingForTwoWeeks → adjust_diet +125 kcal
+//   gainingTooFast → adjust_diet -75 kcal
+//   digestion issues → coach_review
+//   default → hold "Monitor trend"
+
+// RESPONSE SHAPE:
+// {
+//   action: "hold"|"adjust_diet"|"adjust_cardio"|"adjust_diet_or_cardio"|"coach_review",
+//   reason: "plain English explanation",
+//   recommendation: "what to do next",
+//   coachReviewNeeded: boolean,
+//   calorieDelta: -100,    // present on adjust_diet
+//   cardioSessionsDelta: 1, // present on adjust_cardio
+//   weightTrend: { direction, avgWeeklyChange, dataPoints },
+//   checkInId: number,
+//   date: "YYYY-MM-DD"
+// }
+
+// UI RULES:
+// Show Approve/Reject ONLY when action is: "adjust_diet" | "adjust_cardio" | "adjust_diet_or_cardio"
+// For "hold", "adherence_focus", "coach_review" — info card only, no action buttons`,
+  },
+  {
+    id: "cB",
+    title: "Code B — Auth Route",
+    desc: "Full source: validate-code, register, login, logout, me — with all validation rules",
+    content: `// SOURCE: artifacts/api-server/src/routes/auth.ts
+
+// POST /api/auth/validate-code
+// Body: { code: string }
+// code.trim().toLowerCase() must equal "advancedvitality123"
+// 200: { valid: true }
+// 400: { error: "Invalid access code" }
+
+// POST /api/auth/register
+// Body: { username, password, profile: { name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, equipment } }
+// Validation:
+//   username.trim().length < 3 → 400 "Username must be at least 3 characters"
+//   password.length < 6 → 400 "Password must be at least 6 characters"
+//   !profile → 400 "Profile data required"
+//   username already in DB → 400 "Username already taken"
+// Process:
+//   passwordHash = bcrypt.hash(password, 10)
+//   id = "user_" + Date.now() + "_" + random7chars
+//   isPremium set to TRUE for all registered users
+//   Stores: username as username.trim().toLowerCase()
+//   Sets req.session.userId = user.id
+// 200: { user: { ...all fields except passwordHash }, weightEntries: [] }
+
+// POST /api/auth/login
+// Body: { username, password }
+// Looks up by username.trim().toLowerCase()
+// bcrypt.compare(password, user.passwordHash)
+// Sets req.session.userId = user.id
+// Fetches all weight entries ordered by createdAt ASC
+// 200: { user: { ...fields without passwordHash }, weightEntries: [...] }
+// 401: { error: "Invalid username or password" }
+
+// POST /api/auth/logout
+// req.session.destroy() then res.clearCookie("av.sid")
+// 200: { ok: true }
+
+// GET /api/auth/me
+// Reads req.session.userId
+// 401 if no session
+// Fetches user + weight entries ordered by createdAt ASC
+// 200: { user: { ...without passwordHash }, weightEntries: [...] }
+
+// SESSION SETUP (express-session + connect-pg-simple):
+// Cookie name: "av.sid"
+// httpOnly: true
+// secure: true in production, false in dev
+// sameSite: "none" in production, "lax" in dev
+// maxAge: 30 * 24 * 60 * 60 * 1000  (30 days)
+// Store: PostgreSQL table named "session"
+
+// IMPORTANT CLIENT-SIDE NOTES:
+// 1. Always normalize username to lowercase before sending
+// 2. Add credentials: "include" to every fetch request
+// 3. On 401 from any endpoint, redirect to Access screen
+// 4. weightLbs and bodyFatPercent come back as strings — parseFloat() before math`,
+  },
+  {
+    id: "cC",
+    title: "Code C — AI Nutrition & Workout (ai.ts part 1)",
+    desc: "Macro formula, diet styles, shake rules, meal regeneration, workout generation",
+    content: `// SOURCE: artifacts/api-server/src/routes/ai.ts (part 1)
+
+// ── MACRO CALCULATION FORMULA ──
+// Mifflin-St Jeor BMR:
+//   Male:   10*weightKg + 6.25*heightCm - 5*age + 5
+//   Female: 10*weightKg + 6.25*heightCm - 5*age - 161
+// TDEE = BMR * activityMultiplier
+//   sedentary=1.2, light=1.375, moderate=1.55, active=1.725, very_active=1.9
+//
+// Goal calorie targets:
+//   lose_fat:     calories = tdee * 0.80  (20% deficit)
+//   build_muscle: calories = tdee * 1.10  (10% surplus)
+//   recomp:       calories = tdee * 0.95  (slight deficit)
+//   maintain:     calories = tdee
+//
+// Protein per lb of bodyweight:
+//   lose_fat / recomp:    male 1.25 g/lb,  female 1.0 g/lb
+//   build_muscle:         male 1.4 g/lb,   female 1.2 g/lb
+//   maintain:             male 1.25 g/lb,  female 1.0 g/lb
+//
+// Fat % of calories:
+//   lose_fat / recomp: 25%    build_muscle / maintain: 28%
+//
+// carbs = (calories - protein*4 - fat*9) / 4
+// If customCalories/Protein/Carbs/Fat provided → skip all calculation, use custom values
+
+// ── DIET STYLE MACRO OVERRIDES ──
+//   balanced:    no changes (diverse whole foods)
+//   low_carb:    carbs capped at 100g, fat fills remainder
+//   low_fat:     fat = 18% of calories (min 25g), carbs fill remainder
+//   ketogenic:   carbs = 5% of calories (min 20g), protein * 0.7, fat fills rest
+//   plant_based: macros unchanged, ONLY plant proteins (tofu, tempeh, legumes, etc.)
+
+// ── MEAL NAMES BY COUNT ──
+//   3 meals: Breakfast, Lunch, Dinner
+//   4 meals: Breakfast, Lunch, Afternoon Snack, Dinner
+//   5 meals: Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner
+
+// ── PROTEIN SHAKE INTEGRATION (NuEthix ISO Perfect Protein) ──
+//   Macros per scoop: 120 cal, 25g protein, 2g carbs, 2g fat
+//   scoopsPerShake "1"=30g, "1.5"=45g, "2"=60g
+//   Shake goes in snack slots first, otherwise in non-breakfast/non-dinner slots
+//   isShake: true on that meal object
+//   Shake REPLACES meal protein — no chicken/fish/meat/eggs in that meal
+//   Real food fills the remaining calorie/macro budget alongside the shake
+//   Meal keeps its original name (not renamed to "Protein Shake")
+
+// ── POST /api/ai/nutrition — AI RULES ──
+//   Server ALWAYS overrides AI macro numbers with server-calculated values
+//   AI is only trusted for food selection and portions
+//   Response always has exact server-calculated: calories, protein, carbs, fat, tdee, deficit
+
+// ── POST /api/ai/nutrition/refresh-meals ──
+//   Gets entirely different food choices for the same macro targets
+//   Focus on microbiome diversity:
+//     - Include at least one fermented food (kefir, kimchi, yogurt, miso, tempeh)
+//     - Include at least one high-fiber food (legumes, cruciferous veg, seeds)
+//     - Use different proteins than listed in avoidFoods
+//     - Colorful vegetables for polyphenols
+
+// ── POST /api/ai/nutrition/regenerate-meal ──
+//   removedItems rule: AI increases portions of REMAINING foods to hit macro targets
+//   rather than substituting a similar food. Never adds the removed item back.
+//   If a carb was removed → increase primary carb portion
+//   If a protein was removed → increase other proteins or carb portion
+//   If a fat was removed → increase remaining fat or add small fat (1 tsp oil)
+//   Total meal macros always = targetCalories/Protein/Carbs/Fat (server enforces)
+
+// ── POST /api/ai/rebalance-meals ──
+//   Used when user marks some meals as eaten and wants remaining meals adjusted
+//   lockedMeals = already eaten (their macros subtracted from daily budget)
+//   mealsToRebalance = upcoming meals (split remaining budget among these)
+//   remainingBudget = dailyTargets - sum(lockedMeals macros)
+//   AI distributes remaining budget across mealsToRebalance proportionally
+
+// ── POST /api/ai/workout ──
+//   Model: gpt-5.1 with response_format: json_object
+//   Returns: { name, description, daysPerWeek, durationWeeks: 8, days[], tips[] }
+//   Each day: { day, name, focus, exercises[] }
+//   Each exercise: { name, sets, reps (e.g. "8-10"), rest (e.g. "90s"), notes }
+//   Equipment maps: full_gym = all machines, home_gym = dumbbells+barbell, bodyweight = no equipment`,
+  },
+  {
+    id: "cD",
+    title: "Code D — AI Cardio, Supplements, Food Scan (ai.ts part 2)",
+    desc: "cardioType rules, NuEthix supplement selection logic, food photo scanner",
+    content: `// SOURCE: artifacts/api-server/src/routes/ai.ts (part 2)
+
+// ── POST /api/ai/cardio — cardioType rules ──
+//
+//   "steps":
+//     NO structured gym sessions. ONLY daily step goals + post-meal walks.
+//     stepGoal: 8,000–12,000/day calibrated to weight/goal
+//     Sessions = walk/movement habits (post-dinner walk, parking farther, standing breaks)
+//     intensity always "low". hiitProtocol: null
+//
+//   "zone2":
+//     True Zone 2 ONLY (60–70% max HR, conversational pace, nasal breathing)
+//     Sessions 40–60 min on treadmill/bike/elliptical/rowing
+//     NO HIIT whatsoever. hiitProtocol: null
+//     Include step goal for daily NEAT
+//
+//   "liss":
+//     Low Intensity Steady State — incline treadmill, bike, elliptical at easy pace
+//     Sessions 30–60 min. No HIIT. hiitProtocol: null
+//
+//   "mixed":
+//     HIIT max 2x/week (sprints, bike intervals, jump rope)
+//     LISS on alternating days (steady low-intensity cardio)
+//     hiitProtocol: { work, rest, rounds, exercises[] }
+//     Include step goal for NEAT
+//
+//   "hiit":
+//     High intensity intervals 2–3 days/week max, recovery days between
+//     Detailed hiitProtocol with work/rest/rounds/exercises
+//     Include step goal for NEAT
+//
+// Returns: { weeklyPlan[], stepGoal, weeklyCardioMinutes, estimatedWeeklyCaloriesBurned, hiitProtocol, tips[], notes }
+// weeklyPlan item: { day, type, duration, intensity, description, caloriesBurned }
+
+// ── POST /api/ai/supplements — selection rules ──
+//   STRICT: ALWAYS NuEthix products. Never generic brands.
+//   All buy links go to scoobyhealth.com (NOT nuethix.com)
+//
+//   Fat loss / GLP-1 patients:
+//     ESSENTIAL: Thyro-Boost + Liposomal L-Carnitine
+//     RECOMMENDED: GDA-MAX Pro
+//
+//   Muscle building:
+//     ESSENTIAL: Nu-Creatine
+//     RECOMMENDED: Nu-Glutamine + GDA-MAX Pro
+//
+//   Female HRT:
+//     ESSENTIAL: Estro-Cort + (Nu-Woman if age 40+)
+//     RECOMMENDED: DHEA if age 35+
+//
+//   Male HRT:
+//     ESSENTIAL: DHEA Capsules + Nu-D3+K2
+//
+//   All patients always get:
+//     RECOMMENDED: Nu-D3+K2 + Prosorb+ Magnesium
+//
+//   High cortisol/stress: add Ashwagandha KSM-66 + Cort-Eaze
+//   Gut/bloating issues: add Bloat-Eaze Pro + Flora-Protect
+//
+//   priority: "essential" | "recommended" | "optional"
+
+// NUETHIX PRODUCT CATALOG (all from scoobyhealth.com):
+//   Thyro-Boost              scoobyhealth.com/products/thyro-boost
+//   Liposomal L-Carnitine    scoobyhealth.com/products/liposomal-l-carnitine
+//   Nu-Creatine              scoobyhealth.com/products/nu-creatine
+//   Nu-D3 + K2               scoobyhealth.com/products/nu-d3-k2-and-reishi
+//   Nu-Glutamine             scoobyhealth.com/products/nu-glutamine
+//   GDA-MAX Pro              scoobyhealth.com/products/gda-max-pro
+//   Ashwagandha KSM-66       scoobyhealth.com/products/ashwaganda-ksm-66
+//   Herbal Adrena+           scoobyhealth.com/products/herbal-adrena
+//   Prosorb+ Magnesium       scoobyhealth.com/products/prosorb-magnesium-flavored
+//   Fatty Acids Pro          scoobyhealth.com/products/fatty-acids-pro
+//   Medipure DS              scoobyhealth.com/products/medipure
+//   DHEA Capsules            scoobyhealth.com/products/dhea-capsules
+//   Estro-Cort               scoobyhealth.com/products/estro-cort
+//   Nu-Woman                 scoobyhealth.com/products/nu-woman
+//   Cort-Eaze                scoobyhealth.com/products/cort-eaze
+//   Bloat-Eaze Pro           scoobyhealth.com/products/bloat-eaze-pro
+//   Nu-Multi                 scoobyhealth.com/products/nu-multi
+//   Flora-Protect            scoobyhealth.com/products/flora-protect
+//   NU-LYTES                 scoobyhealth.com/products/essential-energy-bcaa-eaa-keto-salts-copy
+
+// ── POST /api/ai/scan-food ──
+//   Model: gpt-4o (vision)
+//   Body: { imageBase64: "data:image/jpeg;base64,..." }
+//   Lists ALL visible foods including sauces, oils, dressings, drinks, condiments
+//   Specific portions: oz, grams, cups, pieces
+//   Rule: protein*4 + carbs*4 + fat*9 ≈ calories
+//   Returns: { items: [{item, portion, calories, protein, carbs, fat}],
+//              totals: {calories, protein, carbs, fat},
+//              confidence: "low"|"medium"|"high", notes: "..." }
+
+// ── POST /api/ai/analyze-labs — SSE STREAM ──
+//   Model: gpt-4.1-mini with streaming
+//   Body max: 15,000 chars (server truncates)
+//   Emits "progress" event every 25 chunks to keep proxy alive
+//   Final: "result" event with full analysis
+//   Use EventSource or SSE client — NOT regular fetch/axios
+//   status values: "normal"|"low"|"high"|"critical_low"|"critical_high"
+
+// ── POST /api/ai/compare-photos ──
+//   Model: gpt-4o (vision)
+//   Reads progress photos from DB (needs 2+ photos, oldest at least 21 days before newest)
+//   Sends oldest photo as LEFT image, newest as RIGHT image to GPT-4o
+//   rating: "significant"|"moderate"|"minimal"|"none"|"regression"
+//   engineSignal: "improving"|"stalled"|"regressing"`,
+  },
+  {
+    id: "cE",
+    title: "Code E — All Remaining Routes",
+    desc: "Users CRUD, weight entries, food logs, barcode scanner, workouts, progress photos, full route list",
+    content: `// SOURCE: multiple route files
+
+// ── users.ts ──
+
+// GET /api/users/:userId
+//   Returns user without passwordHash. 404 if not found.
+
+// PUT /api/users/:userId
+//   Strips passwordHash and username before update (cannot change these via this route)
+//   Sets updatedAt = new Date()
+//   Used to save AI plans: { nutritionPlan }, { activeWorkout }, { cardioPlan }, { supplements }
+//   Also: { name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, equipment, bio, avatarUri }
+//   200: { ...UserObject without passwordHash }
+
+// GET /api/users/:userId/weight-entries
+//   Returns array ordered by createdAt ASC (oldest first)
+//   weightLbs returned as string (numeric in DB) — parseFloat() on client
+
+// POST /api/users/:userId/weight-entries
+//   Body: { date: "YYYY-MM-DD", weightLbs: number, notes?: string }
+//   200: { id, userId, date, weightLbs, notes, createdAt }
+
+// DELETE /api/users/:userId/weight-entries/:entryId
+//   entryId = integer id from weight_entries table
+//   200: { ok: true }
+
+// ── nutrition.ts ──
+
+// GET /api/nutrition/barcode/:barcode
+//   Calls Open Food Facts API: world.openfoodfacts.org/api/v0/product/:barcode.json
+//   Returns: { barcode, name, brand, servingSize, calories, protein, carbs, fat, fiber, sugar, sodium }
+//   404 if not found in Open Food Facts
+
+// GET /api/nutrition/logs?userId=:userId&date=:date
+//   date is optional. Omit to get all logs for that user.
+//   Returns: [{ id, userId, date, mealName, item, portion, calories, protein, carbs, fat }]
+
+// POST /api/nutrition/logs
+//   Body: { userId, date, mealName, item, portion, calories, protein, carbs, fat }
+//   201: { ...foodLog }
+
+// DELETE /api/nutrition/logs/:id
+//   200: { success: true }
+
+// ── workouts.ts ──
+
+// GET /api/workouts?userId=:userId
+//   Returns all workout programs for user (id as string)
+//   Each: { id, userId, program: { ...WorkoutPlan }, isActive, createdAt }
+
+// POST /api/workouts
+//   Body: { userId, program: { ...WorkoutPlan } }
+//   First sets all existing workouts for userId to isActive: false
+//   Then inserts new one with isActive: true
+//   201: { id, userId, program, isActive, createdAt }
+
+// ── progress.ts ──
+
+// GET /api/progress/photos?userId=:userId
+//   Returns all photos for user (id as string)
+//   Each: { id, userId, date, photoUri: "data:image/jpeg;base64,...", label, createdAt }
+
+// POST /api/progress/photos
+//   Body: { userId, date: "YYYY-MM-DD", photoUri: "data:image/jpeg;base64,...", label?: string }
+//   photoUri is stored as-is in the DB (base64 data URI)
+//   The /api/ai/compare-photos endpoint reads photoUri from DB and sends to gpt-4o
+//   201: { id, userId, date, photoUri, label, createdAt }
+
+// DELETE /api/progress/photos/:id
+//   200: { success: true }
+
+// ── COMPLETE API ROUTE LIST ──
+// Auth:
+//   POST /api/auth/validate-code
+//   POST /api/auth/register
+//   POST /api/auth/login
+//   POST /api/auth/logout
+//   GET  /api/auth/me
+//
+// Users:
+//   GET  /api/users/:userId
+//   PUT  /api/users/:userId
+//   GET  /api/users/:userId/weight-entries
+//   POST /api/users/:userId/weight-entries
+//   DEL  /api/users/:userId/weight-entries/:entryId
+//
+// AI:
+//   POST /api/ai/nutrition
+//   POST /api/ai/nutrition/refresh-meals
+//   POST /api/ai/nutrition/regenerate-meal
+//   POST /api/ai/rebalance-meals
+//   POST /api/ai/workout
+//   POST /api/ai/cardio
+//   POST /api/ai/supplements
+//   POST /api/ai/scan-food
+//   POST /api/ai/compare-photos
+//   POST /api/ai/analyze-labs  (SSE stream)
+//
+// Check-In:
+//   POST /api/check-in
+//   POST /api/check-in/apply-adjustment
+//   GET  /api/check-in/history?userId=
+//
+// Nutrition Logs:
+//   GET  /api/nutrition/barcode/:barcode
+//   GET  /api/nutrition/logs?userId=&date=
+//   POST /api/nutrition/logs
+//   DEL  /api/nutrition/logs/:id
+//
+// Workouts:
+//   GET  /api/workouts?userId=
+//   POST /api/workouts
+//
+// Progress:
+//   GET  /api/progress/photos?userId=
+//   POST /api/progress/photos
+//   DEL  /api/progress/photos/:id`,
+  },
+];
+
+function CopyButton({ targetId, content }: { targetId: string; content: string }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
+
+  function handleCopy() {
+    const el = document.getElementById(targetId) as HTMLTextAreaElement | null;
+    if (el) {
+      el.select();
+      el.setSelectionRange(0, 99999);
+    }
+    const doFallback = () => {
+      try {
+        if (el) el.focus();
+        const ok = document.execCommand("copy");
+        setStatus(ok ? "copied" : "error");
+      } catch {
+        setStatus("error");
+      }
+      setTimeout(() => setStatus("idle"), 2500);
+    };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(content).then(() => {
+        setStatus("copied");
+        setTimeout(() => setStatus("idle"), 2500);
+      }).catch(doFallback);
+    } else {
+      doFallback();
+    }
+  }
+
+  return (
+    <button
+      onClick={handleCopy}
+      style={{
+        background: status === "copied" ? "#22C55E" : status === "error" ? "#f59e0b" : "#06B6D4",
+        color: "white",
+        border: "none",
+        borderRadius: 8,
+        padding: "8px 20px",
+        fontSize: 13,
+        fontWeight: 700,
+        cursor: "pointer",
+        flexShrink: 0,
+        transition: "background 0.15s",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {status === "copied" ? "✓ Copied!" : status === "error" ? "Select → Ctrl+C" : "Copy"}
+    </button>
+  );
+}
+
+export default function RorkReference() {
+  return (
+    <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", background: "#F5F9F8", minHeight: "100vh", padding: "24px 16px" }}>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: "#06B6D4", marginBottom: 4 }}>Advanced Vitality — Rork Reference</h1>
+      <p style={{ fontSize: 13, color: "#555", marginBottom: 32 }}>
+        10 sections total — sections 1–5 are specs, Code A–E are backend source. Paste all 10 into Rork before building.
+      </p>
+
+      {sections.map((sec, i) => {
+        const isCode = sec.id.startsWith("c");
+        const label = isCode ? sec.id.toUpperCase() : `Section ${i + 1}`;
+        return (
+          <div key={sec.id} style={{ background: "white", borderRadius: 12, padding: 20, marginBottom: 16, boxShadow: "0 1px 4px rgba(0,0,0,0.08)" }}>
+            {i === 5 && (
+              <div style={{ margin: "8px 0 20px", fontSize: 12, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: 1 }}>
+                Backend Source Code — paste so Rork knows exactly how the server works
+              </div>
+            )}
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "#06B6D4" }}>{label} — {sec.title.replace(/^(Section \d+ — |Code [A-E] — )/, "")}</div>
+                <div style={{ fontSize: 12, color: "#666", marginTop: 2 }}>{sec.desc}</div>
+              </div>
+              <CopyButton targetId={sec.id} content={sec.content} />
+            </div>
+            <textarea
+              id={sec.id}
+              readOnly
+              value={sec.content}
+              style={{
+                width: "100%",
+                height: 200,
+                fontFamily: "'SF Mono', 'Fira Code', 'Menlo', monospace",
+                fontSize: 11,
+                lineHeight: 1.6,
+                border: "1px solid #e5e7eb",
+                borderRadius: 8,
+                padding: 12,
+                resize: "vertical",
+                color: "#1a1a1a",
+                background: "#f8fafc",
+                outline: "none",
+              }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}

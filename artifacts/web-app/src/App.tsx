@@ -22,6 +22,7 @@ import CustomMacros from "@/pages/CustomMacros";
 import WeightHistory from "@/pages/WeightHistory";
 import Profile from "@/pages/Profile";
 import CheckIn from "@/pages/CheckIn";
+import RorkReference from "@/pages/RorkReference";
 
 const queryClient = new QueryClient();
 
@@ -83,6 +84,7 @@ function Router() {
       <Route path="/weight-history" component={() => <ProtectedRoute component={WeightHistory} />} />
       <Route path="/profile" component={() => <ProtectedRoute component={Profile} />} />
       <Route path="/check-in" component={() => <ProtectedRoute component={CheckIn} />} />
+      <Route path="/rork" component={RorkReference} />
       <Route component={NotFound} />
     </Switch>
   );
