@@ -875,6 +875,292 @@ Step 3 — Results:
 //   engineSignal: "improving"|"stalled"|"regressing"`,
   },
   {
+    id: "cG",
+    title: "Code G — Check-In Screen (full logic)",
+    desc: "3-step flow, all form fields & exact values, handleSubmit, handleApply, approve/reject, photo analysis trigger",
+    content: `// SOURCE: artifacts/web-app/src/pages/CheckIn.tsx
+// 4 steps: step 0 = Adherence, step 1 = Body Changes, step 2 = Biofeedback, step 3 = Results
+
+// ── FORM DEFAULT VALUES (sent exactly as-is to POST /api/check-in) ──
+// {
+//   mealAdherence:      80,   // 0-100 slider, step 5
+//   cardioAdherence:    80,
+//   trainingAdherence:  80,
+//   stepsAdherence:     80,
+//   clothesFit:        "same",        // "looser"|"same"|"tighter"
+//   lookLeaner:         false,         // boolean → sent as bool (not string)
+//   waistTrend:        "same",        // "down"|"same"|"up"
+//   hunger:            "normal",      // "low"|"normal"|"high"|"extreme"
+//   energy:            "normal",      // "very_low"|"low"|"normal"|"high"
+//   sleepQuality:      "okay",        // "very_poor"|"poor"|"okay"|"good"|"great"
+//   stress:            "normal",      // "low"|"normal"|"high"|"very_high"
+//   digestion:         "good",        // "good"|"okay"|"poor"|"severe_bloating_or_constipation"
+//   bloating:           false,         // boolean
+//   waterRetention:     false,         // boolean
+//   trainingPerformance: "same",      // "significantly_worse"|"worse"|"same"|"better"
+//   symptomsReported:   false,         // boolean
+// }
+// POST body = { ...form, userId, goal: profile.goal }
+
+// ── STEP 0 — ADHERENCE ──
+// 4 sliders (0-100, step 5):  Meal Plan, Cardio, Training, Step Goal
+// avgAdherence = Math.round((meal + cardio + training + steps) / 4)
+// Color thresholds on avg display:
+//   >= 85 → emerald (green)
+//   >= 70 → amber
+//   < 70  → rose (red)
+// Show note: "85%+ average required to trigger plan adjustments"
+// Next button → step 1
+
+// ── STEP 1 — BODY CHANGES ──
+// SelectPill questions (pill button group, single select):
+//   "How do your clothes fit?" → clothesFit: "looser"|"same"|"tighter"
+//   "Do you look leaner?"     → lookLeaner: true/false  (pills: "Yes"/"No")
+//   "Waist trend?"            → waistTrend: "down"|"same"|"up"  (labels: "Smaller"/"Same"/"Bigger")
+//   "Noticeable bloating?"    → bloating: true/false
+//   "Water retention?"        → waterRetention: true/false
+// Back/Next buttons
+
+// ── STEP 2 — BIOFEEDBACK ──
+// SelectPill questions:
+//   "Hunger levels"     → hunger: "low"|"normal"|"high"|"extreme"
+//   "Energy levels"     → energy: "very_low"|"low"|"normal"|"high"
+//   "Sleep quality"     → sleepQuality: "very_poor"|"poor"|"okay"|"good"|"great"
+//   "Stress"            → stress: "low"|"normal"|"high"|"very_high"
+//   "Digestion"         → digestion: "good"|"okay"|"poor"|"severe_bloating_or_constipation"
+//   "Training perf"     → trainingPerformance: "significantly_worse"|"worse"|"same"|"better"
+//   "Symptoms to report?" → symptomsReported: true/false
+// Back → step 1  |  "Get My Results" → handleSubmit → step 3
+
+// ── handleSubmit ──
+// POST /api/check-in  with { ...form, userId, goal }
+// On success: setResult(data), setStep(3)
+
+// ── STEP 3 — RESULTS ──
+// ACTION_CONFIG (color/icon per action):
+//   hold                  → emerald,  "Hold — No Changes"
+//   adjust_diet           → amber,    "Adjust Diet"
+//   adjust_cardio         → blue,     "Adjust Cardio"
+//   adjust_diet_or_cardio → orange,   "Adjust Diet or Cardio"
+//   adherence_focus       → violet,   "Focus on Adherence"
+//   coach_review          → rose,     "Coach Review Needed"
+
+// isActionable = action is one of: adjust_diet | adjust_cardio | adjust_diet_or_cardio
+// canChoose    = action === "adjust_diet_or_cardio"
+
+// If canChoose: show two option cards:
+//   "Reduce Calories by X kcal" → sets adjustChoice = "nutrition"
+//   "Add X cardio session(s)/week" → sets adjustChoice = "cardio"
+//   User must pick one before Approve button is enabled
+
+// APPROVE BUTTON (only shown when isActionable):
+//   → handleApply(resolvedChoice)  where resolvedChoice = adjustChoice OR
+//     if adjust_diet → "nutrition", if adjust_cardio → "cardio"
+//   Button disabled until choice is made (for adjust_diet_or_cardio)
+
+// REJECT BUTTON: sets adjustStatus = "rejected", shows "No changes made" card
+
+// ── handleApply(type: "nutrition" | "cardio") ──
+// POST /api/check-in/apply-adjustment
+// NUTRITION body:
+//   { adjustmentType: "nutrition", userId, goal, sex, age, weightLbs, activityLevel,
+//     currentCalories: nutritionPlan?.calories ?? 2000,
+//     currentProtein:  nutritionPlan?.protein  ?? 150,
+//     currentCarbs:    nutritionPlan?.carbs    ?? 200,
+//     currentFat:      nutritionPlan?.fat      ?? 60,
+//     calorieDelta:    result.calorieDelta }
+// On success:
+//   setNutritionPlan({ ...nutritionPlan, ...updated, calorieOverride: true })
+//   setAdjustStatus("done")
+//   setTimeout(() => navigate("/nutrition"), 1500)   ← auto-navigate after 1.5s
+
+// CARDIO body:
+//   { adjustmentType: "cardio", userId, goal, sex, age, weightLbs, activityLevel,
+//     currentSessionsPerWeek: cardioPlan?.daysPerWeek ?? 3,
+//     cardioSessionsDelta:    result.cardioSessionsDelta,
+//     cardioType:             cardioPlan?.type ?? "mixed" }
+// On success: setCardioPlan(updated), setAdjustStatus("done")
+
+// ── PHOTO ANALYSIS (shown on Results screen if eligible) ──
+// eligiblePhotoPair: need 2+ progress photos at least 21 days apart
+// If eligible AND photoAnalysisStatus === "idle":
+//   Show card: "Progress Photo Analysis Available — X days apart"
+//   Button: "Analyze My Progress Photos" → handleAnalyzePhotos()
+// handleAnalyzePhotos: POST /api/ai/compare-photos { userId, goal }
+// On success: setPhotoAnalysis(data), setPhotoAnalysisStatus("done")
+// Rating display:
+//   significant → emerald, 5 stars
+//   moderate    → emerald, 4 stars
+//   minimal     → amber,   2 stars
+//   none        → gray,    1 star
+//   regression  → rose,    0 stars
+// Shows: areasImproved list, coachNote, engineSignal badge`,
+  },
+  {
+    id: "cH",
+    title: "Code H — Labs Analyzer (SSE streaming)",
+    desc: "PDF upload, paste text, lab type picker, ReadableStream SSE reader, results: markers, urgent flags, recommendations",
+    content: `// SOURCE: artifacts/web-app/src/pages/Labs.tsx
+
+// ── INPUT SCREEN (shown when results === null) ──
+// Lab Provider dropdown:
+//   "Quest Diagnostics" (value: "quest")
+//   "LabCorp"           (value: "labcorp")
+//   "Other / Unknown"   (value: "other")
+
+// PDF Upload (web only — skip on mobile or use file picker):
+//   POST /api/labs/parse-pdf with FormData { pdf: File }
+//   Returns: { text: string }  → populate the text area
+//   On mobile: skip PDF route, just show paste textarea
+
+// Text area: "Paste your lab results here..."
+// "Analyze Results" button (disabled when labText is empty or analyzing)
+
+// ── handleAnalyze — SSE via ReadableStream (NOT EventSource) ──
+// The web app reads SSE using response.body.getReader() — not EventSource.
+// On mobile (React Native / Expo), use EventSource or fetch with stream.
+//
+// POST /api/ai/analyze-labs with:
+//   { userId, labText, labType, goal, age, sex }
+//
+// SSE parsing pattern:
+//   const reader = response.body.getReader()
+//   const decoder = new TextDecoder()
+//   while (true) {
+//     const { value, done } = await reader.read()
+//     if (done) break
+//     const chunk = decoder.decode(value, { stream: true })
+//     for each line starting with "data: ":
+//       const data = JSON.parse(line.slice(6))
+//       if data.type === "progress" → update progress message
+//       if data.type === "result"   → setResults(data.data), stop loading
+//       if data.type === "error"    → throw error
+//
+// For React Native / Expo: use EventSource polyfill or:
+//   import EventSource from 'react-native-sse'
+//   const es = new EventSource(url, { method: "POST", body, headers })
+//   es.addEventListener("message", (e) => { ... })
+
+// ── RESULTS DISPLAY ──
+// results shape:
+// {
+//   summary: "plain text overview",
+//   urgentFlags: ["Testosterone critically low", ...],  // may be empty []
+//   markers: [
+//     { name: "Testosterone", value: "245", unit: "ng/dL",
+//       referenceRange: "300-1000", status: "low",
+//       interpretation: "Below optimal range for age group..." }
+//   ],
+//   recommendations: ["Discuss with physician", "Consider vitamin D supplementation"],
+//   disclaimer: "For informational purposes only..."
+// }
+
+// URGENT FLAGS (red card, shown only if urgentFlags.length > 0):
+//   Red background, AlertCircle icon, bulleted list
+
+// SUMMARY CARD: plain text
+
+// MARKERS LIST:
+//   Each marker card shows:
+//     name + value+unit (large) | reference range (small muted)
+//     Status badge with color:
+//       normal       → green  (#DCF5E7 / #15803D)
+//       low          → yellow (#FEF9C3 / #A16207)
+//       high         → yellow (#FEF9C3 / #A16207)
+//       critical_low → red    (#FEE2E2 / #B91C1C)
+//       critical_high→ red    (#FEE2E2 / #B91C1C)
+//     Status icon: normal=checkmark, critical=alert, else=info
+//     interpretation text in gray footer
+
+// RECOMMENDATIONS CARD (teal/primary bg):
+//   Bulleted list of action items
+
+// DISCLAIMER: tiny italic text at bottom
+
+// "New Analysis" button → setResults(null) → shows input screen again`,
+  },
+  {
+    id: "cI",
+    title: "Code I — Home Screen",
+    desc: "Greeting, today's targets cards, goal progress tracker with % bar, quick actions grid, active workout banner",
+    content: `// SOURCE: artifacts/web-app/src/pages/Home.tsx
+
+// ── GREETING ──
+// hour < 12  → "Good morning"
+// hour < 18  → "Good afternoon"
+// else       → "Good evening"
+// Display: "{greeting}, {profile.name}"
+// Logo in top-right corner
+
+// ── TODAY'S TARGETS (2-column grid) ──
+// Card 1: Nutrition
+//   If dailyMealPlan exists:
+//     Large number: calories  (use dailyMealPlan.calories ?? dailyMealPlan.totalCalories)
+//     Sub: "{protein}g pro · {carbs}g carbs · {fat}g fat"
+//     (support both .protein and .totalProtein field names)
+//   If null: "Not set" + link "Setup Plan" → /nutrition
+
+// Card 2: Training
+//   If activeWorkout exists:
+//     workout.name (truncated 1 line)
+//     "{daysPerWeek} days/week"
+//   If null: "Not set" + link "Generate" → /workouts
+
+// ── GOAL PROGRESS TRACKER (only if weightEntries.length >= 1) ──
+// Sort entries by date ASC
+// startW = sorted[0].weightLbs      ← parse as number!
+// currentW = sorted[last].weightLbs ← parse as number!
+// change = currentW - startW
+//
+// isLoseFat  = goal === "lose_fat" || goal === "recomp"
+// isBuild    = goal === "build_muscle"
+// isPositive = isLoseFat ? change < 0 : isBuild ? change > 0 : Math.abs(change) < 2
+// isNeutral  = goal === "maintain" || goal === "recomp"
+//
+// targetChange:
+//   lose_fat:     startW * -0.10  (10% loss target)
+//   build_muscle: startW *  0.05  (5% gain target)
+//   else:         0               (no bar shown)
+//
+// progress % = Math.min(100, Math.max(0,
+//   Math.round(Math.abs(change) / Math.abs(targetChange) * 100)))
+//
+// Progress bar color:
+//   isPositive → accent green (#22C55E)
+//   isNeutral  → primary teal (#06B6D4)
+//   else       → rose (#F87171)
+//
+// Labels:
+//   changeLabel = change === 0 ? "No change yet" : "+/-X.X lbs since start"
+//   statusLabel = isPositive ? "On track" : isNeutral ? "Stable" : "Check in"
+//
+// Tapping the card → navigates to /progress
+
+// ── QUICK ACTIONS (4-column grid) ──
+// Supplements   → /supplements  (blue)
+// Lab Analysis  → /labs         (purple)
+// Cardio Plan   → /cardio       (rose)
+// Community     → /community    (orange)
+// Each: colored rounded square icon + label below
+
+// ── ACTIVE WORKOUT BANNER (only if activeWorkout exists) ──
+// Full-width teal card (bg-primary) with program name
+// "View Workout" button → /workouts
+// Large dumbbell icon watermark in background (opacity 10%)
+
+// ── NAVIGATION (bottom tab bar via AppLayout) ──
+// Tab order: Home, Nutrition, Workouts, Progress, More
+// Home tab → /home
+// More tab → /more (contains: Check-In, Labs, Profile, Supplements, Community, Cardio, Sign Out)
+
+// ── DATA SOURCES (all from AppContext, loaded from server on login) ──
+// profile          → user object from GET /api/auth/me
+// activeWorkout    → user.activeWorkout (jsonb from DB)
+// dailyMealPlan    → user.nutritionPlan (jsonb from DB)
+// weightEntries    → from GET /api/users/:id/weight-entries
+// IMPORTANT: weightLbs in entries comes back as STRING — always parseFloat() before math`,
+  },
+  {
     id: "cF",
     title: "Code F — Supplements Tab (full React source)",
     desc: "Complete Supplements.tsx — empty state, generate call, priority sections, buy links, discount banner",
@@ -1196,7 +1482,7 @@ function CopyAllButton() {
         boxShadow: "0 2px 8px rgba(6,182,212,0.3)",
       }}
     >
-      {status === "copied" ? "✓ All 10 Sections Copied — paste into Rork!" : status === "error" ? "Try again or use Ctrl+A, Ctrl+C below" : "Copy All 10 Sections at Once"}
+      {status === "copied" ? "✓ All 14 Sections Copied — paste into Rork!" : status === "error" ? "Try again or use Ctrl+A, Ctrl+C below" : "Copy All 14 Sections at Once"}
     </button>
   );
 }
@@ -1206,7 +1492,7 @@ export default function RorkReference() {
     <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", background: "#F5F9F8", minHeight: "100vh", padding: "24px 16px" }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "#06B6D4", marginBottom: 4 }}>Advanced Vitality — Rork Reference</h1>
       <p style={{ fontSize: 13, color: "#555", marginBottom: 16 }}>
-        10 sections total — sections 1–5 are specs, Code A–E are backend source. Paste all 10 into Rork before building.
+        14 sections total — sections 1–5 are specs, Code A–I are backend + screen logic. Paste all into Rork before building.
       </p>
       <CopyAllButton />
 
