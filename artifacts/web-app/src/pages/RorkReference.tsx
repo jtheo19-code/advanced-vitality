@@ -538,144 +538,346 @@ Step 3 — Results:
     id: "cA",
     title: "Code A — Check-In Decision Engine",
     desc: "Exact logic: adherence gate, red flags, goal-specific hold/adjust rules",
-    content: `// SOURCE: artifacts/api-server/src/lib/checkInEngine.ts
-// This is the EXACT engine called by POST /api/check-in
+    content: `// FULL SOURCE: artifacts/api-server/src/lib/checkInEngine.ts
+// Called by POST /api/check-in — pure TypeScript, no network calls
 
-// STEP 1 — Adherence gate (runs first, before any logic)
-// avgAdherence = (mealAdherence + cardioAdherence + trainingAdherence + stepsAdherence) / 4
-// If avgAdherence < 85:
-//   return { action: "hold", reason: "Adherence is X% — below 85% threshold",
-//            recommendation: "Focus on consistency before adjusting calories or cardio." }
+export interface WeightTrend {
+  isLosingAtTargetRate: boolean;
+  noLossForTwoWeeks: boolean;
+  trendingDown: boolean;
+  trendingUpForTwoWeeks: boolean;
+  isStable: boolean;
+  slightlyUp: boolean;
+  trendingDownTooFast: boolean;
+  gainingAtTargetRate: boolean;
+  notGainingForTwoWeeks: boolean;
+  gainingTooFast: boolean;
+}
 
-// STEP 2 — Red flag check (if any true → "coach_review")
-//   sleepQuality === "very_poor"
-//   energy === "very_low"
-//   hunger === "extreme"
-//   trainingPerformance === "significantly_worse"
-//   digestion === "severe_bloating_or_constipation"
-//   stress === "very_high"
-//   symptomsReported === true
+export interface CheckInInput {
+  mealAdherence: number;
+  cardioAdherence: number;
+  trainingAdherence: number;
+  stepsAdherence: number;
+  clothesFit?: string;
+  lookLeaner?: boolean;
+  waistTrend?: string;
+  hunger?: string;
+  energy?: string;
+  sleepQuality?: string;
+  stress?: string;
+  digestion?: string;
+  bloating?: boolean;
+  waterRetention?: boolean;
+  trainingPerformance?: string;
+  symptomsReported?: boolean;
+}
 
-// STEP 3 — Weight trend calculation (last 14 days of weight entries)
-// weeklyRate = netWeightChange / weeksDiff
-// Trend flags:
-//   isLosingAtTargetRate:    weeklyRate <= -0.5 AND >= -1.5
-//   noLossForTwoWeeks:       netChange >= -0.25
-//   trendingDown:            weeklyRate < -0.25
-//   trendingUpForTwoWeeks:   weeklyRate > 0.5 AND daysDiff >= 10
-//   isStable:                |netChange| <= 1.5
-//   slightlyUp:              weeklyRate > 0.2 AND <= 1.0
-//   trendingDownTooFast:     weeklyRate < -1.5
-//   gainingAtTargetRate:     weeklyRate >= 0.25 AND <= 0.75
-//   notGainingForTwoWeeks:   weeklyRate < 0.25
-//   gainingTooFast:          weeklyRate > 0.75
+export interface DecisionResult {
+  action: string;
+  changeType?: string;
+  reason: string;
+  recommendation: string;
+  coachReviewNeeded: boolean;
+  calorieDelta?: number;
+  cardioSessionsDelta?: number;
+}
 
-// STEP 4 — Goal-specific logic:
+export function calcWeightTrend(
+  entries: Array<{ date: string; weightLbs: number | string }>,
+): WeightTrend {
+  const noData: WeightTrend = {
+    isLosingAtTargetRate: false, noLossForTwoWeeks: false, trendingDown: false,
+    trendingUpForTwoWeeks: false, isStable: true, slightlyUp: false,
+    trendingDownTooFast: false, gainingAtTargetRate: false,
+    notGainingForTwoWeeks: true, gainingTooFast: false,
+  };
+  if (!entries || entries.length < 2) return noData;
+  const sorted = [...entries]
+    .map(e => ({ date: new Date(e.date), w: Number(e.weightLbs) }))
+    .filter(e => !isNaN(e.w) && !isNaN(e.date.getTime()))
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
+  if (sorted.length < 2) return noData;
+  const twoWeeksAgo = new Date();
+  twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+  const window = sorted.filter(e => e.date >= twoWeeksAgo);
+  const pool = window.length >= 2 ? window : sorted.slice(0, Math.min(4, sorted.length));
+  const latest = pool[0].w;
+  const oldest = pool[pool.length - 1].w;
+  const netChange = latest - oldest;
+  const daysDiff = (pool[0].date.getTime() - pool[pool.length - 1].date.getTime()) / (1000 * 60 * 60 * 24);
+  const weeksDiff = Math.max(daysDiff / 7, 0.5);
+  const weeklyRate = netChange / weeksDiff;
+  return {
+    isLosingAtTargetRate: weeklyRate <= -0.5 && weeklyRate >= -1.5,
+    noLossForTwoWeeks: netChange >= -0.25,
+    trendingDown: weeklyRate < -0.25,
+    trendingUpForTwoWeeks: weeklyRate > 0.5 && daysDiff >= 10,
+    isStable: Math.abs(netChange) <= 1.5,
+    slightlyUp: weeklyRate > 0.2 && weeklyRate <= 1.0,
+    trendingDownTooFast: weeklyRate < -1.5,
+    gainingAtTargetRate: weeklyRate >= 0.25 && weeklyRate <= 0.75,
+    notGainingForTwoWeeks: weeklyRate < 0.25,
+    gainingTooFast: weeklyRate > 0.75,
+  };
+}
 
-// LOSE_FAT:
-//   isLosingAtTargetRate → hold "On track"
-//   clothesFit=looser OR lookLeaner OR waistTrend=down → hold "Body comp improving"
-//   bloating OR waterRetention OR sleep=poor OR stress=high → hold "Water retention masking progress"
-//   noLossForTwoWeeks AND (hunger=high OR energy=low OR performance=worse) → adjust_cardio +1 session
-//   noLossForTwoWeeks (no symptoms) → adjust_diet -100 kcal
-//   default → hold "Too early to judge"
+function calcAdherence(c: CheckInInput): number {
+  return (c.mealAdherence + c.cardioAdherence + c.trainingAdherence + c.stepsAdherence) / 4;
+}
 
-// MAINTAIN:
-//   isStable → hold
-//   trendingDown → adjust_diet +75 kcal
-//   trendingUpForTwoWeeks → adjust_diet_or_cardio (-75 kcal OR +2 cardio sessions)
-//   default → hold "Normal fluctuation"
+function hasRedFlags(c: CheckInInput): boolean {
+  return (
+    c.sleepQuality === "very_poor" || c.energy === "very_low" || c.hunger === "extreme" ||
+    c.trainingPerformance === "significantly_worse" ||
+    c.digestion === "severe_bloating_or_constipation" ||
+    c.stress === "very_high" || c.symptomsReported === true
+  );
+}
 
-// RECOMP:
-//   isStable + (waistTrend=down OR lookLeaner) + performance ok → hold "Classic recomp"
-//   slightlyUp + performance=better → hold "Muscle gain signal"
-//   trendingDownTooFast → adjust_diet +75 kcal (protect muscle)
-//   trendingUpForTwoWeeks + waistTrend=up → adjust_diet_or_cardio (-75 kcal OR +1 cardio)
-//   default → hold "Reassess in 2 weeks"
+function fatLossLogic(t: WeightTrend, c: CheckInInput): DecisionResult {
+  if (t.isLosingAtTargetRate)
+    return { action: "hold", reason: "Losing weight at target rate", recommendation: "No changes needed — you're right on track", coachReviewNeeded: false };
+  if (c.clothesFit === "looser" || c.lookLeaner || c.waistTrend === "down")
+    return { action: "hold", reason: "Fat loss occurring without scale movement", recommendation: "Hold your plan — body composition is improving", coachReviewNeeded: false };
+  if (c.bloating || c.waterRetention || c.sleepQuality === "poor" || c.stress === "high")
+    return { action: "hold", reason: "Water retention likely masking real progress", recommendation: "Hold and reassess next week once inflammation clears", coachReviewNeeded: false };
+  if (t.noLossForTwoWeeks) {
+    if (c.hunger === "high" || c.energy === "low" || c.trainingPerformance === "worse")
+      return { action: "adjust_cardio", reason: "Plateau with signs calories are already low", recommendation: "Add one low-intensity cardio session per week before cutting calories further", coachReviewNeeded: false, cardioSessionsDelta: 1 };
+    return { action: "adjust_diet", reason: "True plateau — no water retention or biofeedback signals", recommendation: "Reduce daily calories by 100 kcal to break the plateau", coachReviewNeeded: false, calorieDelta: -100 };
+  }
+  return { action: "hold", reason: "Trend too early to judge", recommendation: "Stay consistent and reassess next week", coachReviewNeeded: false };
+}
 
-// BUILD_MUSCLE:
-//   gainingAtTargetRate → hold
-//   notGainingForTwoWeeks → adjust_diet +125 kcal
-//   gainingTooFast → adjust_diet -75 kcal
-//   digestion issues → coach_review
-//   default → hold "Monitor trend"
+function maintenanceLogic(t: WeightTrend, _c: CheckInInput): DecisionResult {
+  if (t.isStable)
+    return { action: "hold", reason: "Weight is stable", recommendation: "No changes needed", coachReviewNeeded: false };
+  if (t.trendingDown)
+    return { action: "adjust_diet", reason: "Unintentional weight loss occurring", recommendation: "Increase daily calories by 75 kcal to prevent further loss", coachReviewNeeded: false, calorieDelta: +75 };
+  if (t.trendingUpForTwoWeeks)
+    return { action: "adjust_diet_or_cardio", reason: "Consistent upward weight trend", recommendation: "Either reduce calories by 75 kcal or add 2 cardio sessions per week", coachReviewNeeded: false, calorieDelta: -75, cardioSessionsDelta: 2 };
+  return { action: "hold", reason: "Normal weight fluctuation", recommendation: "Monitor another week before acting", coachReviewNeeded: false };
+}
 
-// RESPONSE SHAPE:
-// {
-//   action: "hold"|"adjust_diet"|"adjust_cardio"|"adjust_diet_or_cardio"|"coach_review",
-//   reason: "plain English explanation",
-//   recommendation: "what to do next",
-//   coachReviewNeeded: boolean,
-//   calorieDelta: -100,    // present on adjust_diet
-//   cardioSessionsDelta: 1, // present on adjust_cardio
-//   weightTrend: { direction, avgWeeklyChange, dataPoints },
-//   checkInId: number,
-//   date: "YYYY-MM-DD"
-// }
+function recompLogic(t: WeightTrend, c: CheckInInput): DecisionResult {
+  if (t.isStable && (c.waistTrend === "down" || c.lookLeaner) && c.trainingPerformance !== "worse")
+    return { action: "hold", reason: "Classic recomp — stable weight with improving body composition", recommendation: "No changes — this is exactly what successful recomp looks like", coachReviewNeeded: false };
+  if (t.slightlyUp && c.trainingPerformance === "better")
+    return { action: "hold", reason: "Slight weight gain with better performance suggests muscle gain", recommendation: "Hold plan — this is a positive sign", coachReviewNeeded: false };
+  if (t.trendingDownTooFast)
+    return { action: "adjust_diet", reason: "Losing weight too fast — risking muscle loss", recommendation: "Increase calories by 75 kcal to protect lean mass", coachReviewNeeded: false, calorieDelta: +75 };
+  if (t.trendingUpForTwoWeeks && c.waistTrend === "up")
+    return { action: "adjust_diet_or_cardio", reason: "Fat gain occurring — waist and weight both trending up", recommendation: "Reduce calories by 75 kcal or add 1 cardio session per week to stop fat accumulation", coachReviewNeeded: false, calorieDelta: -75, cardioSessionsDelta: 1 };
+  return { action: "hold", reason: "Recomp is a slow process", recommendation: "Stay consistent — reassess in 2 weeks", coachReviewNeeded: false };
+}
 
-// UI RULES:
-// Show Approve/Reject ONLY when action is: "adjust_diet" | "adjust_cardio" | "adjust_diet_or_cardio"
-// For "hold", "adherence_focus", "coach_review" — info card only, no action buttons`,
+function muscleGainLogic(t: WeightTrend, c: CheckInInput): DecisionResult {
+  if (t.gainingAtTargetRate)
+    return { action: "hold", reason: "Gaining at the ideal rate for muscle growth", recommendation: "No changes needed", coachReviewNeeded: false };
+  if (t.notGainingForTwoWeeks)
+    return { action: "adjust_diet", reason: "Scale not moving — likely in too small a surplus", recommendation: "Increase daily calories by 125 kcal to jumpstart growth", coachReviewNeeded: false, calorieDelta: +125 };
+  if (t.gainingTooFast)
+    return { action: "adjust_diet", reason: "Gaining too quickly — likely accumulating excess fat", recommendation: "Reduce calories by 75 kcal to slow the rate of gain", coachReviewNeeded: false, calorieDelta: -75 };
+  if (c.digestion === "severe_bloating_or_constipation" || c.digestion === "poor")
+    return { action: "coach_review", reason: "Digestive issues limiting food intake", recommendation: "Resolve digestion before increasing food volume", coachReviewNeeded: true };
+  return { action: "hold", reason: "Monitor trend", recommendation: "Reassess next week with more data", coachReviewNeeded: false };
+}
+
+export function generateWeeklyAdjustment(
+  goal: string,
+  weightTrend: WeightTrend,
+  checkIn: CheckInInput,
+): DecisionResult {
+  const adherence = calcAdherence(checkIn);
+  if (adherence < 85) {
+    return {
+      action: "hold",
+      changeType: "adherence",
+      reason: \`Adherence is \${Math.round(adherence)}% — below the 85% threshold\`,
+      recommendation: "Focus on consistency before adjusting calories or cardio. No plan change will work without adherence.",
+      coachReviewNeeded: false,
+    };
+  }
+  if (hasRedFlags(checkIn)) {
+    return {
+      action: "coach_review",
+      changeType: "review",
+      reason: "Red flags detected in biofeedback (sleep, stress, digestion, energy, or symptoms)",
+      recommendation: "Coach should review your data before any adjustments are made",
+      coachReviewNeeded: true,
+    };
+  }
+  switch (goal) {
+    case "lose_fat":     return fatLossLogic(weightTrend, checkIn);
+    case "maintenance":  return maintenanceLogic(weightTrend, checkIn);
+    case "recomp":       return recompLogic(weightTrend, checkIn);
+    case "build_muscle": return muscleGainLogic(weightTrend, checkIn);
+    default:
+      return { action: "coach_review", reason: "Goal not recognized", recommendation: "Manual review required", coachReviewNeeded: true };
+  }
+}`,
   },
   {
     id: "cB",
     title: "Code B — Auth Route",
     desc: "Full source: validate-code, register, login, logout, me — with all validation rules",
-    content: `// SOURCE: artifacts/api-server/src/routes/auth.ts
+    content: `// FULL SOURCE: artifacts/api-server/src/routes/auth.ts
 
-// POST /api/auth/validate-code
-// Body: { code: string }
-// code.trim().toLowerCase() must equal "advancedvitality123"
-// 200: { valid: true }
-// 400: { error: "Invalid access code" }
+import { eq } from "drizzle-orm";
+import { Router, type Request, type Response } from "express";
+import bcrypt from "bcrypt";
+import { db } from "@workspace/db";
+import { usersTable, weightEntriesTable } from "@workspace/db";
+import brand from "../brand.config.js";
 
-// POST /api/auth/register
-// Body: { username, password, profile: { name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, equipment } }
-// Validation:
-//   username.trim().length < 3 → 400 "Username must be at least 3 characters"
-//   password.length < 6 → 400 "Password must be at least 6 characters"
-//   !profile → 400 "Profile data required"
-//   username already in DB → 400 "Username already taken"
-// Process:
-//   passwordHash = bcrypt.hash(password, 10)
-//   id = "user_" + Date.now() + "_" + random7chars
-//   isPremium set to TRUE for all registered users
-//   Stores: username as username.trim().toLowerCase()
-//   Sets req.session.userId = user.id
-// 200: { user: { ...all fields except passwordHash }, weightEntries: [] }
+const router = Router();
+const ACCESS_CODE = brand.accessCode;  // "advancedvitality123"
+const SALT_ROUNDS = 10;
 
-// POST /api/auth/login
-// Body: { username, password }
-// Looks up by username.trim().toLowerCase()
-// bcrypt.compare(password, user.passwordHash)
-// Sets req.session.userId = user.id
-// Fetches all weight entries ordered by createdAt ASC
-// 200: { user: { ...fields without passwordHash }, weightEntries: [...] }
-// 401: { error: "Invalid username or password" }
+declare module "express-session" {
+  interface SessionData { userId: string; }
+}
 
-// POST /api/auth/logout
-// req.session.destroy() then res.clearCookie("av.sid")
-// 200: { ok: true }
+router.post("/auth/validate-code", (req: Request, res: Response) => {
+  const { code } = req.body;
+  if (!code || code.trim().toLowerCase() !== ACCESS_CODE) {
+    return res.status(400).json({ error: "Invalid access code" });
+  }
+  return res.json({ valid: true });
+});
 
-// GET /api/auth/me
-// Reads req.session.userId
-// 401 if no session
-// Fetches user + weight entries ordered by createdAt ASC
-// 200: { user: { ...without passwordHash }, weightEntries: [...] }
+router.post("/auth/register", async (req: Request, res: Response) => {
+  try {
+    const { username, password, profile } = req.body;
+    if (!username || username.trim().length < 3)
+      return res.status(400).json({ error: "Username must be at least 3 characters" });
+    if (!password || password.length < 6)
+      return res.status(400).json({ error: "Password must be at least 6 characters" });
+    if (!profile)
+      return res.status(400).json({ error: "Profile data required" });
 
-// SESSION SETUP (express-session + connect-pg-simple):
-// Cookie name: "av.sid"
-// httpOnly: true
-// secure: true in production, false in dev
-// sameSite: "none" in production, "lax" in dev
-// maxAge: 30 * 24 * 60 * 60 * 1000  (30 days)
-// Store: PostgreSQL table named "session"
+    const existing = await db.select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.username, username.trim().toLowerCase()))
+      .limit(1);
+    if (existing.length > 0)
+      return res.status(400).json({ error: "Username already taken" });
 
-// IMPORTANT CLIENT-SIDE NOTES:
+    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    const userId = \`user_\${Date.now()}_\${Math.random().toString(36).slice(2, 9)}\`;
+
+    const [user] = await db.insert(usersTable).values({
+      id: userId,
+      username: username.trim().toLowerCase(),
+      passwordHash,
+      name: profile.name,
+      age: Number(profile.age),
+      sex: profile.sex,
+      weightLbs: String(profile.weightLbs),
+      heightFt: Number(profile.heightFt),
+      heightIn: Number(profile.heightIn),
+      bodyFatPercent: String(profile.bodyFatPercent),
+      goal: profile.goal,
+      activityLevel: profile.activityLevel,
+      equipment: profile.equipment,
+      isPremium: true,    // ALL registered users get isPremium = true
+    }).returning();
+
+    req.session.userId = user.id;
+    const { passwordHash: _ph, ...safe } = user;
+    return res.json({ user: safe, weightEntries: [] });
+  } catch (err: any) {
+    req.log?.error({ err }, "Registration failed");
+    return res.status(500).json({ error: "Registration failed" });
+  }
+});
+
+router.post("/auth/login", async (req: Request, res: Response) => {
+  try {
+    const { username, password } = req.body;
+    if (!username || !password)
+      return res.status(400).json({ error: "Username and password required" });
+
+    const [user] = await db.select()
+      .from(usersTable)
+      .where(eq(usersTable.username, username.trim().toLowerCase()))
+      .limit(1);
+    if (!user || !user.passwordHash)
+      return res.status(401).json({ error: "Invalid username or password" });
+
+    const match = await bcrypt.compare(password, user.passwordHash);
+    if (!match)
+      return res.status(401).json({ error: "Invalid username or password" });
+
+    req.session.userId = user.id;
+
+    const weightEntries = await db.select()
+      .from(weightEntriesTable)
+      .where(eq(weightEntriesTable.userId, user.id))
+      .orderBy(weightEntriesTable.createdAt);
+
+    const { passwordHash: _ph, ...safe } = user;
+    return res.json({ user: safe, weightEntries });
+  } catch (err: any) {
+    req.log?.error({ err }, "Login failed");
+    return res.status(500).json({ error: "Login failed" });
+  }
+});
+
+router.post("/auth/logout", (req: Request, res: Response) => {
+  req.session.destroy(() => {
+    res.clearCookie("av.sid");
+    res.json({ ok: true });
+  });
+});
+
+router.get("/auth/me", async (req: Request, res: Response) => {
+  try {
+    const userId = req.session.userId;
+    if (!userId) return res.status(401).json({ error: "Not authenticated" });
+
+    const [user] = await db.select()
+      .from(usersTable)
+      .where(eq(usersTable.id, userId))
+      .limit(1);
+    if (!user) return res.status(401).json({ error: "User not found" });
+
+    const weightEntries = await db.select()
+      .from(weightEntriesTable)
+      .where(eq(weightEntriesTable.userId, userId))
+      .orderBy(weightEntriesTable.createdAt);
+
+    const { passwordHash: _ph, ...safe } = user;
+    return res.json({ user: safe, weightEntries });
+  } catch (err: any) {
+    req.log?.error({ err }, "Session check failed");
+    return res.status(500).json({ error: "Session check failed" });
+  }
+});
+
+export default router;
+
+// ── SESSION CONFIG (in app.ts / server entry) ──
+// app.use(session({
+//   name: "av.sid",
+//   secret: process.env.SESSION_SECRET,
+//   store: new PgSession({ pool, tableName: "session" }),
+//   resave: false,
+//   saveUninitialized: false,
+//   cookie: {
+//     httpOnly: true,
+//     secure: process.env.NODE_ENV === "production",
+//     sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+//     maxAge: 30 * 24 * 60 * 60 * 1000,
+//   },
+// }));
+//
+// CRITICAL CLIENT NOTES:
 // 1. Always normalize username to lowercase before sending
-// 2. Add credentials: "include" to every fetch request
-// 3. On 401 from any endpoint, redirect to Access screen
-// 4. weightLbs and bodyFatPercent come back as strings — parseFloat() before math`,
+// 2. Add credentials: "include" to EVERY fetch call
+// 3. On 401 from any route → redirect to /access
+// 4. weightLbs and bodyFatPercent return as strings — use Number() before math`,
   },
   {
     id: "cC",
@@ -2373,375 +2575,1218 @@ const handleCreateReply = (e) => {
     id: "cG",
     title: "Code G — Check-In Screen (full logic)",
     desc: "3-step flow, all form fields & exact values, handleSubmit, handleApply, approve/reject, photo analysis trigger",
-    content: `// SOURCE: artifacts/web-app/src/pages/CheckIn.tsx
-// 4 steps: step 0 = Adherence, step 1 = Body Changes, step 2 = Biofeedback, step 3 = Results
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/CheckIn.tsx (744 lines)
 
-// ── FORM DEFAULT VALUES (sent exactly as-is to POST /api/check-in) ──
-// {
-//   mealAdherence:      80,   // 0-100 slider, step 5
-//   cardioAdherence:    80,
-//   trainingAdherence:  80,
-//   stepsAdherence:     80,
-//   clothesFit:        "same",        // "looser"|"same"|"tighter"
-//   lookLeaner:         false,         // boolean → sent as bool (not string)
-//   waistTrend:        "same",        // "down"|"same"|"up"
-//   hunger:            "normal",      // "low"|"normal"|"high"|"extreme"
-//   energy:            "normal",      // "very_low"|"low"|"normal"|"high"
-//   sleepQuality:      "okay",        // "very_poor"|"poor"|"okay"|"good"|"great"
-//   stress:            "normal",      // "low"|"normal"|"high"|"very_high"
-//   digestion:         "good",        // "good"|"okay"|"poor"|"severe_bloating_or_constipation"
-//   bloating:           false,         // boolean
-//   waterRetention:     false,         // boolean
-//   trainingPerformance: "same",      // "significantly_worse"|"worse"|"same"|"better"
-//   symptomsReported:   false,         // boolean
-// }
-// POST body = { ...form, userId, goal: profile.goal }
+import React, { useState, useMemo } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Slider } from "@/components/ui/slider";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, ArrowRight, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, Minus, Loader2, ClipboardList, ChevronLeft, Utensils, Bike, Check, X, Camera, Sparkles, Star, RefreshCw } from "lucide-react";
+import { Link, useLocation } from "wouter";
 
-// ── STEP 0 — ADHERENCE ──
-// 4 sliders (0-100, step 5):  Meal Plan, Cardio, Training, Step Goal
-// avgAdherence = Math.round((meal + cardio + training + steps) / 4)
-// Color thresholds on avg display:
-//   >= 85 → emerald (green)
-//   >= 70 → amber
-//   < 70  → rose (red)
-// Show note: "85%+ average required to trigger plan adjustments"
-// Next button → step 1
+const STEP_LABELS = ["Adherence", "Body Changes", "How You Feel", "Results"];
 
-// ── STEP 1 — BODY CHANGES ──
-// SelectPill questions (pill button group, single select):
-//   "How do your clothes fit?" → clothesFit: "looser"|"same"|"tighter"
-//   "Do you look leaner?"     → lookLeaner: true/false  (pills: "Yes"/"No")
-//   "Waist trend?"            → waistTrend: "down"|"same"|"up"  (labels: "Smaller"/"Same"/"Bigger")
-//   "Noticeable bloating?"    → bloating: true/false
-//   "Water retention?"        → waterRetention: true/false
-// Back/Next buttons
+const ACTION_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
+  hold:                  { label: "Hold — No Changes",         color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", icon: <CheckCircle2 className="w-6 h-6 text-emerald-500" /> },
+  adjust_diet:           { label: "Adjust Diet",               color: "text-amber-700",   bg: "bg-amber-50 border-amber-200",    icon: <TrendingDown className="w-6 h-6 text-amber-500" /> },
+  adjust_cardio:         { label: "Adjust Cardio",             color: "text-blue-700",    bg: "bg-blue-50 border-blue-200",      icon: <TrendingUp className="w-6 h-6 text-blue-500" /> },
+  adjust_diet_or_cardio: { label: "Adjust Diet or Cardio",     color: "text-orange-700",  bg: "bg-orange-50 border-orange-200",  icon: <Minus className="w-6 h-6 text-orange-500" /> },
+  adherence_focus:       { label: "Focus on Adherence",        color: "text-violet-700",  bg: "bg-violet-50 border-violet-200",  icon: <ClipboardList className="w-6 h-6 text-violet-500" /> },
+  coach_review:          { label: "Coach Review Needed",       color: "text-rose-700",    bg: "bg-rose-50 border-rose-200",      icon: <AlertTriangle className="w-6 h-6 text-rose-500" /> },
+};
 
-// ── STEP 2 — BIOFEEDBACK ──
-// SelectPill questions:
-//   "Hunger levels"     → hunger: "low"|"normal"|"high"|"extreme"
-//   "Energy levels"     → energy: "very_low"|"low"|"normal"|"high"
-//   "Sleep quality"     → sleepQuality: "very_poor"|"poor"|"okay"|"good"|"great"
-//   "Stress"            → stress: "low"|"normal"|"high"|"very_high"
-//   "Digestion"         → digestion: "good"|"okay"|"poor"|"severe_bloating_or_constipation"
-//   "Training perf"     → trainingPerformance: "significantly_worse"|"worse"|"same"|"better"
-//   "Symptoms to report?" → symptomsReported: true/false
-// Back → step 1  |  "Get My Results" → handleSubmit → step 3
+function SelectPill({ options, value, onChange }: { options: { label: string; value: string }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map(o => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={\`px-3 py-1.5 rounded-full text-sm font-medium border transition-all \${
+            value === o.value
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-white text-muted-foreground border-border hover:border-primary/40"
+          }\`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
-// ── handleSubmit ──
-// POST /api/check-in  with { ...form, userId, goal }
-// On success: setResult(data), setStep(3)
+function AdherenceSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const color = value >= 85 ? "text-emerald-600" : value >= 70 ? "text-amber-600" : "text-rose-600";
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-between items-center">
+        <span className="text-sm font-medium">{label}</span>
+        <span className={\`text-sm font-bold \${color}\`}>{value}%</span>
+      </div>
+      <Slider value={[value]} onValueChange={([v]) => onChange(v)} min={0} max={100} step={5} className="w-full" />
+    </div>
+  );
+}
 
-// ── STEP 3 — RESULTS ──
-// ACTION_CONFIG (color/icon per action):
-//   hold                  → emerald,  "Hold — No Changes"
-//   adjust_diet           → amber,    "Adjust Diet"
-//   adjust_cardio         → blue,     "Adjust Cardio"
-//   adjust_diet_or_cardio → orange,   "Adjust Diet or Cardio"
-//   adherence_focus       → violet,   "Focus on Adherence"
-//   coach_review          → rose,     "Coach Review Needed"
+export default function CheckIn() {
+  const { state, setNutritionPlan, setCardioPlan } = useAppContext();
+  const { profile, userId, weightEntries, nutritionPlan, cardioPlan, progressPhotos } = state;
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
 
-// isActionable = action is one of: adjust_diet | adjust_cardio | adjust_diet_or_cardio
-// canChoose    = action === "adjust_diet_or_cardio"
+  const [step, setStep] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [adjustChoice, setAdjustChoice] = useState<"nutrition" | "cardio" | null>(null);
+  const [adjustStatus, setAdjustStatus] = useState<"idle" | "applying" | "done" | "rejected">("idle");
+  const [photoAnalysis, setPhotoAnalysis] = useState<any>(null);
+  const [photoAnalysisStatus, setPhotoAnalysisStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
-// If canChoose: show two option cards:
-//   "Reduce Calories by X kcal" → sets adjustChoice = "nutrition"
-//   "Add X cardio session(s)/week" → sets adjustChoice = "cardio"
-//   User must pick one before Approve button is enabled
+  // Eligible pair: 2+ photos, newest and one >= 21 days older
+  const eligiblePhotoPair = useMemo(() => {
+    if (!progressPhotos || progressPhotos.length < 2) return null;
+    const sorted = [...progressPhotos].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const newest = sorted[0];
+    const cutoff = new Date(newest.date);
+    cutoff.setDate(cutoff.getDate() - 21);
+    const older = sorted.find(p => new Date(p.date) <= cutoff);
+    if (!older) return null;
+    const daysApart = Math.round((new Date(newest.date).getTime() - new Date(older.date).getTime()) / (1000 * 60 * 60 * 24));
+    return { newest, older, daysApart };
+  }, [progressPhotos]);
 
-// APPROVE BUTTON (only shown when isActionable):
-//   → handleApply(resolvedChoice)  where resolvedChoice = adjustChoice OR
-//     if adjust_diet → "nutrition", if adjust_cardio → "cardio"
-//   Button disabled until choice is made (for adjust_diet_or_cardio)
+  const [form, setForm] = useState({
+    mealAdherence: 80, cardioAdherence: 80, trainingAdherence: 80, stepsAdherence: 80,
+    clothesFit: "same", lookLeaner: false, waistTrend: "same",
+    hunger: "normal", energy: "normal", sleepQuality: "okay", stress: "normal",
+    digestion: "good", bloating: false, waterRetention: false,
+    trainingPerformance: "same", symptomsReported: false,
+  });
 
-// REJECT BUTTON: sets adjustStatus = "rejected", shows "No changes made" card
+  const set = (key: string, val: any) => setForm(f => ({ ...f, [key]: val }));
 
-// ── handleApply(type: "nutrition" | "cardio") ──
-// POST /api/check-in/apply-adjustment
-// NUTRITION body:
-//   { adjustmentType: "nutrition", userId, goal, sex, age, weightLbs, activityLevel,
-//     currentCalories: nutritionPlan?.calories ?? 2000,
-//     currentProtein:  nutritionPlan?.protein  ?? 150,
-//     currentCarbs:    nutritionPlan?.carbs    ?? 200,
-//     currentFat:      nutritionPlan?.fat      ?? 60,
-//     calorieDelta:    result.calorieDelta }
-// On success:
-//   setNutritionPlan({ ...nutritionPlan, ...updated, calorieOverride: true })
-//   setAdjustStatus("done")
-//   setTimeout(() => navigate("/nutrition"), 1500)   ← auto-navigate after 1.5s
+  const handleAnalyzePhotos = async () => {
+    if (!userId || !profile) return;
+    setPhotoAnalysisStatus("loading");
+    try {
+      const res = await fetch("/api/ai/compare-photos", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ userId, goal: profile.goal }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      setPhotoAnalysis(await res.json());
+      setPhotoAnalysisStatus("done");
+    } catch {
+      setPhotoAnalysisStatus("error");
+      toast({ title: "Photo analysis failed — please try again", variant: "destructive" });
+    }
+  };
 
-// CARDIO body:
-//   { adjustmentType: "cardio", userId, goal, sex, age, weightLbs, activityLevel,
-//     currentSessionsPerWeek: cardioPlan?.daysPerWeek ?? 3,
-//     cardioSessionsDelta:    result.cardioSessionsDelta,
-//     cardioType:             cardioPlan?.type ?? "mixed" }
-// On success: setCardioPlan(updated), setAdjustStatus("done")
+  const avgAdherence = Math.round(
+    (form.mealAdherence + form.cardioAdherence + form.trainingAdherence + form.stepsAdherence) / 4
+  );
 
-// ── PHOTO ANALYSIS (shown on Results screen if eligible) ──
-// eligiblePhotoPair: need 2+ progress photos at least 21 days apart
-// If eligible AND photoAnalysisStatus === "idle":
-//   Show card: "Progress Photo Analysis Available — X days apart"
-//   Button: "Analyze My Progress Photos" → handleAnalyzePhotos()
-// handleAnalyzePhotos: POST /api/ai/compare-photos { userId, goal }
-// On success: setPhotoAnalysis(data), setPhotoAnalysisStatus("done")
-// Rating display:
-//   significant → emerald, 5 stars
-//   moderate    → emerald, 4 stars
-//   minimal     → amber,   2 stars
-//   none        → gray,    1 star
-//   regression  → rose,    0 stars
-// Shows: areasImproved list, coachNote, engineSignal badge`,
+  const handleSubmit = async () => {
+    if (!userId || !profile) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/check-in", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ ...form, userId, goal: profile.goal }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const data = await res.json();
+      setResult(data); setAdjustChoice(null); setAdjustStatus("idle"); setStep(3);
+    } catch {
+      toast({ title: "Check-in failed — please try again", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleApply = async (type: "nutrition" | "cardio") => {
+    if (!userId || !profile || !result) return;
+    setAdjustStatus("applying");
+    try {
+      const body: Record<string, any> = { adjustmentType: type, userId, goal: profile.goal, sex: profile.sex, age: profile.age, weightLbs: profile.weightLbs, activityLevel: profile.activityLevel };
+      if (type === "nutrition") {
+        body.currentCalories = nutritionPlan?.calories ?? 2000;
+        body.currentProtein  = nutritionPlan?.protein  ?? 150;
+        body.currentCarbs    = nutritionPlan?.carbs    ?? 200;
+        body.currentFat      = nutritionPlan?.fat      ?? 60;
+        body.calorieDelta    = result.calorieDelta;
+      } else {
+        body.currentSessionsPerWeek = cardioPlan?.daysPerWeek ?? 3;
+        body.cardioSessionsDelta    = result.cardioSessionsDelta;
+        body.cardioType             = cardioPlan?.type ?? "mixed";
+      }
+      const res = await fetch("/api/check-in/apply-adjustment", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const updated = await res.json();
+      if (type === "nutrition") {
+        setNutritionPlan({ ...(nutritionPlan ?? {}), ...updated, calorieOverride: true });
+        setAdjustStatus("done");
+        setTimeout(() => setLocation("/nutrition"), 1500);
+      } else {
+        setCardioPlan(updated);
+        setAdjustStatus("done");
+      }
+    } catch {
+      toast({ title: "Could not apply adjustment — please try again", variant: "destructive" });
+      setAdjustStatus("idle");
+    }
+  };
+
+  const hasEnoughWeightData = (weightEntries?.length ?? 0) >= 2;
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-4 flex items-center border-b border-border bg-background sticky top-0 z-10">
+        <Link href="/more">
+          <Button variant="ghost" size="icon" className="-ml-2 mr-2"><ArrowLeft className="w-5 h-5" /></Button>
+        </Link>
+        <h1 className="font-semibold">Weekly Check-In</h1>
+      </div>
+
+      <div className="px-6 py-6 space-y-6 animate-in fade-in duration-300">
+
+        {/* Progress dots — steps 0-2 only */}
+        {step < 3 && (
+          <div className="flex items-center justify-center gap-2">
+            {STEP_LABELS.slice(0, 3).map((label, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <div className={\`h-2 rounded-full transition-all duration-300 \${i === step ? "w-8 bg-primary" : i < step ? "w-2 bg-primary/50" : "w-2 bg-border"}\`} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!hasEnoughWeightData && step < 3 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-800">
+            <strong>Tip:</strong> Log at least 2 weight entries for a more accurate trend analysis.
+          </div>
+        )}
+
+        {/* ── STEP 0: ADHERENCE ── */}
+        {step === 0 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Adherence</h2>
+              <p className="text-muted-foreground text-sm mt-1">How well did you stick to your plan this week?</p>
+            </div>
+            <Card>
+              <CardContent className="p-5 space-y-6">
+                <AdherenceSlider label="Meal Plan"  value={form.mealAdherence}     onChange={v => set("mealAdherence", v)} />
+                <AdherenceSlider label="Cardio"     value={form.cardioAdherence}   onChange={v => set("cardioAdherence", v)} />
+                <AdherenceSlider label="Training"   value={form.trainingAdherence} onChange={v => set("trainingAdherence", v)} />
+                <AdherenceSlider label="Step Goal"  value={form.stepsAdherence}    onChange={v => set("stepsAdherence", v)} />
+              </CardContent>
+            </Card>
+            <div className={\`rounded-xl p-4 text-center border \${avgAdherence >= 85 ? "bg-emerald-50 border-emerald-200" : avgAdherence >= 70 ? "bg-amber-50 border-amber-200" : "bg-rose-50 border-rose-200"}\`}>
+              <p className={\`text-3xl font-bold \${avgAdherence >= 85 ? "text-emerald-700" : avgAdherence >= 70 ? "text-amber-700" : "text-rose-700"}\`}>{avgAdherence}%</p>
+              <p className={\`text-sm font-medium \${avgAdherence >= 85 ? "text-emerald-600" : avgAdherence >= 70 ? "text-amber-600" : "text-rose-600"}\`}>
+                {avgAdherence >= 85 ? "Great consistency!" : avgAdherence >= 70 ? "Room to improve" : "Prioritize adherence first"}
+              </p>
+            </div>
+            <Button className="w-full h-12" onClick={() => setStep(1)}>Next <ArrowRight className="w-4 h-4 ml-2" /></Button>
+          </div>
+        )}
+
+        {/* ── STEP 1: BODY CHANGES ── */}
+        {step === 1 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Body Changes</h2>
+              <p className="text-muted-foreground text-sm mt-1">What's your body telling you beyond the scale?</p>
+            </div>
+            <Card>
+              <CardContent className="p-5 space-y-5">
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">How do your clothes fit?</p>
+                  <SelectPill value={form.clothesFit} onChange={v => set("clothesFit", v)}
+                    options={[{ label: "Looser", value: "looser" }, { label: "Same", value: "same" }, { label: "Tighter", value: "tighter" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Do you look leaner in the mirror?</p>
+                  <SelectPill value={form.lookLeaner ? "yes" : "no"} onChange={v => set("lookLeaner", v === "yes")}
+                    options={[{ label: "Yes", value: "yes" }, { label: "No", value: "no" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Waist measurement / belly trend?</p>
+                  <SelectPill value={form.waistTrend} onChange={v => set("waistTrend", v)}
+                    options={[{ label: "Smaller", value: "down" }, { label: "Same", value: "same" }, { label: "Bigger", value: "up" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Noticeable bloating?</p>
+                  <SelectPill value={form.bloating ? "yes" : "no"} onChange={v => set("bloating", v === "yes")}
+                    options={[{ label: "Yes", value: "yes" }, { label: "No", value: "no" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Water retention / puffy feeling?</p>
+                  <SelectPill value={form.waterRetention ? "yes" : "no"} onChange={v => set("waterRetention", v === "yes")}
+                    options={[{ label: "Yes", value: "yes" }, { label: "No", value: "no" }]} />
+                </div>
+              </CardContent>
+            </Card>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 h-12" onClick={() => setStep(0)}><ChevronLeft className="w-4 h-4 mr-1" /> Back</Button>
+              <Button className="flex-1 h-12" onClick={() => setStep(2)}>Next <ArrowRight className="w-4 h-4 ml-2" /></Button>
+            </div>
+          </div>
+        )}
+
+        {/* ── STEP 2: BIOFEEDBACK ── */}
+        {step === 2 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">How You Feel</h2>
+              <p className="text-muted-foreground text-sm mt-1">Biofeedback helps catch issues the scale can't see.</p>
+            </div>
+            <Card>
+              <CardContent className="p-5 space-y-5">
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Hunger levels</p>
+                  <SelectPill value={form.hunger} onChange={v => set("hunger", v)}
+                    options={[{ label: "Low", value: "low" }, { label: "Normal", value: "normal" }, { label: "High", value: "high" }, { label: "Extreme", value: "extreme" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Energy levels</p>
+                  <SelectPill value={form.energy} onChange={v => set("energy", v)}
+                    options={[{ label: "Very Low", value: "very_low" }, { label: "Low", value: "low" }, { label: "Normal", value: "normal" }, { label: "High", value: "high" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Sleep quality</p>
+                  <SelectPill value={form.sleepQuality} onChange={v => set("sleepQuality", v)}
+                    options={[{ label: "Very Poor", value: "very_poor" }, { label: "Poor", value: "poor" }, { label: "Okay", value: "okay" }, { label: "Good", value: "good" }, { label: "Great", value: "great" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Stress</p>
+                  <SelectPill value={form.stress} onChange={v => set("stress", v)}
+                    options={[{ label: "Low", value: "low" }, { label: "Normal", value: "normal" }, { label: "High", value: "high" }, { label: "Very High", value: "very_high" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Digestion</p>
+                  <SelectPill value={form.digestion} onChange={v => set("digestion", v)}
+                    options={[{ label: "Good", value: "good" }, { label: "Okay", value: "okay" }, { label: "Poor", value: "poor" }, { label: "Severe Issues", value: "severe_bloating_or_constipation" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Training performance vs last week</p>
+                  <SelectPill value={form.trainingPerformance} onChange={v => set("trainingPerformance", v)}
+                    options={[{ label: "Much Worse", value: "significantly_worse" }, { label: "Worse", value: "worse" }, { label: "Same", value: "same" }, { label: "Better", value: "better" }]} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Any symptoms to report? (cramps, dizziness, pain, mood shifts)</p>
+                  <SelectPill value={form.symptomsReported ? "yes" : "no"} onChange={v => set("symptomsReported", v === "yes")}
+                    options={[{ label: "No", value: "no" }, { label: "Yes", value: "yes" }]} />
+                </div>
+              </CardContent>
+            </Card>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1 h-12" onClick={() => setStep(1)}><ChevronLeft className="w-4 h-4 mr-1" /> Back</Button>
+              <Button className="flex-1 h-12" onClick={handleSubmit} disabled={isSubmitting}>
+                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                {isSubmitting ? "Analyzing…" : "Get My Results"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* ── STEP 3: RESULTS ── */}
+        {step === 3 && result && (() => {
+          const cfg = ACTION_CONFIG[result.action] ?? ACTION_CONFIG.coach_review;
+          const isActionable = ["adjust_diet", "adjust_cardio", "adjust_diet_or_cardio"].includes(result.action);
+          const canChoose = result.action === "adjust_diet_or_cardio";
+          const currentCal = Number(nutritionPlan?.calories ?? 0);
+          const newCal = currentCal + (result.calorieDelta ?? 0);
+          const currentSessions = Number(cardioPlan?.daysPerWeek ?? 3);
+          const newSessions = Math.min(6, Math.max(1, currentSessions + (result.cardioSessionsDelta ?? 0)));
+          const resolvedChoice: "nutrition" | "cardio" | null = canChoose
+            ? adjustChoice
+            : result.action === "adjust_diet" ? "nutrition"
+            : result.action === "adjust_cardio" ? "cardio"
+            : null;
+
+          return (
+            <div className="space-y-6 pb-8">
+              <div>
+                <h2 className="text-2xl font-bold">This Week's Decision</h2>
+                <p className="text-muted-foreground text-sm mt-1">Based on your adherence, biofeedback, and weight trend.</p>
+              </div>
+
+              {/* Action card */}
+              <Card className={\`border-2 \${cfg.bg}\`}>
+                <CardContent className="p-5 flex items-start gap-4">
+                  <div className="mt-0.5 shrink-0">{cfg.icon}</div>
+                  <div>
+                    <p className={\`text-lg font-bold \${cfg.color}\`}>{cfg.label}</p>
+                    <p className="text-sm text-muted-foreground mt-1">{result.reason}</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Recommendation */}
+              <Card>
+                <CardContent className="p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Recommendation</p>
+                  <p className="text-base font-medium text-foreground leading-relaxed">{result.recommendation}</p>
+                </CardContent>
+              </Card>
+
+              {/* Photo analysis prompt */}
+              {eligiblePhotoPair && photoAnalysisStatus === "idle" && (
+                <Card className="border-2 border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+                  <CardContent className="p-5 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                        <Camera className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-sm">Progress Photo Analysis Available</p>
+                        <p className="text-xs text-muted-foreground">You have photos {eligiblePhotoPair.daysApart} days apart — ready for an AI visual comparison.</p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">The AI will compare your before &amp; after photos to detect visible composition changes — muscle definition, midsection, and overall physique trend.</p>
+                    <Button className="w-full h-10 gap-2" onClick={handleAnalyzePhotos}>
+                      <Sparkles className="w-4 h-4" /> Analyze My Progress Photos
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {photoAnalysisStatus === "loading" && (
+                <Card className="border-2 border-primary/20">
+                  <CardContent className="p-6 flex flex-col items-center gap-3">
+                    <Loader2 className="w-7 h-7 text-primary animate-spin" />
+                    <p className="text-sm font-medium">Analyzing your progress photos…</p>
+                    <p className="text-xs text-muted-foreground text-center">The AI is comparing your before &amp; after — this takes 10–20 seconds.</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {photoAnalysisStatus === "done" && photoAnalysis?.eligible && (() => {
+                const ratingConfig: Record<string, { label: string; color: string; bg: string; stars: number }> = {
+                  significant: { label: "Significant Progress", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", stars: 5 },
+                  moderate:    { label: "Moderate Progress",    color: "text-emerald-600", bg: "bg-emerald-50 border-emerald-200", stars: 4 },
+                  minimal:     { label: "Minimal Change",       color: "text-amber-700",   bg: "bg-amber-50 border-amber-200",   stars: 2 },
+                  none:        { label: "No Visible Change",    color: "text-gray-600",    bg: "bg-gray-50 border-gray-200",     stars: 1 },
+                  regression:  { label: "Regression Detected",  color: "text-rose-700",    bg: "bg-rose-50 border-rose-200",     stars: 0 },
+                };
+                const rc = ratingConfig[photoAnalysis.rating] ?? ratingConfig.none;
+                return (
+                  <Card className={\`border-2 \${rc.bg}\`}>
+                    <CardContent className="p-5 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Camera className="w-5 h-5 text-primary" />
+                          <p className="font-semibold text-sm">AI Photo Analysis</p>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{photoAnalysis.daysApart} days apart</p>
+                      </div>
+                      <div className={\`rounded-lg px-4 py-3 flex items-center justify-between \${rc.bg}\`}>
+                        <p className={\`font-bold text-sm \${rc.color}\`}>{rc.label}</p>
+                        <div className="flex gap-0.5">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star key={i} className={\`w-4 h-4 \${i < rc.stars ? "text-amber-400 fill-amber-400" : "text-gray-200 fill-gray-200"}\`} />
+                          ))}
+                        </div>
+                      </div>
+                      {photoAnalysis.areasImproved?.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-emerald-700 mb-1.5">Areas Improved</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {photoAnalysis.areasImproved.map((area: string) => (
+                              <span key={area} className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{area}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {photoAnalysis.areasUnchanged?.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground mb-1.5">Unchanged</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {photoAnalysis.areasUnchanged.map((area: string) => (
+                              <span key={area} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{area}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div className="bg-white/60 rounded-lg p-3 border border-current/10">
+                        <p className="text-xs font-semibold text-muted-foreground mb-1">Coach's Note</p>
+                        <p className="text-sm text-foreground leading-relaxed">{photoAnalysis.coachNote}</p>
+                      </div>
+                      {photoAnalysis.engineSignal === "improving" && (
+                        <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <p className="text-xs font-medium">Photos confirm progress — your plan is working visually, even if the scale is slow.</p>
+                        </div>
+                      )}
+                      {photoAnalysis.engineSignal === "stalled" && (
+                        <div className="flex items-center gap-2 text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <p className="text-xs font-medium">No visible change detected — the adjustment above is supported by both scale trend and photos.</p>
+                        </div>
+                      )}
+                      {photoAnalysis.engineSignal === "regressing" && (
+                        <div className="flex items-center gap-2 text-rose-700 bg-rose-50 rounded-lg px-3 py-2">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <p className="text-xs font-medium">Regression detected in photos — consider flagging this for your coach's review.</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })()}
+
+              {/* Approval section */}
+              {isActionable && adjustStatus !== "done" && adjustStatus !== "rejected" && (
+                <div className="space-y-4">
+                  <div className="border-t border-border pt-4">
+                    <p className="text-sm font-semibold text-foreground mb-1">Apply This Adjustment</p>
+                    <p className="text-xs text-muted-foreground">Choose how you'd like to reach your goal — you can always change this later.</p>
+                  </div>
+                  {/* Choice cards for adjust_diet_or_cardio */}
+                  {canChoose && !adjustChoice && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <button onClick={() => setAdjustChoice("nutrition")} className="border-2 border-border rounded-xl p-4 text-left space-y-2 hover:border-primary/50 hover:bg-primary/5 transition-all">
+                        <Utensils className="w-6 h-6 text-primary" />
+                        <p className="font-semibold text-sm">Adjust Nutrition</p>
+                        <p className="text-xs text-muted-foreground">{result.calorieDelta > 0 ? "+" : ""}{result.calorieDelta} kcal/day</p>
+                        <p className="text-[11px] text-muted-foreground leading-tight">{result.calorieDelta < 0 ? "Good if you're full — reduce food intake slightly" : "Increase your food intake"}</p>
+                      </button>
+                      <button onClick={() => setAdjustChoice("cardio")} className="border-2 border-border rounded-xl p-4 text-left space-y-2 hover:border-primary/50 hover:bg-primary/5 transition-all">
+                        <Bike className="w-6 h-6 text-blue-500" />
+                        <p className="font-semibold text-sm">Add Movement</p>
+                        <p className="text-xs text-muted-foreground">+{result.cardioSessionsDelta} session{result.cardioSessionsDelta > 1 ? "s" : ""}/week</p>
+                        <p className="text-[11px] text-muted-foreground leading-tight">Good if you're hungry — burn more without eating less</p>
+                      </button>
+                    </div>
+                  )}
+                  {/* Adjustment detail card */}
+                  {resolvedChoice && (
+                    <Card className="border-2 border-primary/20 bg-primary/5">
+                      <CardContent className="p-5 space-y-4">
+                        {resolvedChoice === "nutrition" ? (
+                          <>
+                            <div className="flex items-center gap-3">
+                              <Utensils className="w-5 h-5 text-primary shrink-0" />
+                              <p className="font-semibold text-sm">Nutrition Adjustment</p>
+                            </div>
+                            {currentCal > 0 ? (
+                              <div className="flex items-center gap-3">
+                                <div className="text-center">
+                                  <p className="text-2xl font-bold text-muted-foreground">{currentCal}</p>
+                                  <p className="text-xs text-muted-foreground">current kcal</p>
+                                </div>
+                                <ArrowRight className="w-5 h-5 text-primary shrink-0" />
+                                <div className="text-center">
+                                  <p className="text-2xl font-bold text-primary">{newCal}</p>
+                                  <p className="text-xs text-muted-foreground">new kcal</p>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-sm text-muted-foreground">
+                                {result.calorieDelta > 0 ? "+" : ""}{result.calorieDelta} kcal/day adjustment will be applied to your nutrition targets.
+                              </p>
+                            )}
+                            <p className="text-xs text-muted-foreground">Protein stays the same. Carbs adjust to meet the new target.</p>
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-3">
+                              <Bike className="w-5 h-5 text-blue-500 shrink-0" />
+                              <p className="font-semibold text-sm">Cardio Adjustment</p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <div className="text-center">
+                                <p className="text-2xl font-bold text-muted-foreground">{currentSessions}</p>
+                                <p className="text-xs text-muted-foreground">sessions/week</p>
+                              </div>
+                              <ArrowRight className="w-5 h-5 text-blue-500 shrink-0" />
+                              <div className="text-center">
+                                <p className="text-2xl font-bold text-blue-600">{newSessions}</p>
+                                <p className="text-xs text-muted-foreground">sessions/week</p>
+                              </div>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Your cardio plan will be regenerated to match the new schedule. Eating stays the same.</p>
+                          </>
+                        )}
+                        <div className="flex gap-3 pt-1">
+                          <Button className="flex-1 h-11 bg-primary text-white" onClick={() => handleApply(resolvedChoice)} disabled={adjustStatus === "applying"}>
+                            {adjustStatus === "applying" ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Applying…</> : <><Check className="w-4 h-4 mr-2" />Approve Change</>}
+                          </Button>
+                          <Button variant="outline" className="flex-1 h-11" onClick={() => { setAdjustStatus("rejected"); setAdjustChoice(null); }} disabled={adjustStatus === "applying"}>
+                            <X className="w-4 h-4 mr-2" />Reject
+                          </Button>
+                        </div>
+                        {canChoose && adjustChoice && (
+                          <button className="text-xs text-muted-foreground underline w-full text-center" onClick={() => setAdjustChoice(null)}>← Choose differently</button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+
+              {/* Done state */}
+              {adjustStatus === "done" && (
+                <div className="space-y-3">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex gap-3">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-emerald-800 text-sm">Adjustment Applied</p>
+                      <p className="text-emerald-700 text-xs mt-1">
+                        {adjustChoice === "cardio" || result.action === "adjust_cardio"
+                          ? "Your cardio plan has been updated. Head to the Cardio page to see your new schedule."
+                          : \`Calorie target updated to \${(nutritionPlan?.calories ?? 0)} kcal. Now regenerate your meal plan so your meals reflect the new target.\`}
+                      </p>
+                    </div>
+                  </div>
+                  {(adjustChoice !== "cardio" && result.action !== "adjust_cardio") && (
+                    <Button className="w-full h-12 bg-primary text-white gap-2" onClick={() => setLocation("/nutrition")}>
+                      <RefreshCw className="w-4 h-4" /> Recalculate My Meal Plan
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {/* Rejected state */}
+              {adjustStatus === "rejected" && (
+                <div className="bg-gray-50 border border-border rounded-xl p-4">
+                  <p className="text-sm text-muted-foreground text-center">Recommendation dismissed — your current plan is unchanged.</p>
+                </div>
+              )}
+
+              {/* Adherence summary grid */}
+              <Card>
+                <CardContent className="p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">This Week's Adherence</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[
+                      { label: "Meals",    value: form.mealAdherence },
+                      { label: "Cardio",   value: form.cardioAdherence },
+                      { label: "Training", value: form.trainingAdherence },
+                      { label: "Steps",    value: form.stepsAdherence },
+                    ].map(item => (
+                      <div key={item.label} className="text-center bg-gray-50 rounded-lg p-3">
+                        <p className={\`text-xl font-bold \${item.value >= 85 ? "text-emerald-600" : item.value >= 70 ? "text-amber-600" : "text-rose-600"}\`}>{item.value}%</p>
+                        <p className="text-xs text-muted-foreground">{item.label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Coach review flag */}
+              {result.coachReviewNeeded && (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex gap-3">
+                  <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-rose-800 text-sm">Coach Review Flagged</p>
+                    <p className="text-rose-700 text-xs mt-1">Share these results with your coach before making any changes to your plan.</p>
+                  </div>
+                </div>
+              )}
+
+              {adjustStatus !== "done" && (
+                <Button variant="outline" className="w-full h-12" onClick={() => { setStep(0); setResult(null); setAdjustChoice(null); setAdjustStatus("idle"); setPhotoAnalysis(null); setPhotoAnalysisStatus("idle"); }}>
+                  Start New Check-In
+                </Button>
+              )}
+            </div>
+          );
+        })()}
+      </div>
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cH",
     title: "Code H — Labs Analyzer (SSE streaming)",
     desc: "PDF upload, paste text, lab type picker, ReadableStream SSE reader, results: markers, urgent flags, recommendations",
-    content: `// SOURCE: artifacts/web-app/src/pages/Labs.tsx
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Labs.tsx
 
-// ── INPUT SCREEN (shown when results === null) ──
-// Lab Provider dropdown:
-//   "Quest Diagnostics" (value: "quest")
-//   "LabCorp"           (value: "labcorp")
-//   "Other / Unknown"   (value: "other")
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { Upload, Loader2, AlertCircle, CheckCircle, Info } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 
-// PDF Upload (web only — skip on mobile or use file picker):
-//   POST /api/labs/parse-pdf with FormData { pdf: File }
-//   Returns: { text: string }  → populate the text area
-//   On mobile: skip PDF route, just show paste textarea
+export default function Labs() {
+  const { state } = useAppContext();
+  const { profile, userId } = state;
+  const { toast } = useToast();
 
-// Text area: "Paste your lab results here..."
-// "Analyze Results" button (disabled when labText is empty or analyzing)
+  const [labType, setLabType] = useState("quest");
+  const [labText, setLabText] = useState("");
+  const [isParsing, setIsParsing] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [results, setResults] = useState<any | null>(null);
 
-// ── handleAnalyze — SSE via ReadableStream (NOT EventSource) ──
-// The web app reads SSE using response.body.getReader() — not EventSource.
-// On mobile (React Native / Expo), use EventSource or fetch with stream.
-//
-// POST /api/ai/analyze-labs with:
-//   { userId, labText, labType, goal, age, sex }
-//
-// SSE parsing pattern:
-//   const reader = response.body.getReader()
-//   const decoder = new TextDecoder()
-//   while (true) {
-//     const { value, done } = await reader.read()
-//     if (done) break
-//     const chunk = decoder.decode(value, { stream: true })
-//     for each line starting with "data: ":
-//       const data = JSON.parse(line.slice(6))
-//       if data.type === "progress" → update progress message
-//       if data.type === "result"   → setResults(data.data), stop loading
-//       if data.type === "error"    → throw error
-//
-// For React Native / Expo: use EventSource polyfill or:
-//   import EventSource from 'react-native-sse'
-//   const es = new EventSource(url, { method: "POST", body, headers })
-//   es.addEventListener("message", (e) => { ... })
+  // PDF upload — web only. On mobile, skip this and show paste textarea only.
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsParsing(true);
+    const formData = new FormData();
+    formData.append("pdf", file);
+    try {
+      const res = await fetch("/api/labs/parse-pdf", { method: "POST", body: formData });
+      if (!res.ok) throw new Error("Failed to parse PDF");
+      const data = await res.json();
+      setLabText(data.text);
+      toast({ title: "PDF parsed successfully" });
+    } catch {
+      toast({ title: "Error parsing PDF", description: "Try pasting the text instead.", variant: "destructive" });
+    } finally {
+      setIsParsing(false);
+    }
+  };
 
-// ── RESULTS DISPLAY ──
-// results shape:
-// {
-//   summary: "plain text overview",
-//   urgentFlags: ["Testosterone critically low", ...],  // may be empty []
-//   markers: [
-//     { name: "Testosterone", value: "245", unit: "ng/dL",
-//       referenceRange: "300-1000", status: "low",
-//       interpretation: "Below optimal range for age group..." }
-//   ],
-//   recommendations: ["Discuss with physician", "Consider vitamin D supplementation"],
-//   disclaimer: "For informational purposes only..."
-// }
+  // SSE streaming — reads via response.body.getReader() (NOT EventSource).
+  // On mobile (React Native/Expo): use EventSource polyfill or react-native-sse.
+  const handleAnalyze = async () => {
+    if (!labText || !profile) return;
+    setIsAnalyzing(true);
+    setProgress("Initializing analysis...");
+    setResults(null);
+    try {
+      const response = await fetch("/api/ai/analyze-labs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, labText, labType: labType as any, goal: profile.goal, age: profile.age, sex: profile.sex })
+      });
+      if (!response.ok) throw new Error("Analysis failed");
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      if (reader) {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split('\\n');
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (data.type === 'progress') setProgress(data.message || "Analyzing...");
+                else if (data.type === 'result') { setResults(data.data); setIsAnalyzing(false); }
+                else if (data.type === 'error') throw new Error(data.error);
+              } catch { /* ignore partial chunks */ }
+            }
+          }
+        }
+      }
+    } catch {
+      toast({ title: "Analysis failed", description: "Please try again later.", variant: "destructive" });
+      setIsAnalyzing(false);
+    }
+  };
 
-// URGENT FLAGS (red card, shown only if urgentFlags.length > 0):
-//   Red background, AlertCircle icon, bulleted list
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "normal": return "bg-green-100 text-green-700 border-green-200";
+      case "low": case "high": return "bg-yellow-100 text-yellow-700 border-yellow-200";
+      case "critical_low": case "critical_high": return "bg-red-100 text-red-700 border-red-200";
+      default: return "bg-gray-100 text-gray-700 border-gray-200";
+    }
+  };
 
-// SUMMARY CARD: plain text
+  const getStatusIcon = (status: string) => {
+    if (status === "normal") return <CheckCircle className="w-4 h-4 mr-1 text-green-500" />;
+    if (status.includes("critical")) return <AlertCircle className="w-4 h-4 mr-1 text-red-500" />;
+    return <Info className="w-4 h-4 mr-1 text-yellow-500" />;
+  };
 
-// MARKERS LIST:
-//   Each marker card shows:
-//     name + value+unit (large) | reference range (small muted)
-//     Status badge with color:
-//       normal       → green  (#DCF5E7 / #15803D)
-//       low          → yellow (#FEF9C3 / #A16207)
-//       high         → yellow (#FEF9C3 / #A16207)
-//       critical_low → red    (#FEE2E2 / #B91C1C)
-//       critical_high→ red    (#FEE2E2 / #B91C1C)
-//     Status icon: normal=checkmark, critical=alert, else=info
-//     interpretation text in gray footer
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Lab Analyzer</h1>
+          <p className="text-muted-foreground">Upload your blood work for AI insights.</p>
+        </div>
 
-// RECOMMENDATIONS CARD (teal/primary bg):
-//   Bulleted list of action items
+        {!results && (
+          <Card>
+            <CardContent className="p-6 space-y-6">
+              <div className="space-y-2">
+                <Label>Lab Provider</Label>
+                <Select value={labType} onValueChange={setLabType}>
+                  <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="quest">Quest Diagnostics</SelectItem>
+                    <SelectItem value="labcorp">LabCorp</SelectItem>
+                    <SelectItem value="other">Other / Unknown</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-4">
+                <div className="border-2 border-dashed border-border rounded-xl p-8 text-center bg-gray-50/50 relative">
+                  <input type="file" accept=".pdf" onChange={handleFileUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                  <div className="flex flex-col items-center pointer-events-none">
+                    {isParsing ? <Loader2 className="w-10 h-10 text-primary animate-spin mb-3" /> : <Upload className="w-10 h-10 text-primary mb-3" />}
+                    <p className="font-semibold text-foreground">Upload PDF Results</p>
+                    <p className="text-xs text-muted-foreground mt-1">Tap to browse files</p>
+                  </div>
+                </div>
+                <div className="relative flex items-center py-2">
+                  <div className="flex-grow border-t border-border"></div>
+                  <span className="flex-shrink-0 mx-4 text-muted-foreground text-xs uppercase tracking-wider">OR PASTE TEXT</span>
+                  <div className="flex-grow border-t border-border"></div>
+                </div>
+                <Textarea placeholder="Paste your lab results here..." className="min-h-[150px] resize-none" value={labText} onChange={(e) => setLabText(e.target.value)} />
+              </div>
+              <Button className="w-full h-12 text-lg font-semibold" onClick={handleAnalyze} disabled={!labText || isAnalyzing}>
+                {isAnalyzing ? <span className="flex items-center"><Loader2 className="w-5 h-5 animate-spin mr-2" /> {progress}</span> : "Analyze Results"}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
-// DISCLAIMER: tiny italic text at bottom
+        {results && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-bold">Analysis Report</h2>
+              <Button variant="outline" size="sm" onClick={() => setResults(null)}>New Analysis</Button>
+            </div>
+            {results.urgentFlags?.length > 0 && (
+              <Card className="bg-red-50 border-red-200">
+                <CardContent className="p-4">
+                  <h3 className="font-semibold text-red-700 flex items-center mb-2">
+                    <AlertCircle className="w-5 h-5 mr-2" /> Urgent Flags
+                  </h3>
+                  <ul className="list-disc pl-5 text-red-600 text-sm space-y-1">
+                    {results.urgentFlags.map((flag: string, i: number) => <li key={i}>{flag}</li>)}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
+            <Card><CardContent className="p-5"><p className="text-sm text-foreground/80 leading-relaxed">{results.summary}</p></CardContent></Card>
+            <h3 className="font-bold text-lg pt-2">Key Markers</h3>
+            <div className="space-y-3">
+              {results.markers.map((marker: any, i: number) => (
+                <Card key={i} className="overflow-hidden">
+                  <div className="p-4 bg-white">
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <h4 className="font-semibold text-foreground">{marker.name}</h4>
+                        <p className="text-xs text-muted-foreground">Range: {marker.referenceRange} {marker.unit}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-lg">{marker.value} <span className="text-xs font-normal text-muted-foreground">{marker.unit}</span></p>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className={\`mt-1 \${getStatusColor(marker.status)} flex w-fit items-center\`}>
+                      {getStatusIcon(marker.status)}
+                      {marker.status.replace('_', ' ').toUpperCase()}
+                    </Badge>
+                  </div>
+                  <div className="px-4 py-3 bg-gray-50 border-t text-sm text-muted-foreground">{marker.interpretation}</div>
+                </Card>
+              ))}
+            </div>
+            {results.recommendations?.length > 0 && (
+              <Card className="bg-primary/5 border-primary/20">
+                <CardContent className="p-5">
+                  <h3 className="font-semibold text-primary mb-3">Action Plan</h3>
+                  <ul className="space-y-2">
+                    {results.recommendations.map((rec: string, i: number) => (
+                      <li key={i} className="text-sm flex items-start">
+                        <span className="text-primary mr-2 font-bold">&bull;</span>
+                        <span className="text-foreground/80">{rec}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
+            <p className="text-[10px] text-muted-foreground/60 text-center px-4 italic pb-8">
+              {results.disclaimer || "This AI analysis is for informational purposes only and does not constitute medical advice."}
+            </p>
+          </div>
+        )}
+      </div>
+    </AppLayout>
+  );
+}
 
-// "New Analysis" button → setResults(null) → shows input screen again`,
+// RESULTS SHAPE from POST /api/ai/analyze-labs:
+// { summary, urgentFlags: string[], markers: [{ name, value, unit, referenceRange, status, interpretation }], recommendations: string[], disclaimer }
+// status: "normal" | "low" | "high" | "critical_low" | "critical_high"
+// SSE stream emits: { type: "progress" } every 25 chunks, then { type: "result", data: {...} }`,
   },
   {
     id: "cI",
     title: "Code I — Home Screen (FULL SOURCE)",
     desc: "Full Home.tsx — greeting, targets cards, goal progress tracker w/ % bar, quick actions, active workout banner",
-    content: `// FULL SOURCE: artifacts/web-app/src/pages/Home.tsx (202 lines)
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Home.tsx
 
-const GOAL_LABELS = {
+import React from "react";
+import { Link } from "wouter";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Dumbbell, Utensils, Droplets, Activity, FileText, Users, ArrowRight, TrendingDown, TrendingUp, Minus } from "lucide-react";
+import brand from "@/brand.config";
+
+const GOAL_LABELS: Record<string, string> = {
   lose_fat: "Lose Fat", build_muscle: "Build Muscle",
   maintain: "Maintain", recomp: "Body Recomposition",
 };
 
-const { profile, activeWorkout, dailyMealPlan, weightEntries } = state;
+export default function Home() {
+  const { state } = useAppContext();
+  const { profile, activeWorkout, dailyMealPlan, weightEntries } = state;
 
-// GREETING (time-based):
-const getGreeting = () => {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 18) return "Good afternoon";
-  return "Good evening";
-};
-// Header row: left = greeting + profile.name, right = logo (w-28 h-28)
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 18) return "Good afternoon";
+    return "Good evening";
+  };
 
-// TODAY'S TARGETS (grid grid-cols-2 gap-4):
-// Card 1 — Nutrition (Utensils icon, text-primary):
-//   If dailyMealPlan:
-//     text-2xl font-bold: dailyMealPlan.calories ?? dailyMealPlan.totalCalories
-//     text-sm muted: "{protein}g pro · {carbs}g carbs · {fat}g fat"
-//       (try .protein first, fallback .totalProtein; same for carbs/fat)
-//   Else: "Not set" + link "Setup Plan" → /nutrition
+  const quickActions = [
+    { name: "Supplements", icon: Droplets, href: "/supplements", color: "bg-blue-50 text-blue-500" },
+    { name: "Lab Analysis", icon: FileText, href: "/labs", color: "bg-purple-50 text-purple-500" },
+    { name: "Cardio Plan", icon: Activity, href: "/cardio", color: "bg-rose-50 text-rose-500" },
+    { name: "Community", icon: Users, href: "/community", color: "bg-orange-50 text-orange-500" },
+  ];
 
-// Card 2 — Training (Dumbbell icon, text-accent):
-//   If activeWorkout:
-//     activeWorkout.name (line-clamp-1)
-//     "{activeWorkout.daysPerWeek} days/week"
-//   Else: "Not set" + link "Generate" → /workouts
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+        {/* Header: greeting + logo */}
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-muted-foreground">{getGreeting()},</p>
+            <h1 className="text-3xl font-bold tracking-tight">{profile?.name || "Athlete"}</h1>
+          </div>
+          <img src={\`\${import.meta.env.BASE_URL}\${brand.logoFile}\`} alt={brand.appName} className="w-28 h-28 object-contain" />
+        </div>
 
-// GOAL PROGRESS TRACKER (only when weightEntries.length >= 1):
-{profile && weightEntries.length >= 1 && (() => {
-  const sorted = [...weightEntries].sort((a, b) => new Date(a.date) - new Date(b.date));
-  const startW = sorted[0].weightLbs;            // Number (already cast in AppContext)
-  const currentW = sorted[sorted.length - 1].weightLbs;
-  const change = currentW - startW;
-  const isLoseFat = profile.goal === "lose_fat" || profile.goal === "recomp";
-  const isBuild   = profile.goal === "build_muscle";
-  const isPositive = isLoseFat ? change < 0 : isBuild ? change > 0 : Math.abs(change) < 2;
-  const isNeutral  = profile.goal === "maintain" || profile.goal === "recomp";
+        {/* Today's Targets — 2-column grid */}
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold tracking-tight">Today's Targets</h2>
+          <div className="grid grid-cols-2 gap-4">
+            <Card className="shadow-sm">
+              <CardContent className="p-4 space-y-1">
+                <div className="flex items-center text-muted-foreground mb-2">
+                  <Utensils className="w-4 h-4 mr-2 text-primary" />
+                  <span className="text-xs font-medium uppercase tracking-wider">Nutrition</span>
+                </div>
+                {dailyMealPlan ? (
+                  <>
+                    <p className="text-2xl font-bold">{dailyMealPlan.calories ?? dailyMealPlan.totalCalories}</p>
+                    <p className="text-sm text-muted-foreground">{dailyMealPlan.protein ?? dailyMealPlan.totalProtein}g pro · {dailyMealPlan.carbs ?? dailyMealPlan.totalCarbs}g carbs · {dailyMealPlan.fat ?? dailyMealPlan.totalFat}g fat</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-lg font-semibold text-muted-foreground">Not set</p>
+                    <Link href="/nutrition"><Button variant="link" size="sm" className="px-0 h-auto text-primary">Setup Plan</Button></Link>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+            <Card className="shadow-sm">
+              <CardContent className="p-4 space-y-1">
+                <div className="flex items-center text-muted-foreground mb-2">
+                  <Dumbbell className="w-4 h-4 mr-2 text-accent" />
+                  <span className="text-xs font-medium uppercase tracking-wider">Training</span>
+                </div>
+                {activeWorkout ? (
+                  <>
+                    <p className="text-sm font-medium line-clamp-1">{activeWorkout.name}</p>
+                    <p className="text-xs text-muted-foreground">{activeWorkout.daysPerWeek} days/week</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-lg font-semibold text-muted-foreground">Not set</p>
+                    <Link href="/workouts"><Button variant="link" size="sm" className="px-0 h-auto text-accent">Generate</Button></Link>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
 
-  // Implied target: 10% loss for lose_fat, 5% gain for build_muscle
-  const targetChange = isLoseFat ? startW * -0.10 : isBuild ? startW * 0.05 : 0;
-  const progress = targetChange !== 0
-    ? Math.min(100, Math.max(0, Math.round(Math.abs(change) / Math.abs(targetChange) * 100)))
-    : Math.max(0, Math.min(100, 100 - Math.round(Math.abs(change) / 5 * 100)));
+        {/* Goal Progress Tracker — shown only when weightEntries.length >= 1 */}
+        {profile && weightEntries.length >= 1 && (() => {
+          const sorted = [...weightEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+          const startW = sorted[0].weightLbs;        // Number (cast in AppContext)
+          const currentW = sorted[sorted.length - 1].weightLbs;
+          const change = currentW - startW;
+          const isLoseFat = profile.goal === "lose_fat" || profile.goal === "recomp";
+          const isBuild = profile.goal === "build_muscle";
+          const isPositive = isLoseFat ? change < 0 : isBuild ? change > 0 : Math.abs(change) < 2;
+          const isNeutral = profile.goal === "maintain" || profile.goal === "recomp";
+          // Implied target: 10% loss (lose_fat), 5% gain (build_muscle)
+          const targetChange = isLoseFat ? startW * -0.10 : isBuild ? startW * 0.05 : 0;
+          const progress = targetChange !== 0
+            ? Math.min(100, Math.max(0, Math.round(Math.abs(change) / Math.abs(targetChange) * 100)))
+            : Math.max(0, Math.min(100, 100 - Math.round(Math.abs(change) / 5 * 100)));
+          const TrendIcon = isLoseFat ? TrendingDown : isBuild ? TrendingUp : Minus;
+          const progressColor = isPositive ? "bg-accent" : isNeutral ? "bg-primary" : "bg-rose-400";
+          const changeLabel = change === 0 ? "No change yet" : \`\${change > 0 ? "+" : ""}\${change.toFixed(1)} lbs since start\`;
+          const statusLabel = isPositive ? "On track" : isNeutral ? "Stable" : "Check in";
+          return (
+            <div className="space-y-3">
+              <h2 className="text-lg font-semibold tracking-tight">Goal Progress</h2>
+              <Link href="/progress">
+                <Card className="hover:bg-gray-50/50 transition-colors cursor-pointer">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={isPositive ? "w-8 h-8 rounded-lg flex items-center justify-center bg-accent/10" : isNeutral ? "w-8 h-8 rounded-lg flex items-center justify-center bg-primary/10" : "w-8 h-8 rounded-lg flex items-center justify-center bg-rose-50"}>
+                          <TrendIcon className={isPositive ? "w-4 h-4 text-accent" : isNeutral ? "w-4 h-4 text-primary" : "w-4 h-4 text-rose-500"} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold">{GOAL_LABELS[profile.goal]}</p>
+                          <p className="text-xs text-muted-foreground">{changeLabel}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-bold">{currentW.toFixed(1)}</p>
+                        <p className="text-xs text-muted-foreground">lbs now</p>
+                      </div>
+                    </div>
+                    {targetChange !== 0 && (
+                      <>
+                        <div className="h-2 bg-muted rounded-full overflow-hidden">
+                          <div className={\`h-full rounded-full transition-all duration-700 \${progressColor}\`} style={{ width: \`\${progress}%\` }} />
+                        </div>
+                        <div className="flex justify-between text-[11px] text-muted-foreground">
+                          <span>Start: {startW.toFixed(1)} lbs</span>
+                          <span className={isPositive ? "font-semibold text-accent" : "font-semibold text-muted-foreground"}>{statusLabel} · {progress}%</span>
+                          <span>Target: {(startW + targetChange).toFixed(1)} lbs</span>
+                        </div>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              </Link>
+            </div>
+          );
+        })()}
 
-  const TrendIcon = isLoseFat ? TrendingDown : isBuild ? TrendingUp : Minus;
-  const progressColor = isPositive ? "bg-accent" : isNeutral ? "bg-primary" : "bg-rose-400";
-  const changeLabel = change === 0 ? "No change yet" : \`\${change > 0 ? "+" : ""}\${change.toFixed(1)} lbs since start\`;
-  const statusLabel = isPositive ? "On track" : isNeutral ? "Stable" : "Check in";
-  // Render: Link to /progress → Card → progress bar → start/target labels
-})()}
+        {/* Quick Actions — 4-column grid */}
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold tracking-tight">Quick Actions</h2>
+          <div className="grid grid-cols-4 gap-4">
+            {quickActions.map((action) => {
+              const Icon = action.icon;
+              return (
+                <Link key={action.name} href={action.href}>
+                  <div className="flex flex-col items-center space-y-2 cursor-pointer group">
+                    <div className={\`w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105 \${action.color}\`}>
+                      <Icon className="w-6 h-6" />
+                    </div>
+                    <span className="text-[11px] font-medium text-center leading-tight">{action.name}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
 
-// QUICK ACTIONS (grid grid-cols-4 gap-4):
-const quickActions = [
-  { name: "Supplements", icon: Droplets, href: "/supplements", color: "bg-blue-50 text-blue-500" },
-  { name: "Lab Analysis", icon: FileText,  href: "/labs",         color: "bg-purple-50 text-purple-500" },
-  { name: "Cardio Plan",  icon: Activity,  href: "/cardio",       color: "bg-rose-50 text-rose-500" },
-  { name: "Community",    icon: Users,     href: "/community",    color: "bg-orange-50 text-orange-500" },
-];
-// Each: Link → div(flex-col items-center) → rounded-2xl(w-14 h-14) icon + label text-[11px]
-
-// ACTIVE WORKOUT BANNER (only when activeWorkout !== null):
-//   Card bg-primary text-primary-foreground, shadow-md, overflow-hidden
-//   Large Dumbbell watermark (absolute top-0 right-0, w-24 h-24, opacity-10)
-//   "Active Program" label (text-sm muted) + activeWorkout.name (text-xl bold)
-//   "View Workout" secondary button (w-full h-12 bg-white text-primary) → /workouts
-
-// NAVIGATION: bottom tab bar handled by AppLayout
-// Tabs: Home(/home) | Nutrition(/nutrition) | Workouts(/workouts) | Progress(/progress) | More(/more)`,
+        {/* Active Workout Banner — only shown when activeWorkout !== null */}
+        {activeWorkout && (
+          <Card className="bg-primary text-primary-foreground border-transparent shadow-md overflow-hidden relative">
+            <div className="absolute top-0 right-0 p-4 opacity-10">
+              <Dumbbell className="w-24 h-24" />
+            </div>
+            <CardContent className="p-6 relative z-10 space-y-4">
+              <div>
+                <p className="text-primary-foreground/80 text-sm font-medium mb-1">Active Program</p>
+                <h3 className="text-xl font-bold">{activeWorkout.name}</h3>
+              </div>
+              <Link href="/workouts">
+                <Button variant="secondary" className="w-full h-12 bg-white text-primary hover:bg-white/90">
+                  View Workout <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cF",
     title: "Code F — Supplements Tab (full React source)",
     desc: "Complete Supplements.tsx — empty state, generate call, priority sections, buy links, discount banner",
-    content: `// SOURCE: artifacts/web-app/src/pages/Supplements.tsx
-// This is the EXACT web app Supplements tab. Build the mobile version to match this logic.
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Supplements.tsx
 
-// STATE SHAPE (from AppContext):
-//   supplements: SupplementItem[] | null
-//   setSupplements(items): saves to localStorage + PUT /api/users/:id { supplements: items }
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useGenerateSupplements } from "@workspace/api-client-react";
+import { Droplets, Loader2, ExternalLink } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Badge } from "@/components/ui/badge";
+import brand from "@/brand.config";
 
-// SUPPLEMENT ITEM SHAPE:
-// {
-//   name: "Thyro-Boost by NuEthix",
-//   dosage: "2 capsules/day",
-//   timing: "Morning with food",
-//   benefit: "Supports thyroid to prevent metabolic slowdown...",
-//   priority: "essential",          // "essential" | "recommended" | "optional"
-//   brand: "NuEthix",
-//   url: "https://www.scoobyhealth.com/products/thyro-boost"
-// }
+export default function Supplements() {
+  const { state, setSupplements } = useAppContext();
+  const { profile, supplements } = state;
+  const generateSupplements = useGenerateSupplements();
+  const { toast } = useToast();
+  const [isGenerating, setIsGenerating] = useState(false);
 
-// BRAND CONFIG (hardcoded values):
-//   brand.supplementPartner.store       = "ScoobyHealth.com"
-//   brand.supplementPartner.storeUrl    = "https://www.scoobyhealth.com"
-//   brand.supplementPartner.discountCode = "SCOOBY10"
-//   brand.supplementPartner.discountPct = 10
+  const handleGenerate = () => {
+    if (!profile) return;
+    setIsGenerating(true);
+    generateSupplements.mutate({
+      data: {
+        goal: profile.goal,
+        sex: profile.sex,
+        age: profile.age,
+        bodyFatPercent: profile.bodyFatPercent,
+        activityLevel: profile.activityLevel,
+      }
+    }, {
+      onSuccess: (data) => {
+        setSupplements(data.supplements);
+        setIsGenerating(false);
+      },
+      onError: () => {
+        toast({ title: "Failed to generate supplements", variant: "destructive" });
+        setIsGenerating(false);
+      }
+    });
+  };
 
-// ── EMPTY STATE (supplements === null) ──
-// Shows a card with a water droplet icon, text about AI analysis,
-// and a "Generate Stack" button.
-// On tap: POST /api/ai/supplements with:
-//   { goal, sex, age, bodyFatPercent, activityLevel }
-// On success: call setSupplements(data.supplements)
-// data.supplements is the array (NOT data itself — it's nested)
+  const getPriorityColor = (priority: string) => {
+    if (priority === 'essential') return "bg-red-100 text-red-700 border-red-200";
+    if (priority === 'recommended') return "bg-blue-100 text-blue-700 border-blue-200";
+    return "bg-gray-100 text-gray-700 border-gray-200";
+  };
 
-// ── PLAN VIEW (supplements is an array) ──
-// Split into 3 priority groups:
-//   essential    = items where priority === "essential"
-//   recommended  = items where priority === "recommended"
-//   optional     = items where priority === "optional"
+  if (!supplements) {
+    return (
+      <AppLayout>
+        <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Supplement Stack</h1>
+            <p className="text-muted-foreground">AI-curated recommendations based on your profile.</p>
+          </div>
+          <Card>
+            <CardContent className="p-6 text-center space-y-6">
+              <div className="flex justify-center">
+                <div className="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center text-blue-500">
+                  <Droplets className="w-8 h-8" />
+                </div>
+              </div>
+              <div>
+                <p className="font-medium text-foreground">Optimize Your Results</p>
+                <p className="text-sm text-muted-foreground mt-2">We'll analyze your goal ({profile?.goal.replace('_', ' ')}) and biological profile to build the perfect stack.</p>
+              </div>
+              <Button className="w-full h-12 text-lg font-semibold" onClick={handleGenerate} disabled={isGenerating}>
+                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : "Generate Stack"}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    );
+  }
 
-// Render order:
-//   1. Header: "Your Stack" + goal label + "Refresh" button (clears plan → shows empty state)
-//   2. Discount banner card (always visible when plan exists):
-//        "Use code SCOOBY10 for 10% off all orders at ScoobyHealth.com"
-//   3. Section "Essential" → supplement cards
-//   4. Section "Highly Recommended" → supplement cards
-//   5. Section "Optional Support" → supplement cards
-//   (skip any section with 0 items)
+  const essential = supplements.filter(s => s.priority === 'essential');
+  const recommended = supplements.filter(s => s.priority === 'recommended');
+  const optional = supplements.filter(s => s.priority === 'optional');
 
-// SUPPLEMENT CARD LAYOUT:
-//   Top row: name (bold) | priority badge (right-aligned)
-//   Row 2: dosage • timing (teal color)
-//   Body: benefit text (muted)
-//   Footer (gray bg): "Find on ScoobyHealth.com →" link
-//     → opens: brand.supplementPartner.storeUrl + /search?q= + encodeURIComponent(sup.name)
-//     → on mobile use Linking.openURL()
+  const renderSection = (title: string, items: any[]) => {
+    if (!items.length) return null;
+    return (
+      <div className="space-y-4 mb-6">
+        <h2 className="text-lg font-bold">{title}</h2>
+        <div className="space-y-3">
+          {items.map((sup, i) => (
+            <Card key={i} className="overflow-hidden">
+              <CardContent className="p-0">
+                <div className="p-4 bg-white">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-bold text-foreground">{sup.name}</h3>
+                      <p className="text-sm font-medium text-primary mt-1">{sup.dosage} &bull; {sup.timing}</p>
+                    </div>
+                    <Badge variant="outline" className={\`\${getPriorityColor(sup.priority)} capitalize\`}>
+                      {sup.priority}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-3">{sup.benefit}</p>
+                </div>
+                <div className="bg-gray-50 p-3 border-t flex justify-end">
+                  <a
+                    href={\`\${brand.supplementPartner.storeUrl}/search?q=\${encodeURIComponent(sup.name)}\`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-medium text-primary hover:text-primary/80 flex items-center"
+                  >
+                    Find on {brand.supplementPartner.store} <ExternalLink className="w-3 h-3 ml-1" />
+                  </a>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
-// PRIORITY BADGE COLORS:
-//   essential:   red bg   (#FEE2E2), red text   (#B91C1C)
-//   recommended: blue bg  (#DBEAFE), blue text  (#1D4ED8)
-//   optional:    gray bg  (#F3F4F6), gray text  (#374151)
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Your Stack</h1>
+            <p className="text-muted-foreground">Curated for {{ lose_fat: "fat loss", build_muscle: "muscle gain", maintain: "maintenance", recomp: "body recomposition" }[profile?.goal ?? ""] ?? profile?.goal}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setSupplements([])}>Refresh</Button>
+        </div>
 
-// GOAL LABELS (map goal → display string):
-//   lose_fat      → "fat loss"
-//   build_muscle  → "muscle gain"
-//   maintain      → "maintenance"
-//   recomp        → "body recomposition"
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4 flex items-start space-x-3">
+            <Droplets className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-primary">Partner Discount</p>
+              <p className="text-xs text-foreground/80 mt-1">Use code <span className="font-bold">{brand.supplementPartner.discountCode}</span> for {brand.supplementPartner.discountPct}% off all orders at {brand.supplementPartner.store}</p>
+            </div>
+          </CardContent>
+        </Card>
 
-// "Refresh" button:
-//   Clears supplements state (set to null) → shows empty state again
-//   User can then re-generate
+        <div className="pb-8">
+          {renderSection("Essential", essential)}
+          {renderSection("Highly Recommended", recommended)}
+          {renderSection("Optional Support", optional)}
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
 
-// FULL COMPONENT FLOW:
-// 1. On mount: supplements comes from AppContext (loaded from localStorage on app start)
-// 2. If null → show empty state with Generate button
-// 3. Tap Generate → POST /api/ai/supplements → setSupplements(response.supplements)
-// 4. Show plan split into 3 priority groups
-// 5. Each card footer links to ScoobyHealth search for that product
-// 6. Discount banner always shows code SCOOBY10 for 10% off
-// 7. Refresh button → setSupplements(null) → shows empty state
-
-// IMPORTANT NOTES FOR MOBILE BUILD:
-// - supplements data lives in the server (user.supplements jsonb column)
-// - On login/register, server returns user.supplements in the user object
-// - setSupplements() must BOTH update local state AND PUT to server
-// - Use Linking.openURL(url) for the buy links on mobile
-// - The "Refresh" button does NOT call the API — it just clears local state
-//   so the user can generate a fresh plan on demand`,
+// SUPPLEMENT ITEM SHAPE (returned by POST /api/ai/supplements):
+// { name, dosage, timing, benefit, priority: "essential"|"recommended"|"optional", brand, url }
+// ALL urls point to scoobyhealth.com — use Linking.openURL(url) on mobile
+// setSupplements([]) → triggers re-generate (does not call API, just clears state)`,
   },
   {
     id: "cE",
@@ -2865,7 +3910,307 @@ const quickActions = [
 //   POST /api/progress/photos
 //   DEL  /api/progress/photos/:id`,
   },
+  {
+    id: "cW",
+    title: "Code W — App.tsx (Router + ProtectedRoute)",
+    desc: "Full wouter router, all routes, ProtectedRoute guard logic — exact redirect conditions",
+    content: `// FULL SOURCE: artifacts/web-app/src/App.tsx
+
+import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppProvider, useAppContext } from "@/context/AppContext";
+import { Loader2 } from "lucide-react";
+// (all page imports omitted for brevity — import each page component)
+
+const queryClient = new QueryClient();
+
+// ── PROTECTED ROUTE GUARD ──
+// Shows spinner while state.loading === true
+// ProtectedRoute redirect logic (in order):
+//   1. state.loading → show spinner
+//   2. !state.authorized && !accessValidated → <Redirect to="/access" />
+//      (accessValidated = localStorage.getItem("@av/accessValidated") === "true")
+//   3. !state.authorized && accessValidated && path !== "/onboarding" → <Redirect to="/onboarding" />
+//   4. state.authorized && !state.onboarded && path !== "/onboarding" → <Redirect to="/onboarding" />
+//   5. All checks pass → render <Component />
+
+function ProtectedRoute({ component: Component, path }: { component: React.ComponentType; path?: string }) {
+  const { state } = useAppContext();
+  if (state.loading) {
+    return <div className="flex items-center justify-center min-h-[100dvh]"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  }
+  const accessValidated = localStorage.getItem("@av/accessValidated") === "true";
+  if (!state.authorized && !accessValidated)                              return <Redirect to="/access" />;
+  if (!state.authorized && accessValidated && path !== "/onboarding")     return <Redirect to="/onboarding" />;
+  if (state.authorized && !state.onboarded && path !== "/onboarding")     return <Redirect to="/onboarding" />;
+  return <Component />;
+}
+
+// ── ROUTER: all routes ──
+function Router() {
+  const { state } = useAppContext();
+  if (state.loading) {
+    return <div className="flex items-center justify-center min-h-[100dvh]"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  }
+  return (
+    <Switch>
+      <Route path="/"              component={() => <Redirect to={state.authorized ? "/home" : "/access"} />} />
+      <Route path="/access"        component={Access} />
+      <Route path="/onboarding"    component={() => <ProtectedRoute component={Onboarding}     path="/onboarding" />} />
+      <Route path="/home"          component={() => <ProtectedRoute component={Home} />} />
+      <Route path="/workouts"      component={() => <ProtectedRoute component={Workouts} />} />
+      <Route path="/nutrition"     component={() => <ProtectedRoute component={Nutrition} />} />
+      <Route path="/progress"      component={() => <ProtectedRoute component={Progress} />} />
+      <Route path="/more"          component={() => <ProtectedRoute component={More} />} />
+      <Route path="/labs"          component={() => <ProtectedRoute component={Labs} />} />
+      <Route path="/supplements"   component={() => <ProtectedRoute component={Supplements} />} />
+      <Route path="/community"     component={() => <ProtectedRoute component={Community} />} />
+      <Route path="/community/:id" component={() => <ProtectedRoute component={CommunityPost} />} />
+      <Route path="/cardio"        component={() => <ProtectedRoute component={Cardio} />} />
+      <Route path="/custom-macros" component={() => <ProtectedRoute component={CustomMacros} />} />
+      <Route path="/weight-history"component={() => <ProtectedRoute component={WeightHistory} />} />
+      <Route path="/profile"       component={() => <ProtectedRoute component={Profile} />} />
+      <Route path="/check-in"      component={() => <ProtectedRoute component={CheckIn} />} />
+      <Route path="/rork"          component={RorkReference} />
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+// ── APP ROOT ──
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <AppProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\\/$/, "")}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </AppProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+export default App;
+
+// ROUTE TABLE SUMMARY:
+// /             → redirect to /home (auth) or /access (unauth)
+// /access       → Access page (unprotected)
+// /onboarding   → ProtectedRoute (allows accessValidated localStorage)
+// /home         → ProtectedRoute
+// /workouts     → ProtectedRoute
+// /nutrition    → ProtectedRoute
+// /progress     → ProtectedRoute
+// /more         → ProtectedRoute
+// /labs         → ProtectedRoute
+// /supplements  → ProtectedRoute
+// /community    → ProtectedRoute
+// /community/:id→ ProtectedRoute (CommunityPost detail)
+// /cardio       → ProtectedRoute
+// /custom-macros→ ProtectedRoute
+// /weight-history→ProtectedRoute
+// /profile      → ProtectedRoute
+// /check-in     → ProtectedRoute
+// /rork         → unprotected (Rork reference doc)`,
+  },
+  {
+    id: "cX",
+    title: "Code X — AppLayout.tsx (BottomNav + Sidebar)",
+    desc: "Full nav shell — 6-tab bottom bar (mobile), sidebar (md+), safe-area padding, active state logic",
+    content: `// FULL SOURCE: artifacts/web-app/src/components/layout/AppLayout.tsx
+
+import React from "react";
+import { Link, useLocation } from "wouter";
+import { Home, Dumbbell, Activity, Utensils, TrendingUp, MoreHorizontal } from "lucide-react";
+import brand from "@/brand.config";
+
+// ── TAB DEFINITION (used by both BottomNav and Sidebar) ──
+const tabs = [
+  { name: "Home",      href: "/home",      icon: Home },
+  { name: "Workouts",  href: "/workouts",  icon: Dumbbell },
+  { name: "Cardio",    href: "/cardio",    icon: Activity },
+  { name: "Nutrition", href: "/nutrition", icon: Utensils },
+  { name: "Progress",  href: "/progress",  icon: TrendingUp },
+  { name: "More",      href: "/more",      icon: MoreHorizontal },
 ];
+// isActive = location.startsWith(tab.href)
+
+// ── BOTTOM NAV (mobile only, md:hidden) ──
+export function BottomNav() {
+  const [location] = useLocation();
+  return (
+    <div className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border md:hidden"
+         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="flex items-center justify-around h-16">
+        {tabs.map((tab) => {
+          const isActive = location.startsWith(tab.href);
+          const Icon = tab.icon;
+          return (
+            <Link key={tab.href} href={tab.href} className="flex-1 h-full">
+              <div className={\`flex flex-col items-center justify-center h-full space-y-1 transition-colors \${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"}\`}>
+                <Icon className={\`w-5 h-5 \${isActive ? "fill-primary/20" : ""}\`} strokeWidth={isActive ? 2.5 : 2} />
+                <span className="text-[10px] font-medium">{tab.name}</span>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── SIDEBAR (desktop, md:flex, fixed left, w-56) ──
+export function Sidebar() {
+  const [location] = useLocation();
+  return (
+    <aside className="hidden md:flex fixed left-0 top-0 bottom-0 w-56 flex-col bg-card border-r border-border z-40">
+      {/* Logo header */}
+      <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border shrink-0">
+        <img src={\`\${import.meta.env.BASE_URL}\${brand.logoFile}\`} alt={brand.appName} className="w-8 h-8 rounded-lg object-contain" />
+        <span className="font-semibold text-sm leading-tight text-foreground">
+          {brand.appName.split(" ")[0]}<br />{brand.appName.split(" ").slice(1).join(" ")}
+        </span>
+      </div>
+      {/* Nav links */}
+      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        {tabs.map((tab) => {
+          const isActive = location.startsWith(tab.href);
+          const Icon = tab.icon;
+          return (
+            <Link key={tab.href} href={tab.href}>
+              <div className={\`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors cursor-pointer \${isActive ? "bg-primary/10 text-primary font-semibold" : "text-muted-foreground hover:bg-muted hover:text-foreground"}\`}>
+                <Icon className={\`w-5 h-5 shrink-0 \${isActive ? "fill-primary/20" : ""}\`} strokeWidth={isActive ? 2.5 : 2} />
+                <span className="text-sm">{tab.name}</span>
+              </div>
+            </Link>
+          );
+        })}
+      </nav>
+      {/* Footer */}
+      <div className="px-5 py-4 border-t border-border shrink-0">
+        <p className="text-[10px] text-muted-foreground leading-snug">{brand.poweredBy}</p>
+      </div>
+    </aside>
+  );
+}
+
+// ── APP LAYOUT SHELL ──
+export function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-[100dvh] bg-background">
+      <Sidebar />
+      <div className="flex flex-col flex-1 md:ml-56 min-h-[100dvh]">
+        <main className="flex-1 pb-16 md:pb-0 overflow-y-auto">
+          {children}
+        </main>
+        <BottomNav />
+      </div>
+    </div>
+  );
+}
+
+// MOBILE BUILD NOTES:
+// Replace BottomNav with React Native bottom tab navigator (6 tabs)
+// Tab order: Home | Workouts | Cardio | Nutrition | Progress | More
+// Active: primary color (#06B6D4) + fill-primary/20 fill on icon
+// Inactive: muted foreground + strokeWidth 2
+// Safe area: paddingBottom = insets.bottom
+// Replace Sidebar with drawer navigator on mobile (md:hidden equivalent)`,
+  },
+  {
+    id: "cY",
+    title: "Code Y — brand.config.ts (frontend + backend)",
+    desc: "All brand values, colors, supplement partner, NuEthix catalog — used throughout app and AI prompts",
+    content: `// ── FRONTEND: artifacts/web-app/src/brand.config.ts ──
+const brand = {
+  appName:     "Advanced Vitality",
+  tagline:     "Your health, optimized by AI.",
+  logoFile:    "av-logo.png",           // served from /app/public/av-logo.png
+  website:     "advancedvitalityhrt.com",
+  footerText:  "Powered by NuEthix Formulations · advancedvitalityhrt.com",
+  poweredBy:   "Powered by NuEthix Formulations",
+
+  colors: {
+    primary:      "191 95% 36%",    // teal  #06B6D4 — HSL for Tailwind CSS vars
+    accent:       "142 71% 45%",    // green #22C55E
+    background:   "165 29% 97%",    // #F5F9F8
+    border:       "172 35% 86%",
+    ring:         "191 95% 36%",
+    gradientFrom: "#0891B2",
+    gradientTo:   "#06B6D4",
+  },
+
+  supplementPartner: {
+    brand:             "NuEthix Formulations",
+    store:             "ScoobyHealth.com",
+    storeUrl:          "https://www.scoobyhealth.com",
+    discountCode:      "SCOOBY10",
+    discountPct:       10,
+    shakeProduct:      "NuEthix ISO Perfect Protein",
+    shakeProductShort: "NuEthix ISO Perfect",
+  },
+
+  loginFeatures: [
+    { label: "AI-Powered Plans",    desc: "Personalized workouts and nutrition built around your body and goals" },
+    { label: "HRT & GLP-1 Ready",   desc: "Programs specifically designed for hormone therapy and peptide patients" },
+    { label: "Lab Analyzer",         desc: "Upload bloodwork and get instant AI insights on your markers" },
+    { label: "NuEthix Supplements", desc: "Expert supplement stack recommendations with exclusive member discounts" },
+  ],
+};
+export default brand;
+
+// ── BACKEND: artifacts/api-server/src/brand.config.ts ──
+// (Used in auth.ts for access code, and in ai.ts for supplement AI prompts)
+const brand = {
+  appName:                  "Advanced Vitality",
+  accessCode:               "advancedvitality123",  // validated by POST /api/auth/validate-code
+  supplementBrand:          "NuEthix",
+  supplementBrandFull:      "NuEthix Formulations",
+  supplementStore:          "ScoobyHealth.com",
+  supplementStoreUrl:       "https://www.scoobyhealth.com",
+  supplementDiscountCode:   "SCOOBY10",
+  supplementDiscountPct:    10,
+  shakeProduct:             "NuEthix ISO Perfect Protein",
+
+  // Full catalog injected verbatim into AI supplement prompt:
+  supplementCatalog: \`
+NUETHIX PRODUCT CATALOG — ALL purchase links go to ScoobyHealth.com:
+1.  Thyro-Boost by NuEthix | https://www.scoobyhealth.com/products/thyro-boost | Natural thyroid support, prevents metabolic slowdown during dieting — ESSENTIAL for fat loss and GLP-1 patients
+2.  Liposomal L-Carnitine by NuEthix | https://www.scoobyhealth.com/products/liposomal-l-carnitine | Fat burning via fatty acid transport, mitochondrial energy — ESSENTIAL for fat loss and GLP-1 patients
+3.  Nu-Creatine by NuEthix | https://www.scoobyhealth.com/products/nu-creatine | 5g creatine monohydrate, strength, muscle energy, performance — ESSENTIAL for muscle building
+4.  Nu-D3 + K2 by NuEthix | https://www.scoobyhealth.com/products/nu-d3-k2-and-reishi | Vitamin D3 + K2 + Reishi mushroom, immunity, bone health, mood
+5.  Nu-Glutamine by NuEthix | https://www.scoobyhealth.com/products/nu-glutamine | 5g L-glutamine, muscle recovery, gut lining health, immune resilience
+6.  GDA-MAX Pro by NuEthix | https://www.scoobyhealth.com/products/gda-max-pro | Glucose disposal agent, blood sugar balance, insulin sensitivity
+7.  Ashwagandha KSM-66 by NuEthix | https://www.scoobyhealth.com/products/ashwaganda-ksm-66 | 500mg KSM-66, cortisol control, stress adaptation
+8.  Herbal Adrena+ by NuEthix | https://www.scoobyhealth.com/products/herbal-adrena | Adrenal gland support, sustained energy, stress response
+9.  Prosorb+ Magnesium by NuEthix | https://www.scoobyhealth.com/products/prosorb-magnesium-flavored | Highly bioavailable magnesium, sleep quality, muscle function
+10. Fatty Acids Pro by NuEthix | https://www.scoobyhealth.com/products/fatty-acids-pro | Ultra-concentrated omega-3 EPA+DHA, cardiovascular, brain health
+11. Medipure DS by NuEthix | https://www.scoobyhealth.com/products/medipure | Liver detox support, digestion, bloating relief, nutrient absorption
+12. DHEA Capsules by NuEthix | https://www.scoobyhealth.com/products/dhea-capsules | Liposomal DHEA, healthy aging hormone levels — for patients 35+, HRT patients
+13. Estro-Cort by NuEthix | https://www.scoobyhealth.com/products/estro-cort | DIM + calcium D-glucarate, estrogen metabolism — HRT support, females
+14. Nu-Woman by NuEthix | https://www.scoobyhealth.com/products/nu-woman | Perimenopause/menopause hormone balance (magnesium, zinc, B6, Shatavari, Dong Quai)
+15. Cort-Eaze by NuEthix | https://www.scoobyhealth.com/products/cort-eaze | Cortisol and stress reduction, adrenal function, mood support
+16. Bloat-Eaze Pro by NuEthix | https://www.scoobyhealth.com/products/bloat-eaze-pro | Bovine serum, gut mucosal lining, reduces bloat
+17. Nu-Multi by NuEthix | https://www.scoobyhealth.com/products/nu-multi | Pharmaceutical-grade bioavailable multivitamin
+18. Flora-Protect by NuEthix | https://www.scoobyhealth.com/products/flora-protect | Patented probiotic strains, gut microbiome fortification
+19. NU-LYTES by NuEthix | https://www.scoobyhealth.com/products/essential-energy-bcaa-eaa-keto-salts-copy | Electrolytes, hydration, performance support
+\`.trim(),
+};
+export default brand;
+
+// KEY FACTS FOR MOBILE BUILD:
+// - Access code: "advancedvitality123" (always lowercase)
+// - Logo file: "av-logo.png" (fetch from server or bundle locally)
+// - Primary color: #06B6D4 (teal), Accent: #22C55E (green), BG: #F5F9F8
+// - Supplement purchase URL: https://www.scoobyhealth.com
+// - Discount code: SCOOBY10 (10% off)
+// - The AI uses supplementCatalog in the system prompt for /api/ai/supplements`,
+  },
+];
+
 
 function CopyButton({ targetId, content }: { targetId: string; content: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
