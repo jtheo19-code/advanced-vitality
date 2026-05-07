@@ -12,3 +12,9 @@ id = "-gPmxkbIzU-hxW5Uhu1RV"
 uri = "file://advanced-vitality-rork-reference.md"
 type = "text"
 title = "Advanced Vitality — Complete Rork/Swift Reference"
+
+[[outputs]]
+id = "EwGvOJa5KH888S1xICfAS"
+uri = "file://advanced-vitality-rork-complete.md"
+type = "text"
+title = "Advanced Vitality — Complete Rork Reference (All-in-One)"
