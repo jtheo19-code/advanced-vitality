@@ -881,396 +881,1986 @@ export default router;
   },
   {
     id: "cC",
-    title: "Code C — AI Nutrition & Workout (ai.ts part 1)",
-    desc: "Macro formula, diet styles, shake rules, meal regeneration, workout generation",
-    content: `// SOURCE: artifacts/api-server/src/routes/ai.ts (part 1)
+    title: "Code C — AI Nutrition & Workout (ai.ts part 1, FULL SOURCE)",
+    desc: "Full source: workout route, calcMacros, nutrition route, shake integration, refresh-meals, regenerate-meal",
+    content: `// FULL SOURCE: artifacts/api-server/src/routes/ai.ts (part 1, lines 1–434)
+import { Router, type Request, type Response } from "express";
+import { getOpenAIClient } from "../openaiClient.js";
+import brand from "../brand.config.js";
 
-// ── MACRO CALCULATION FORMULA ──
-// Mifflin-St Jeor BMR:
-//   Male:   10*weightKg + 6.25*heightCm - 5*age + 5
-//   Female: 10*weightKg + 6.25*heightCm - 5*age - 161
-// TDEE = BMR * activityMultiplier
-//   sedentary=1.2, light=1.375, moderate=1.55, active=1.725, very_active=1.9
-//
-// Goal calorie targets:
-//   lose_fat:     calories = tdee * 0.80  (20% deficit)
-//   build_muscle: calories = tdee * 1.10  (10% surplus)
-//   recomp:       calories = tdee * 0.95  (slight deficit)
-//   maintain:     calories = tdee
-//
-// Protein per lb of bodyweight:
-//   lose_fat / recomp:    male 1.25 g/lb,  female 1.0 g/lb
-//   build_muscle:         male 1.4 g/lb,   female 1.2 g/lb
-//   maintain:             male 1.25 g/lb,  female 1.0 g/lb
-//
-// Fat % of calories:
-//   lose_fat / recomp: 25%    build_muscle / maintain: 28%
-//
-// carbs = (calories - protein*4 - fat*9) / 4
-// If customCalories/Protein/Carbs/Fat provided → skip all calculation, use custom values
+const router = Router();
 
-// ── DIET STYLE MACRO OVERRIDES ──
-//   balanced:    no changes (diverse whole foods)
-//   low_carb:    carbs capped at 100g, fat fills remainder
-//   low_fat:     fat = 18% of calories (min 25g), carbs fill remainder
-//   ketogenic:   carbs = 5% of calories (min 20g), protein * 0.7, fat fills rest
-//   plant_based: macros unchanged, ONLY plant proteins (tofu, tempeh, legumes, etc.)
+router.post("/ai/workout", async (req: Request, res: Response) => {
+  try {
+    const { age, sex, weightLbs, bodyFatPercent, goal, activityLevel, daysPerWeek, equipment } = req.body;
+    const client = getOpenAIClient();
 
-// ── MEAL NAMES BY COUNT ──
-//   3 meals: Breakfast, Lunch, Dinner
-//   4 meals: Breakfast, Lunch, Afternoon Snack, Dinner
-//   5 meals: Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner
+    const goalMap: Record<string, string> = {
+      lose_fat: "lose body fat while preserving muscle",
+      build_muscle: "build muscle mass and strength",
+      maintain: "maintain current physique and fitness",
+      recomp: "body recomposition (lose fat and build muscle simultaneously)",
+    };
 
-// ── PROTEIN SHAKE INTEGRATION (NuEthix ISO Perfect Protein) ──
-//   Macros per scoop: 120 cal, 25g protein, 2g carbs, 2g fat
-//   scoopsPerShake "1"=30g, "1.5"=45g, "2"=60g
-//   Shake goes in snack slots first, otherwise in non-breakfast/non-dinner slots
-//   isShake: true on that meal object
-//   Shake REPLACES meal protein — no chicken/fish/meat/eggs in that meal
-//   Real food fills the remaining calorie/macro budget alongside the shake
-//   Meal keeps its original name (not renamed to "Protein Shake")
+    const equipMap: Record<string, string> = {
+      full_gym: "full commercial gym with all equipment",
+      home_gym: "home gym with dumbbells, barbell, and basic equipment",
+      bodyweight: "bodyweight only, no equipment",
+    };
 
-// ── POST /api/ai/nutrition — AI RULES ──
-//   Server ALWAYS overrides AI macro numbers with server-calculated values
-//   AI is only trusted for food selection and portions
-//   Response always has exact server-calculated: calories, protein, carbs, fat, tdee, deficit
+    const prompt = \`Create a detailed \${daysPerWeek}-day workout program for:
+- Age: \${age}, Sex: \${sex}
+- Weight: \${weightLbs} lbs, Body Fat: \${bodyFatPercent}%
+- Goal: \${goalMap[goal] || goal}
+- Activity Level: \${activityLevel}
+- Equipment: \${equipMap[equipment] || equipment}
 
-// ── POST /api/ai/nutrition/refresh-meals ──
-//   Gets entirely different food choices for the same macro targets
-//   Focus on microbiome diversity:
-//     - Include at least one fermented food (kefir, kimchi, yogurt, miso, tempeh)
-//     - Include at least one high-fiber food (legumes, cruciferous veg, seeds)
-//     - Use different proteins than listed in avoidFoods
-//     - Colorful vegetables for polyphenols
+Return a JSON object with this exact structure:
+{
+  "name": "Program Name",
+  "description": "Brief description",
+  "daysPerWeek": \${daysPerWeek},
+  "durationWeeks": 8,
+  "days": [
+    {
+      "day": "Day 1",
+      "name": "Workout Name",
+      "focus": "muscle groups",
+      "exercises": [
+        { "name": "Exercise", "sets": 3, "reps": "8-12", "rest": "60s", "notes": "form tip" }
+      ]
+    }
+  ],
+  "tips": ["tip1", "tip2", "tip3"]
+}
+Return ONLY valid JSON, no markdown, no explanation.\`;
 
-// ── POST /api/ai/nutrition/regenerate-meal ──
-//   removedItems rule: AI increases portions of REMAINING foods to hit macro targets
-//   rather than substituting a similar food. Never adds the removed item back.
-//   If a carb was removed → increase primary carb portion
-//   If a protein was removed → increase other proteins or carb portion
-//   If a fat was removed → increase remaining fat or add small fat (1 tsp oil)
-//   Total meal macros always = targetCalories/Protein/Carbs/Fat (server enforces)
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
 
-// ── POST /api/ai/rebalance-meals ──
-//   Used when user marks some meals as eaten and wants remaining meals adjusted
-//   lockedMeals = already eaten (their macros subtracted from daily budget)
-//   mealsToRebalance = upcoming meals (split remaining budget among these)
-//   remainingBudget = dailyTargets - sum(lockedMeals macros)
-//   AI distributes remaining budget across mealsToRebalance proportionally
+    const program = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(program);
+  } catch (err: any) {
+    req.log?.error({ err }, "AI workout generation failed");
+    return res.status(500).json({ error: "Failed to generate workout" });
+  }
+});
 
-// ── POST /api/ai/workout ──
-//   Model: gpt-5.1 with response_format: json_object
-//   Returns: { name, description, daysPerWeek, durationWeeks: 8, days[], tips[] }
-//   Each day: { day, name, focus, exercises[] }
-//   Each exercise: { name, sets, reps (e.g. "8-10"), rest (e.g. "90s"), notes }
-//   Equipment maps: full_gym = all machines, home_gym = dumbbells+barbell, bodyweight = no equipment`,
+const MEAL_NAMES: Record<number, string[]> = {
+  3: ["Breakfast", "Lunch", "Dinner"],
+  4: ["Breakfast", "Lunch", "Afternoon Snack", "Dinner"],
+  5: ["Breakfast", "Mid-Morning Snack", "Lunch", "Afternoon Snack", "Dinner"],
+};
+
+function calcMacros(
+  age: number, sex: string, weightLbs: number,
+  heightFt: number, heightIn: number, bodyFatPercent: number,
+  goal: string, activityLevel: string,
+) {
+  const heightInches = heightFt * 12 + heightIn;
+  const heightCm = heightInches * 2.54;
+  const weightKg = weightLbs * 0.453592;
+
+  // Mifflin-St Jeor BMR
+  const bmr = sex === "male"
+    ? 10 * weightKg + 6.25 * heightCm - 5 * age + 5
+    : 10 * weightKg + 6.25 * heightCm - 5 * age - 161;
+
+  const activityMultipliers: Record<string, number> = {
+    sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, very_active: 1.9,
+  };
+  const tdee = Math.round(bmr * (activityMultipliers[activityLevel] ?? 1.55));
+
+  let calories: number;
+  let protein: number;
+  let fatCalPct: number;
+  const isMale = sex === "male";
+
+  switch (goal) {
+    case "lose_fat":
+      calories = Math.round(tdee * 0.80); protein = Math.round(weightLbs * (isMale ? 1.25 : 1.0)); fatCalPct = 0.25; break;
+    case "build_muscle":
+      calories = Math.round(tdee * 1.10); protein = Math.round(weightLbs * (isMale ? 1.4 : 1.2)); fatCalPct = 0.28; break;
+    case "recomp":
+      calories = Math.round(tdee * 0.95); protein = Math.round(weightLbs * (isMale ? 1.25 : 1.0)); fatCalPct = 0.25; break;
+    default:
+      calories = tdee; protein = Math.round(weightLbs * (isMale ? 1.25 : 1.0)); fatCalPct = 0.28;
+  }
+
+  const fat   = Math.round((calories * fatCalPct) / 9);
+  const carbs = Math.max(0, Math.round((calories - protein * 4 - fat * 9) / 4));
+  const deficit = calories - tdee;
+  return { calories, protein, carbs, fat, tdee, deficit };
+}
+
+const SHAKE_BRAND = brand.shakeProduct;
+
+router.post("/ai/nutrition", async (req: Request, res: Response) => {
+  try {
+    const { age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, mealsPerDay,
+      customCalories, customProtein, customCarbs, customFat, includeShakes, shakesPerDay } = req.body;
+    const client = getOpenAIClient();
+    const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 3;
+
+    const hasCustom = customCalories && customProtein && customCarbs && customFat;
+    const auto = hasCustom ? null : calcMacros(age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel);
+    let calories = hasCustom ? Number(customCalories) : auto!.calories;
+    let protein  = hasCustom ? Number(customProtein)  : auto!.protein;
+    let carbs    = hasCustom ? Number(customCarbs)    : auto!.carbs;
+    let fat      = hasCustom ? Number(customFat)      : auto!.fat;
+    const tdee = auto?.tdee ?? calories;
+    const deficit = hasCustom ? 0 : auto!.deficit;
+
+    const dietStyle: string = req.body.dietStyle ?? "balanced";
+    if (dietStyle === "low_carb") {
+      carbs = Math.min(carbs, 100);
+      fat   = Math.max(30, Math.round((calories - protein * 4 - carbs * 4) / 9));
+    } else if (dietStyle === "low_fat") {
+      fat   = Math.max(25, Math.round(calories * 0.18 / 9));
+      carbs = Math.max(0,  Math.round((calories - protein * 4 - fat * 9) / 4));
+    } else if (dietStyle === "ketogenic") {
+      carbs   = Math.max(20, Math.round(calories * 0.05 / 4));
+      protein = Math.max(Math.round(protein * 0.7), Math.round(calories * 0.25 / 4));
+      fat     = Math.round((calories - protein * 4 - carbs * 4) / 9);
+    }
+
+    const dietStyleFoodRules: Record<string, string> = {
+      balanced:    "Use a diverse mix of whole-food proteins (chicken, beef, fish, eggs, dairy), complex carbs (oats, rice, quinoa, sweet potato), and healthy fats (avocado, olive oil, nuts). Include colorful vegetables.",
+      low_carb:    \`STRICT LOW CARB (max \${carbs}g carbs total): ELIMINATE all grains, bread, pasta, rice, potatoes, beans, and sugary foods. ONLY USE: meat, poultry, fish, eggs, full-fat dairy, non-starchy vegetables, nuts, seeds, avocado, olive oil. Every meal must stay under its carb allocation.\`,
+      low_fat:     \`STRICT LOW FAT (max \${fat}g fat total): AVOID oils, butter, nuts, nut butters, fatty meats, full-fat dairy. ONLY USE: skinless chicken breast, turkey, white fish, egg whites, non-fat Greek yogurt, lentils, beans, whole grains, fruits, vegetables. Cook by steaming, baking, or dry-frying — no added fat.\`,
+      ketogenic:   \`STRICT KETO (max \${carbs}g net carbs): USE ONLY keto-approved foods — fatty cuts of meat, salmon, eggs, hard cheese, cream cheese, heavy cream, butter, ghee, avocado, olive oil, macadamia nuts, leafy greens, broccoli, cauliflower, zucchini. ABSOLUTELY FORBIDDEN: ALL grains, ALL legumes, starchy vegetables, ALL fruit except small berries.\`,
+      plant_based: "PLANT-BASED ONLY: Use exclusively plant-based protein sources — tofu, tempeh, seitan, edamame, lentils, chickpeas, black beans, kidney beans, nutritional yeast, hemp seeds, pea protein, quinoa, soy milk. NO meat, poultry, seafood, eggs, or dairy.",
+    };
+
+    const goalDescriptions: Record<string, string> = {
+      lose_fat: "fat loss (calorie deficit, high protein to preserve muscle)",
+      build_muscle: "muscle building (calorie surplus, moderate protein, higher carbs)",
+      maintain: "maintenance (balanced macros at TDEE)",
+      recomp: "body recomposition (slight deficit, very high protein)",
+    };
+
+    const { scoopsPerShake = "1" } = req.body;
+    const scoops = parseFloat(scoopsPerShake) || 1;
+    const shakeCal  = Math.round(120 * scoops);
+    const shakePro  = Math.round(25  * scoops);
+    const shakeCarb = Math.round(2   * scoops);
+    const shakeFat  = Math.round(2   * scoops);
+    const scoopLabel = scoops === 1 ? "1 scoop (30g)" : scoops === 1.5 ? "1.5 scoops (45g)" : "2 scoops (60g)";
+
+    const wantsShakes = Boolean(includeShakes);
+    const numShakes = wantsShakes ? Math.min(2, Math.max(1, parseInt(shakesPerDay) || 1)) : 0;
+    const allMealNames = MEAL_NAMES[numMeals] ?? MEAL_NAMES[3];
+    const snackSlots = allMealNames.filter(n => n.toLowerCase().includes("snack"));
+    const shakeMealSlots: string[] = wantsShakes
+      ? snackSlots.length >= numShakes
+        ? snackSlots.slice(0, numShakes)
+        : allMealNames.filter(n => n !== "Breakfast" && n !== "Dinner").slice(0, numShakes)
+      : [];
+
+    const shakeSection = wantsShakes && shakeMealSlots.length > 0 ? \`
+PROTEIN SHAKE INTEGRATION:
+For \${shakeMealSlots.length === 1 ? "this meal" : "these meals"}: \${shakeMealSlots.map(s => \`"\${s}"\`).join(" and ")}, use \${SHAKE_BRAND} as the PROTEIN SOURCE.
+
+Rules for each shake-containing meal:
+- Set isShake: true on that meal object
+- Keep the meal's normal name (e.g. "\${shakeMealSlots[0]}" — do NOT rename to "Protein Shake")
+- Include the shake as ONE item in the foods array:
+  { "item": "\${SHAKE_BRAND}", "portion": "\${scoopLabel} mixed with 8–12 oz cold water or unsweetened almond milk", "calories": \${shakeCal}, "protein": \${shakePro}, "carbs": \${shakeCarb}, "fat": \${shakeFat} }
+- The shake REPLACES traditional protein (no chicken, fish, meat, or eggs in that specific meal)
+- Add REAL FOOD alongside the shake to fill that meal's remaining calorie/macro budget
+\` : "";
+
+    const prompt = \`Create a \${numMeals}-meal daily plan hitting EXACTLY these pre-calculated macro targets:
+- Total Calories: \${calories} kcal/day
+- Total Protein: \${protein}g | Total Carbs: \${carbs}g | Total Fat: \${fat}g
+- Goal: \${goalDescriptions[goal] || goal}
+- Diet Style: \${dietStyle.replace("_", " ").toUpperCase()}
+- Person: \${age}yo \${sex}, \${weightLbs} lbs, \${bodyFatPercent}% body fat
+
+Meal names for this plan: \${allMealNames.join(", ")}
+\${shakeSection}
+DIET STYLE FOOD RULES (MANDATORY):
+\${dietStyleFoodRules[dietStyle] ?? dietStyleFoodRules.balanced}
+
+STRICT RULES:
+1. Use EXACTLY \${numMeals} meals named: \${allMealNames.join(", ")}
+2. All \${numMeals} meals MUST sum to exactly \${calories} kcal, \${protein}g protein, \${carbs}g carbs, \${fat}g fat
+3. Each food item: item name, portion (with grams/oz), calories, protein, carbs, fat
+
+Return this JSON (NO deviation on top-level calorie/macro numbers):
+{
+  "calories": \${calories}, "protein": \${protein}, "carbs": \${carbs}, "fat": \${fat},
+  "tdee": \${tdee}, "deficit": \${deficit},
+  "meals": [
+    {
+      "name": "\${allMealNames[0]}", "time": "7:00 AM",
+      "calories": 0, "protein": 0, "carbs": 0, "fat": 0, "isShake": false,
+      "foods": [ { "item": "Scrambled eggs", "portion": "3 large (150g)", "calories": 210, "protein": 18, "carbs": 2, "fat": 14 } ],
+      "microbiomeTip": "<gut health note>"
+    }
+  ],
+  "notes": ["<tip1>", "<tip2>"]
+}
+Return ONLY valid JSON.\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const plan = JSON.parse(response.choices[0].message.content || "{}");
+    // Server-calculated macros always override AI numbers
+    return res.json({ ...plan, calories, protein, carbs, fat, tdee, deficit });
+  } catch (err: any) {
+    req.log?.error({ err }, "AI nutrition generation failed");
+    return res.status(500).json({ error: "Failed to generate nutrition plan" });
+  }
+});
+
+router.post("/ai/nutrition/refresh-meals", async (req: Request, res: Response) => {
+  try {
+    const { calories, protein, carbs, fat, goal, avoidFoods = [], preferFoods = [], age, sex, mealsPerDay } = req.body;
+    const client = getOpenAIClient();
+    const numMeals: number = [3, 4, 5].includes(mealsPerDay) ? mealsPerDay : 5;
+    const mealNames = MEAL_NAMES[numMeals].join(", ");
+
+    const avoidSection = avoidFoods.length > 0
+      ? \`\\n- AVOID these foods used recently (for variety): \${avoidFoods.join(", ")}\`
+      : "";
+    const preferSection = preferFoods.length > 0
+      ? \`\\n- Prioritize these preferred foods: \${preferFoods.join(", ")}\`
+      : "";
+
+    const prompt = \`Create a FRESH \${numMeals}-meal daily plan that hits these exact macro targets:
+- Daily Calories: \${calories} kcal
+- Protein: \${protein}g, Carbs: \${carbs}g, Fat: \${fat}g
+- Goal: \${goal}\${age ? \`, Age: \${age}, Sex: \${sex}\` : ""}
+\${avoidSection}\${preferSection}
+
+Rules for microbiome diversity:
+- Use DIFFERENT whole foods than recently consumed
+- Include at least one fermented food (kefir, kimchi, sauerkraut, miso, tempeh, yogurt, kombucha)
+- Include at least one high-fiber food (legumes, cruciferous veg, whole grains, seeds)
+- Include colorful vegetables for polyphenols
+- Vary protein sources (fish, eggs, legumes, lean meats, dairy)
+
+Create EXACTLY \${numMeals} meals: \${mealNames}.
+Each food item must have an exact portion with grams or volume.
+
+Return JSON:
+{
+  "meals": [
+    {
+      "name": "Breakfast", "time": "7:00 AM",
+      "calories": 450, "protein": 35, "carbs": 45, "fat": 14,
+      "foods": [
+        { "item": "Scrambled eggs", "portion": "3 large eggs", "calories": 210, "protein": 18, "carbs": 2, "fat": 14 }
+      ],
+      "microbiomeTip": "Avocado feeds beneficial gut bacteria with prebiotic fiber"
+    }
+  ],
+  "totalCalories": \${calories}, "totalProtein": \${protein},
+  "totalCarbs": \${carbs}, "totalFat": \${fat},
+  "varietyNote": "Brief note about why today's variety benefits the gut microbiome"
+}
+Return ONLY valid JSON.\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const plan = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(plan);
+  } catch (err: any) {
+    req.log?.error({ err }, "AI meal refresh failed");
+    return res.status(500).json({ error: "Failed to refresh meal plan" });
+  }
+});
+
+router.post("/ai/nutrition/regenerate-meal", async (req: Request, res: Response) => {
+  try {
+    const {
+      mealName, mealTime, targetCalories, targetProtein, targetCarbs, targetFat,
+      preferredProtein, preferredCarbs, preferredFats,
+      preferredVegetables = [], preferredFruits = [], preferredSpices = [],
+      removedItems = [], goal,
+    } = req.body;
+
+    const client = getOpenAIClient();
+    const veggies = (preferredVegetables as string[]).filter(Boolean);
+    const fruits  = (preferredFruits as string[]).filter(Boolean);
+    const spices  = (preferredSpices as string[]).filter(Boolean);
+    const removed = (removedItems as string[]).filter(Boolean);
+    const hasRemovals = removed.length > 0;
+
+    const prefLines = [
+      preferredProtein ? \`- Protein source: \${preferredProtein}\` : "",
+      preferredCarbs   ? \`- Carb source: \${preferredCarbs}\` : "",
+      preferredFats    ? \`- Fat source: \${preferredFats}\` : "",
+      veggies.length   ? \`- Vegetables (use ONLY these): \${veggies.join(", ")}\` : "",
+      fruits.length    ? \`- Fruits (use ONLY these): \${fruits.join(", ")}\` : "",
+      spices.length    ? \`- Spices/herbs (use ONLY these): \${spices.join(", ")}\` : "",
+    ].filter(Boolean).join("\\n");
+
+    const removalRule = hasRemovals
+      ? \`REMOVAL RULE (critical): The patient has permanently removed: \${removed.join(", ")}.
+- Do NOT include these exact items in the rebuilt meal.
+- Instead, increase the PORTIONS of the remaining foods to absorb the missing macros:
+  • Carb/fruit removed → increase primary carb source portion
+  • Veggie removed → increase protein or carb source slightly
+  • Fat removed → increase remaining fat's portion or add small fat (1 tsp olive oil)
+  • Protein removed → increase other proteins or carb portion
+- The total macros MUST still hit the targets below.\`
+      : "";
+
+    const prompt = \`Regenerate a single meal called "\${mealName}" (\${mealTime}) that hits these EXACT macro targets:
+- Calories: \${targetCalories} kcal
+- Protein: \${targetProtein}g, Carbs: \${targetCarbs}g, Fat: \${targetFat}g
+- Goal context: \${goal}
+
+\${prefLines ? \`Patient's ingredient preferences:\\n\${prefLines}\\n\` : ""}\${removalRule ? \`\\n\${removalRule}\\n\` : ""}
+Rules:
+- Preferred protein/carb/fat MUST be the primary sources for those macros
+- \${veggies.length ? \`Use ONLY the specified vegetable(s) — no substitutions\` : "Choose vegetables that complement the meal"}
+- \${fruits.length ? \`Use ONLY the specified fruit(s)\` : "Include fruit only if it suits the meal style"}
+- \${spices.length ? \`Use ONLY the specified spice(s)/herb(s)\` : "Choose complementary seasonings or omit"}
+- Every food item must have exact portion with grams/oz
+- Sum of food item macros must match targets (within ±3g protein, ±5g carbs, ±3g fat)
+- Include a short microbiomeTip about gut health
+
+Return ONLY this JSON, no markdown:
+{
+  "name": "\${mealName}", "time": "\${mealTime}",
+  "calories": \${targetCalories}, "protein": \${targetProtein},
+  "carbs": \${targetCarbs}, "fat": \${targetFat},
+  "foods": [ { "item": "food name", "portion": "Xg / X oz", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 } ],
+  "microbiomeTip": "short gut health note"
+}\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const meal = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json({ ...meal, calories: targetCalories, protein: targetProtein, carbs: targetCarbs, fat: targetFat });
+  } catch (err: any) {
+    req.log?.error({ err }, "AI meal regeneration failed");
+    return res.status(500).json({ error: "Failed to regenerate meal" });
+  }
+});`,
   },
   {
     id: "cD",
-    title: "Code D — AI Cardio, Supplements, Food Scan (ai.ts part 2)",
-    desc: "cardioType rules, NuEthix supplement selection logic, food photo scanner",
-    content: `// SOURCE: artifacts/api-server/src/routes/ai.ts (part 2)
+    title: "Code D — AI Supplements, Labs, Cardio, Photos, Rebalance, Scan (ai.ts part 2, FULL SOURCE)",
+    desc: "Full source: supplements, analyze-labs SSE, cardio, compare-photos, rebalance-meals, scan-food, export default router",
+    content: `// FULL SOURCE: artifacts/api-server/src/routes/ai.ts (part 2, lines 436–881)
 
-// ── POST /api/ai/cardio — cardioType rules ──
-//
-//   "steps":
-//     NO structured gym sessions. ONLY daily step goals + post-meal walks.
-//     stepGoal: 8,000–12,000/day calibrated to weight/goal
-//     Sessions = walk/movement habits (post-dinner walk, parking farther, standing breaks)
-//     intensity always "low". hiitProtocol: null
-//
-//   "zone2":
-//     True Zone 2 ONLY (60–70% max HR, conversational pace, nasal breathing)
-//     Sessions 40–60 min on treadmill/bike/elliptical/rowing
-//     NO HIIT whatsoever. hiitProtocol: null
-//     Include step goal for daily NEAT
-//
-//   "liss":
-//     Low Intensity Steady State — incline treadmill, bike, elliptical at easy pace
-//     Sessions 30–60 min. No HIIT. hiitProtocol: null
-//
-//   "mixed":
-//     HIIT max 2x/week (sprints, bike intervals, jump rope)
-//     LISS on alternating days (steady low-intensity cardio)
-//     hiitProtocol: { work, rest, rounds, exercises[] }
-//     Include step goal for NEAT
-//
-//   "hiit":
-//     High intensity intervals 2–3 days/week max, recovery days between
-//     Detailed hiitProtocol with work/rest/rounds/exercises
-//     Include step goal for NEAT
-//
-// Returns: { weeklyPlan[], stepGoal, weeklyCardioMinutes, estimatedWeeklyCaloriesBurned, hiitProtocol, tips[], notes }
-// weeklyPlan item: { day, type, duration, intensity, description, caloriesBurned }
+// ── NOTE: router, MEAL_NAMES, calcMacros, brand imported from part 1 ──
+// Models: supplements/cardio/nutrition/workout = gpt-5.1
+//         analyze-labs = gpt-4.1-mini (streaming SSE)
+//         compare-photos + scan-food = gpt-4o (vision)
+//         rebalance-meals = gpt-4.1
 
-// ── POST /api/ai/supplements — selection rules ──
-//   STRICT: ALWAYS NuEthix products. Never generic brands.
-//   All buy links go to scoobyhealth.com (NOT nuethix.com)
-//
-//   Fat loss / GLP-1 patients:
-//     ESSENTIAL: Thyro-Boost + Liposomal L-Carnitine
-//     RECOMMENDED: GDA-MAX Pro
-//
-//   Muscle building:
-//     ESSENTIAL: Nu-Creatine
-//     RECOMMENDED: Nu-Glutamine + GDA-MAX Pro
-//
-//   Female HRT:
-//     ESSENTIAL: Estro-Cort + (Nu-Woman if age 40+)
-//     RECOMMENDED: DHEA if age 35+
-//
-//   Male HRT:
-//     ESSENTIAL: DHEA Capsules + Nu-D3+K2
-//
-//   All patients always get:
-//     RECOMMENDED: Nu-D3+K2 + Prosorb+ Magnesium
-//
-//   High cortisol/stress: add Ashwagandha KSM-66 + Cort-Eaze
-//   Gut/bloating issues: add Bloat-Eaze Pro + Flora-Protect
-//
-//   priority: "essential" | "recommended" | "optional"
+router.post("/ai/supplements", async (req: Request, res: Response) => {
+  try {
+    const { goal, sex, age, bodyFatPercent, activityLevel } = req.body;
+    const client = getOpenAIClient();
 
-// NUETHIX PRODUCT CATALOG (all from scoobyhealth.com):
-//   Thyro-Boost              scoobyhealth.com/products/thyro-boost
-//   Liposomal L-Carnitine    scoobyhealth.com/products/liposomal-l-carnitine
-//   Nu-Creatine              scoobyhealth.com/products/nu-creatine
-//   Nu-D3 + K2               scoobyhealth.com/products/nu-d3-k2-and-reishi
-//   Nu-Glutamine             scoobyhealth.com/products/nu-glutamine
-//   GDA-MAX Pro              scoobyhealth.com/products/gda-max-pro
-//   Ashwagandha KSM-66       scoobyhealth.com/products/ashwaganda-ksm-66
-//   Herbal Adrena+           scoobyhealth.com/products/herbal-adrena
-//   Prosorb+ Magnesium       scoobyhealth.com/products/prosorb-magnesium-flavored
-//   Fatty Acids Pro          scoobyhealth.com/products/fatty-acids-pro
-//   Medipure DS              scoobyhealth.com/products/medipure
-//   DHEA Capsules            scoobyhealth.com/products/dhea-capsules
-//   Estro-Cort               scoobyhealth.com/products/estro-cort
-//   Nu-Woman                 scoobyhealth.com/products/nu-woman
-//   Cort-Eaze                scoobyhealth.com/products/cort-eaze
-//   Bloat-Eaze Pro           scoobyhealth.com/products/bloat-eaze-pro
-//   Nu-Multi                 scoobyhealth.com/products/nu-multi
-//   Flora-Protect            scoobyhealth.com/products/flora-protect
-//   NU-LYTES                 scoobyhealth.com/products/essential-energy-bcaa-eaa-keto-salts-copy
+    const prompt = \`You are an expert supplement advisor for \${brand.appName}, a clinic specializing in HRT and GLP-1 weight-loss patients. Recommend 5-8 evidence-based supplements for:
+- Goal: \${goal}, Sex: \${sex}, Age: \${age}
+- Body Fat: \${bodyFatPercent}%, Activity Level: \${activityLevel}
 
-// ── POST /api/ai/scan-food ──
-//   Model: gpt-4o (vision)
-//   Body: { imageBase64: "data:image/jpeg;base64,..." }
-//   Lists ALL visible foods including sauces, oils, dressings, drinks, condiments
-//   Specific portions: oz, grams, cups, pieces
-//   Rule: protein*4 + carbs*4 + fat*9 ≈ calories
-//   Returns: { items: [{item, portion, calories, protein, carbs, fat}],
-//              totals: {calories, protein, carbs, fat},
-//              confidence: "low"|"medium"|"high", notes: "..." }
+CRITICAL RULE: NEVER recommend generic supplement brands. ALWAYS use \${brand.supplementBrandFull} products from the catalog below. Use the EXACT name, brand "\${brand.supplementBrand}", and URL listed for each product.
 
-// ── POST /api/ai/analyze-labs — SSE STREAM ──
-//   Model: gpt-4.1-mini with streaming
-//   Body max: 15,000 chars (server truncates)
-//   Emits "progress" event every 25 chunks to keep proxy alive
-//   Final: "result" event with full analysis
-//   Use EventSource or SSE client — NOT regular fetch/axios
-//   status values: "normal"|"low"|"high"|"critical_low"|"critical_high"
+\${brand.supplementCatalog}
+GOAL-BASED SELECTION RULES:
+- Fat loss / GLP-1 patients: MUST include Thyro-Boost (essential) + Liposomal L-Carnitine (essential) + GDA-MAX Pro (recommended)
+- Muscle building: MUST include Nu-Creatine (essential) + Nu-Glutamine (recommended) + GDA-MAX Pro (recommended)
+- Female HRT: MUST include Estro-Cort (essential) + Nu-Woman if 40+ (essential) + DHEA if 35+ (recommended)
+- Male HRT: MUST include DHEA Capsules (essential) + Nu-D3+K2 (essential)
+- All patients: Nu-D3+K2 and Prosorb+ Magnesium are strongly recommended foundations
+- High cortisol/stress: Add Ashwagandha KSM-66 + Cort-Eaze
+- Gut/bloating issues: Add Bloat-Eaze Pro + Flora-Protect
 
-// ── POST /api/ai/compare-photos ──
-//   Model: gpt-4o (vision)
-//   Reads progress photos from DB (needs 2+ photos, oldest at least 21 days before newest)
-//   Sends oldest photo as LEFT image, newest as RIGHT image to GPT-4o
-//   rating: "significant"|"moderate"|"minimal"|"none"|"regression"
-//   engineSignal: "improving"|"stalled"|"regressing"`,
+Return this exact JSON structure (no markdown, no extra text):
+{
+  "supplements": [
+    {
+      "name": "Thyro-Boost by NuEthix",
+      "dosage": "2 capsules/day",
+      "timing": "Morning with food",
+      "benefit": "Supports thyroid function to prevent metabolic slowdown during fat loss. Critical for GLP-1 patients to maintain metabolism.",
+      "priority": "essential",
+      "brand": "NuEthix",
+      "url": "https://www.scoobyhealth.com/products/thyro-boost"
+    }
+  ],
+  "notes": ["Actionable tip about stacking or timing", "Another practical tip"],
+  "disclaimer": "These are general recommendations. Always consult your healthcare provider before starting any supplement regimen."
+}
+Priority: "essential" | "recommended" | "optional". Return ONLY valid JSON.\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const recs = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(recs);
+  } catch (err: any) {
+    req.log?.error({ err }, "AI supplement generation failed");
+    return res.status(500).json({ error: "Failed to generate supplements" });
+  }
+});
+
+router.post("/ai/analyze-labs", async (req: Request, res: Response) => {
+  // SSE streaming — use EventSource on the client (NOT regular fetch/axios)
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  const send = (data: object) => res.write(\`data: \${JSON.stringify(data)}\\n\\n\`);
+
+  try {
+    const { labText, labType, goal, age, sex } = req.body;
+    const client = getOpenAIClient();
+    const truncatedText = typeof labText === "string" ? labText.slice(0, 15000) : labText;
+
+    const prompt = \`You are an expert medical lab analyzer. Analyze these \${labType} lab results for:
+- Patient: \${sex}, age \${age}, fitness goal: \${goal}
+- Lab text: \${truncatedText}
+
+Extract all lab markers and provide analysis. Be concise — one sentence per interpretation.
+Return JSON:
+{
+  "markers": [
+    {
+      "name": "Testosterone", "value": "650", "unit": "ng/dL",
+      "referenceRange": "300-1000 ng/dL", "status": "normal",
+      "interpretation": "Within optimal range for a male"
+    }
+  ],
+  "summary": "Overall health summary in 2-3 sentences",
+  "recommendations": ["recommendation1", "recommendation2"],
+  "urgentFlags": ["any critical values that need immediate attention"],
+  "disclaimer": "This analysis is for informational purposes only and not medical advice."
+}
+Status options: "normal", "low", "high", "critical_low", "critical_high"
+Return ONLY valid JSON.\`;
+
+    const stream = await client.chat.completions.create({
+      model: "gpt-4.1-mini",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+      max_tokens: 4000,
+      stream: true,
+    });
+
+    let fullContent = "";
+    let chunksSinceLastPing = 0;
+
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta?.content ?? "";
+      fullContent += delta;
+      chunksSinceLastPing++;
+      // Emit progress ping every 25 chunks to keep proxy connection alive
+      if (chunksSinceLastPing >= 25) {
+        send({ type: "progress" });
+        chunksSinceLastPing = 0;
+      }
+    }
+
+    const analysis = JSON.parse(fullContent || "{}");
+    send({ type: "result", data: analysis });
+    res.end();
+  } catch (err: any) {
+    req.log?.error({ err }, "AI lab analysis failed");
+    send({ type: "error", error: "Failed to analyze labs" });
+    res.end();
+  }
+});
+
+router.post("/ai/cardio", async (req: Request, res: Response) => {
+  try {
+    const { goal, sex, age, weightLbs, activityLevel, daysPerWeek, cardioType } = req.body;
+    const client = getOpenAIClient();
+    const type = (cardioType || "mixed").toLowerCase();
+
+    const typeGuidance: Record<string, string> = {
+      steps: \`This is a STEPS / NEAT-focused plan. Do NOT include Zone 2, HIIT, or structured cardio sessions.
+Focus entirely on:
+- A daily step goal (e.g. 8,000–12,000 steps) calibrated to their weight and goal
+- Post-meal 10–15 minute walks (especially after dinner) to aid glucose disposal
+- General movement habits: parking farther away, taking stairs, standing breaks every hour, walking calls
+- Each "session" in weeklyPlan should be a walk or movement habit, NOT a gym session
+- Set hiitProtocol to null since HIIT does not apply
+- Keep intensity "low" — conversational pace, no elevated heart rate targets\`,
+      hiit: \`This is a HIIT-focused plan. Emphasize high-intensity intervals.
+- Limit HIIT to 2–3 days/week max to allow recovery
+- Include active recovery / walk days between HIIT sessions
+- Provide a detailed hiitProtocol with work/rest intervals and exercises
+- Complement with step goal for daily NEAT\`,
+      zone2: \`This is a Zone 2 cardio plan. All sessions should be true Zone 2 (60–70% max HR, conversational pace, nasal breathing).
+- Steady state only: treadmill walks, cycling, elliptical, rowing
+- No HIIT. Set hiitProtocol to null.
+- Longer duration sessions (40–60 min) are better than short intense ones
+- Include a step goal for daily NEAT on top of sessions\`,
+      liss: \`This is a LISS (Low Intensity Steady State) plan.
+- Treadmill incline walks, bike, elliptical, swimming at easy pace
+- No HIIT. Set hiitProtocol to null.
+- 30–60 minute sessions at comfortable pace\`,
+      mixed: \`This is a MIXED HIIT + LISS plan. Alternate HIIT and LISS sessions.
+- HIIT sessions: 2x/week max — high-intensity intervals (sprints, bike, jump rope)
+- LISS sessions: steady low-intensity cardio (incline walk, bike, elliptical at easy pace)
+- Include a hiitProtocol with work/rest/rounds/exercises
+- Include a step goal for daily NEAT movement on top of sessions\`,
+    };
+
+    const guidance = typeGuidance[type] || typeGuidance.mixed;
+
+    const exampleSession = type === "hiit"
+      ? \`{ "day": "Tuesday", "type": "HIIT Sprint Intervals", "duration": "25 minutes", "intensity": "90-100% max HR during work", "description": "Treadmill sprint intervals: 30s all-out, 90s walk recovery", "caloriesBurned": 280 }\`
+      : type === "zone2"
+      ? \`{ "day": "Monday", "type": "Zone 2 Bike", "duration": "45 minutes", "intensity": "60-70% max HR, conversational pace", "description": "Stationary bike at easy pace, able to hold full conversation", "caloriesBurned": 260 }\`
+      : type === "liss"
+      ? \`{ "day": "Monday", "type": "Incline Treadmill Walk", "duration": "40 minutes", "intensity": "Low — comfortable, relaxed pace", "description": "Treadmill at 10% incline, 3.0 mph, steady state", "caloriesBurned": 220 }\`
+      : type === "steps"
+      ? \`{ "day": "Every day", "type": "Post-dinner walk", "duration": "15 minutes", "intensity": "Easy, conversational pace", "description": "Short walk after dinner to lower blood sugar and hit daily step goal", "caloriesBurned": 65 }\`
+      : \`{ "day": "Monday", "type": "Zone 2 Run", "duration": "35 minutes", "intensity": "65-75% max HR", "description": "Easy outdoor jog or treadmill at conversational pace", "caloriesBurned": 300 }\`;
+
+    const hiitExample = (type === "hiit" || type === "mixed")
+      ? \`"hiitProtocol": { "work": "30 seconds", "rest": "90 seconds", "rounds": 8, "exercises": ["Sprint", "Bike sprint", "Jump rope"] }\`
+      : \`"hiitProtocol": null\`;
+
+    const prompt = \`You are a fitness coach. Generate a cardio plan for this member:
+- Goal: \${goal} | Sex: \${sex} | Age: \${age} | Weight: \${weightLbs}lbs
+- Activity level: \${activityLevel} | Days/week: \${daysPerWeek}
+- Cardio modality: \${type.toUpperCase()}
+
+=== STRICT RULES FOR \${type.toUpperCase()} MODE ===
+\${guidance}
+=== END RULES ===
+
+Output ONLY a JSON object with this shape (no markdown, no explanation):
+{
+  "weeklyPlan": [ \${exampleSession} ],
+  "stepGoal": \${type === "steps" ? 10000 : type === "hiit" ? 8000 : 9000},
+  "weeklyCardioMinutes": 150,
+  "estimatedWeeklyCaloriesBurned": 900,
+  \${hiitExample},
+  "tips": ["specific tip 1", "specific tip 2", "specific tip 3"],
+  "notes": "Why this plan fits this specific member"
+}
+
+CRITICAL: The weeklyPlan sessions MUST match the \${type.toUpperCase()} modality exactly.\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-5.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    });
+
+    const plan = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(plan);
+  } catch (err: any) {
+    req.log?.error({ err }, "AI cardio generation failed");
+    return res.status(500).json({ error: "Failed to generate cardio plan" });
+  }
+});
+
+router.post("/ai/compare-photos", async (req: Request, res: Response) => {
+  try {
+    const { userId, goal } = req.body as { userId: string; goal: string };
+    if (!userId) return res.status(400).json({ error: "userId required" });
+
+    const { progressPhotosTable } = await import("@workspace/db");
+    const { eq } = await import("drizzle-orm");
+    const photos = await db.select().from(progressPhotosTable).where(eq(progressPhotosTable.userId, userId));
+
+    if (photos.length < 2) return res.json({ eligible: false, reason: "not_enough_photos" });
+
+    const sorted = [...photos].sort((a, b) =>
+      new Date(b.date as string).getTime() - new Date(a.date as string).getTime()
+    );
+
+    const newest = sorted[0];
+    const minOldDate = new Date(newest.date as string);
+    minOldDate.setDate(minOldDate.getDate() - 21);
+
+    const older = sorted.find(p => new Date(p.date as string) <= minOldDate);
+    if (!older) return res.json({ eligible: false, reason: "too_soon", minWeeks: 3 });
+
+    const daysApart = Math.round(
+      (new Date(newest.date as string).getTime() - new Date(older.date as string).getTime()) / (1000 * 60 * 60 * 24)
+    );
+
+    const goalMap: Record<string, string> = {
+      lose_fat: "lose body fat while preserving muscle",
+      build_muscle: "build muscle mass and strength",
+      maintain: "maintain current physique and fitness",
+      recomp: "body recomposition — lose fat and gain muscle simultaneously",
+    };
+    const goalDesc = goalMap[goal] ?? "improve overall health";
+
+    const client = getOpenAIClient();
+    const response = await client.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: \`You are a professional physique coach reviewing client progress photos taken \${daysApart} days apart.
+Patient goal: \${goalDesc}.
+The LEFT image is the OLDER photo (baseline). The RIGHT image is the NEWER photo (most recent).
+
+Evaluate these areas clinically and objectively:
+1. Overall body composition trend
+2. Midsection / waist / belly fat
+3. Muscle fullness and definition
+4. Upper body (shoulders, chest, arms)
+5. Lower body (legs, glutes)
+
+Be honest. Subtle improvements count. Small regressions should be noted.
+
+Return ONLY valid JSON:
+{
+  "rating": "significant|moderate|minimal|none|regression",
+  "daysApart": \${daysApart},
+  "areasImproved": ["e.g. midsection", "shoulder definition"],
+  "areasUnchanged": ["e.g. lower body"],
+  "coachNote": "2-3 sentence professional assessment written directly to the patient",
+  "engineSignal": "improving|stalled|regressing"
+}\`,
+            },
+            { type: "image_url", image_url: { url: older.photoUri as string, detail: "low" } },
+            { type: "image_url", image_url: { url: newest.photoUri as string, detail: "low" } },
+          ],
+        },
+      ],
+      max_tokens: 400,
+    });
+
+    const parsed = JSON.parse(response.choices[0].message.content ?? "{}");
+    return res.json({ eligible: true, daysApart, ...parsed });
+  } catch (err: any) {
+    req.log?.error({ err }, "Photo comparison failed");
+    return res.status(500).json({ error: "Photo comparison failed" });
+  }
+});
+
+router.post("/ai/rebalance-meals", async (req: Request, res: Response) => {
+  try {
+    const { dailyTargets, lockedMeals, mealsToRebalance, profile } = req.body;
+    if (!dailyTargets || !mealsToRebalance?.length) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    const client = getOpenAIClient();
+    const lockedSum = (lockedMeals || []).reduce(
+      (acc: any, m: any) => ({
+        calories: acc.calories + (m.calories || 0),
+        protein:  acc.protein  + (m.protein  || 0),
+        carbs:    acc.carbs    + (m.carbs    || 0),
+        fat:      acc.fat      + (m.fat      || 0),
+      }),
+      { calories: 0, protein: 0, carbs: 0, fat: 0 }
+    );
+
+    const remaining = {
+      calories: Math.max(0, dailyTargets.calories - lockedSum.calories),
+      protein:  Math.max(0, dailyTargets.protein  - lockedSum.protein),
+      carbs:    Math.max(0, dailyTargets.carbs    - lockedSum.carbs),
+      fat:      Math.max(0, dailyTargets.fat      - lockedSum.fat),
+    };
+
+    const lockedSummary = (lockedMeals || []).map((m: any) =>
+      \`- \${m.name}: \${m.calories} kcal (\${m.protein}g P / \${m.carbs}g C / \${m.fat}g F)\`
+    ).join("\\n");
+
+    const mealsSummary = mealsToRebalance.map((m: any, i: number) =>
+      \`Meal \${i + 1} — \${m.name} (\${m.time}): currently \${m.calories} kcal\\n  Foods: \${
+        (m.foods || []).map((f: any) => \`\${f.item} (\${f.portion})\`).join(", ") || "TBD"
+      }\`
+    ).join("\\n");
+
+    const prompt = \`You are a nutrition coach rebalancing a patient's remaining meals for the day.
+
+DAILY TARGETS: \${dailyTargets.calories} kcal | \${dailyTargets.protein}g protein | \${dailyTargets.carbs}g carbs | \${dailyTargets.fat}g fat
+
+ALREADY CONSUMED today:
+\${lockedSummary || "None yet"}
+→ Consumed so far: \${lockedSum.calories} kcal | \${lockedSum.protein}g P | \${lockedSum.carbs}g C | \${lockedSum.fat}g F
+
+REMAINING BUDGET: \${remaining.calories} kcal | \${remaining.protein}g P | \${remaining.carbs}g C | \${remaining.fat}g F
+
+MEALS TO REBALANCE (\${mealsToRebalance.length} meals must share the remaining budget):
+\${mealsSummary}
+
+Patient profile: \${profile?.sex || "unknown"}, \${profile?.weightLbs || "?"}lbs, goal: \${profile?.goal || "general health"}
+
+Rebalance each meal so that together they hit exactly the remaining budget. Keep each meal's name and time slot.
+
+Return ONLY this JSON, no markdown:
+{
+  "meals": [
+    {
+      "name": "meal name", "time": "original time",
+      "calories": 0, "protein": 0, "carbs": 0, "fat": 0,
+      "foods": [ { "item": "food name", "portion": "amount", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 } ],
+      "microbiomeTip": "brief tip or null"
+    }
+  ],
+  "adjustmentNote": "one sentence explaining the key change made"
+}\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-4.1",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+      max_tokens: 1200,
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(result);
+  } catch (err: any) {
+    req.log?.error({ err }, "Meal rebalance failed");
+    return res.status(500).json({ error: "Failed to rebalance meals" });
+  }
+});
+
+router.post("/ai/scan-food", async (req: Request, res: Response) => {
+  try {
+    const { imageBase64 } = req.body;
+    if (!imageBase64) return res.status(400).json({ error: "Image required" });
+
+    const client = getOpenAIClient();
+
+    const prompt = \`You are a precise nutrition expert analyzing a photo of food or a meal. Identify every food item visible and estimate realistic portion sizes and macronutrients.
+
+Return ONLY this JSON, no markdown:
+{
+  "items": [
+    { "item": "food name", "portion": "estimated portion e.g. 6 oz / 170g", "calories": 0, "protein": 0, "carbs": 0, "fat": 0 }
+  ],
+  "totals": { "calories": 0, "protein": 0, "carbs": 0, "fat": 0 },
+  "confidence": "low|medium|high",
+  "notes": "1 sentence about estimation accuracy or anything notable"
+}
+
+Rules:
+- List ALL visible foods including sauces, oils, dressings, drinks, condiments
+- Be specific about portions (oz, grams, cups, pieces, slices)
+- protein*4 + carbs*4 + fat*9 must approximately equal calories
+- confidence is "high" if food is clearly visible, "medium" if partially obscured, "low" if very hard to identify\`;
+
+    const response = await client.chat.completions.create({
+      model: "gpt-4o",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: imageBase64, detail: "high" } },
+        ],
+      }],
+      response_format: { type: "json_object" },
+      max_tokens: 900,
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return res.json(result);
+  } catch (err: any) {
+    req.log?.error({ err }, "Food scan failed");
+    return res.status(500).json({ error: "Failed to analyze food photo" });
+  }
+});
+
+export default router;`,
   },
   {
     id: "cJ",
-    title: "Code J — Nutrition Screen (full logic)",
-    desc: "Setup card, diet style picker, shakes toggle, calorie override banner, daily progress bars, scan plate, meal cards, swap dialog, refresh, rebuild panel",
-    content: `// SOURCE: artifacts/web-app/src/pages/Nutrition.tsx (~1332 lines)
+    title: "Code J — Nutrition Screen (FULL SOURCE)",
+    desc: "Full Nutrition.tsx — all 1331 lines: guessCategory, SwapSlot, eaten tracking, scan plate, rebuild panel, meal cards, swap dialog",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Nutrition.tsx (1331 lines)
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import brand from "@/brand.config";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useGenerateNutrition, useRefreshDailyMeals } from "@workspace/api-client-react";
+import { Utensils, RefreshCw, Loader2, ChevronDown, ChevronUp, Leaf, FlaskConical, RefreshCcw, Camera, CheckCircle2, AlertCircle, X, Scale, Settings } from "lucide-react";
+import { useRef } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
 
-// ══════════════════════════════════════════════════════
-// PART 1 — EMPTY STATE (nutritionPlan === null)
-// ══════════════════════════════════════════════════════
+interface PlanConfig {
+  mealsPerDay: string;
+  includeShakes: boolean;
+  shakesPerDay: string;
+  scoopsPerShake: string;
+  dietStyle: string;
+}
 
-// Title: "Nutrition" / subtitle: "AI-powered meal plan built for your macros"
-// Single setup card with these fields in order:
+const DIET_STYLE_OPTIONS = [
+  { value: "balanced",    label: "Balanced",     desc: "Variety of proteins, carbs & fats" },
+  { value: "low_carb",    label: "Low Carb",      desc: "≤100g carbs · fat fills rest" },
+  { value: "low_fat",     label: "Low Fat",       desc: "≤18% calories from fat" },
+  { value: "ketogenic",   label: "Ketogenic",     desc: "~5% carbs · 70% fat" },
+  { value: "plant_based", label: "Plant-Based",   desc: "No meat, dairy, or eggs" },
+];
 
-// 1. MEALS PER DAY (Select):  3 | 4 | 5  (default "3")
+const DIET_STYLE_BADGES: Record<string, { bg: string; text: string }> = {
+  balanced:    { bg: "bg-emerald-100", text: "text-emerald-700" },
+  low_carb:    { bg: "bg-amber-100",   text: "text-amber-700"   },
+  low_fat:     { bg: "bg-blue-100",    text: "text-blue-700"    },
+  ketogenic:   { bg: "bg-purple-100",  text: "text-purple-700"  },
+  plant_based: { bg: "bg-green-100",   text: "text-green-700"   },
+};
 
-// 2. DIET STYLE (custom radio buttons — NOT a <select>):
-//    Each option is a full-width tappable row with:
-//      label (bold) + description (muted, same line)
-//      Selected state: teal border + teal bg + colored checkmark badge
-//    Options:
-//      balanced    "Balanced"     "Variety of proteins, carbs & fats"
-//      low_carb    "Low Carb"     "≤100g carbs · fat fills rest"
-//      low_fat     "Low Fat"      "≤18% calories from fat"
-//      ketogenic   "Ketogenic"    "~5% carbs · 70% fat"
-//      plant_based "Plant-Based"  "No meat, dairy, or eggs"
-//    Badge colors: emerald | amber | blue | purple | green
+const SCOOP_MACROS: Record<string, { cal: number; protein: number; carbs: number; fat: number; label: string }> = {
+  "1":   { cal: 120, protein: 25,  carbs: 2, fat: 2, label: "1 scoop"   },
+  "1.5": { cal: 180, protein: 38,  carbs: 3, fat: 3, label: "1½ scoops" },
+  "2":   { cal: 240, protein: 50,  carbs: 4, fat: 4, label: "2 scoops"  },
+};
 
-// 3. INCLUDE PROTEIN SHAKES (Toggle switch):
-//    Label: "Include Protein Shakes" + subtitle: "NuEthix ISO Perfect Protein"
-//    If ON, shows two extra sub-fields:
-//      a) Shakes Per Day (Select):
-//           "1" → "1 Shake — replaces protein in 1 meal"
-//           "2" → "2 Shakes — replaces protein in 2 meals"
-//      b) Scoops Per Shake (Select) — auto-suggested based on profile:
-//           female → "1"  |  male ≥200lbs or build_muscle → "2"  |  male ≥165lbs → "1.5"  |  else "1"
-//           Options: "1 Scoop — 120 cal · 25g protein"
-//                    "1½ Scoops — 180 cal · 38g protein"
-//                    "2 Scoops — 240 cal · 50g protein"
-//           Shows "Suggested for you" badge when selected scoop = suggestedScoops
+function suggestScoops(sex: string, weightLbs: number, goal: string): string {
+  if (sex === "female") return "1";
+  if (goal === "build_muscle" || weightLbs >= 200) return "2";
+  if (weightLbs >= 165) return "1.5";
+  return "1";
+}
 
-// 4. CALORIE OVERRIDE AMBER BOX (only if nutritionPlan.calorieOverride===true):
-//    "Check-In Adjustment Active" warning
-//    Shows adjusted calorie target
-//    "Reset to original calories (X kcal)" underline link → handleResetOverride()
-//      handleResetOverride: removes calorieOverride flag, recalcs plan.calories = tdee + deficit
+const VEGGIE_KEYWORDS = [
+  "broccoli","spinach","kale","asparagus","zucchini","cauliflower","peppers","bell pepper",
+  "cucumber","tomato","lettuce","arugula","bok choy","cabbage","green beans","edamame",
+  "celery","mushroom","carrot","beet","artichoke","brussels","squash","eggplant",
+  "snap peas","radish","leek","chard","collard","mixed greens","mixed veg",
+  "courgette","pak choi","watercress","endive","chicory","turnip","parsnip",
+];
 
-// 5. GENERATE BUTTON (full-width, tall):
-//    Normal: "Generate My Plan"
-//    If calorieOverride: "Rebuild at X kcal"  (with RefreshCw icon)
-//    Loading: "Building your plan…" + spinner
+const FRUIT_KEYWORDS = [
+  "apple","banana","berry","berries","strawberry","blueberry","raspberry","blackberry",
+  "mango","pineapple","grape","orange","lemon","lime","watermelon","cantaloupe",
+  "peach","plum","cherry","kiwi","papaya","fig","date","melon","pear","apricot",
+  "grapefruit","pomegranate","tangerine","mandarin","passion fruit","guava","dragonfruit",
+];
 
-// 6. CUSTOM MACROS LINK (only if profile.customCalories):
-//    "Using custom macros · Edit" ghost button → /custom-macros
+const SPICE_KEYWORDS = [
+  "cinnamon","turmeric","ginger","cumin","paprika","oregano","basil","thyme",
+  "rosemary","cayenne","cardamom","cloves","nutmeg","saffron","vanilla",
+  "bay leaf","dill","mint","parsley","cilantro","coriander","allspice","sage",
+  "tarragon","marjoram","black pepper","chili flake","curry powder","garam masala",
+  "five spice","za'atar","sumac","fenugreek","mustard seed","star anise","fennel seed",
+  "onion powder","garlic powder","smoked paprika","chipotle","harissa",
+];
 
+// Oils, nuts, seeds, and butters — always fat regardless of portion size / calories
+const FAT_KEYWORDS = [
+  "olive oil","extra virgin olive oil","coconut oil","mct oil","avocado oil",
+  "sesame oil","flaxseed oil","walnut oil","canola oil","vegetable oil","ghee",
+  "butter","heavy cream",
+  "almond","almonds","walnut","walnuts","cashew","cashews","pecan","pecans",
+  "macadamia","pistachio","pistachios","hazelnut","hazelnuts","peanut","peanuts",
+  "brazil nut","brazil nuts","pine nut","pine nuts",
+  "pumpkin seed","sunflower seed","chia seed","hemp seed","flaxseed","sesame seed",
+  "pumpkin seeds","sunflower seeds","chia seeds","hemp seeds","flaxseeds","sesame seeds",
+  "peanut butter","almond butter","cashew butter","tahini","sunflower butter",
+  "avocado","dark chocolate","full-fat","whole milk","cheese","cream cheese","egg yolk",
+];
 
-// ══════════════════════════════════════════════════════
-// PART 2 — PLAN VIEW (nutritionPlan && dailyMealPlan exist)
-// ══════════════════════════════════════════════════════
+type FoodCategory = "protein" | "carb" | "fat" | "veggie" | "fruit" | "spice";
 
-// HEADER ROW:
-//   Left: Title "Today's Fuel"
-//         Subtitle: "TDEE: X kcal • Deficit: Y kcal"
-//   Right: Two icon buttons:
-//     ⚙ Settings → toggles showRebuildPanel
-//     ↺ Refresh  → handleRefreshMeals() (spinner when isRefreshing)
+/** Infer a food's macro role from name keywords first, then nutrient ratios. */
+function guessCategory(food: any): FoodCategory {
+  const name = (food.item ?? "").toLowerCase();
+  if (SPICE_KEYWORDS.some(k => name.includes(k))) return "spice";
+  if (FAT_KEYWORDS.some(k => name.includes(k))) return "fat";
+  if (FRUIT_KEYWORDS.some(k => name.includes(k))) return "fruit";
+  if (VEGGIE_KEYWORDS.some(v => name.includes(v))) return "veggie";
+  const { protein = 0, carbs = 0, fat = 0, calories = 0 } = food;
+  if (calories < 40) return "veggie";
+  const pCal = protein * 4;
+  const cCal = carbs * 4;
+  const fCal = fat * 9;
+  const total = pCal + cCal + fCal || 1;
+  const pPct = pCal / total;
+  const cPct = cCal / total;
+  const fPct = fCal / total;
+  if (pPct >= 0.35) return "protein";
+  if (cPct >= 0.45) return "carb";
+  if (fPct >= 0.40) return "fat";
+  if (pPct > cPct && pPct > fPct) return "protein";
+  if (cPct >= fPct) return "carb";
+  return "fat";
+}
 
-// ── REBUILD PANEL (showRebuildPanel=true) ──
-// Inline collapsible card with teal border:
-//   Same setup fields as empty state (meals/day, diet style, shakes)
-//   "Using custom macros · Edit" link if profile.customCalories
-//   "Rebuild My Plan" button (or "Rebuild at X kcal" if calorieOverride)
-//   X close button top right
+interface ParsedIngredients {
+  protein: string; carb: string; fat: string;
+  veggies: string[]; fruits: string[]; spices: string[];
+}
 
-// ── AMBER OVERRIDE BANNER (also shown in plan view) ──
-// Same "Check-In Adjustment Active" box
-// "Rebuild at X kcal" primary button (full width)
-// "Reset to original calories" underline link below button
+function parseMealIngredients(foods: any[]): ParsedIngredients {
+  const result: ParsedIngredients = { protein: "", carb: "", fat: "", veggies: [], fruits: [], spices: [] };
+  for (const f of foods) {
+    const name = typeof f === "string" ? f : (f.item ?? "");
+    const cat = guessCategory(typeof f === "string" ? { item: f, calories: 100 } : f);
+    if      (cat === "protein" && !result.protein) result.protein = name;
+    else if (cat === "carb"    && !result.carb)    result.carb    = name;
+    else if (cat === "fat"     && !result.fat)     result.fat     = name;
+    else if (cat === "veggie")  result.veggies.push(name);
+    else if (cat === "fruit")   result.fruits.push(name);
+    else if (cat === "spice")   result.spices.push(name);
+  }
+  // Always show at least 2 veggie slots
+  while (result.veggies.length < 2) result.veggies.push("");
+  return result;
+}
 
-// ── DAILY PROGRESS CARD ──
-// Header: "Daily Progress" (tiny caps) + diet style badge (if not balanced)
-// 4 progress bars — each shows: "actual / target unit" + colored fill bar
-//   Calories  actual = sum of eatenMeals calories   color: bg-primary (teal)
-//   Protein   actual = sum of eatenMeals protein    color: bg-blue-500
-//   Carbs     actual = sum of eatenMeals carbs      color: bg-amber-400
-//   Fat       actual = sum of eatenMeals fat         color: bg-rose-400
-// Fill % = min(100, actual/target * 100)
-// If no meals eaten yet: hint "Tap ✓ Eaten on each meal as you finish it"
+const REMOVED = "__REMOVED__";
 
-// ── SCAN YOUR PLATE BUTTON ──
-// Full-width dashed teal border button: "📷 Scan Your Plate"
-// Uses file input with capture="environment" (rear camera on mobile)
-// While scanning: spinner + "Analyzing your plate…"
-// handleScanPhoto:
-//   Reads file → base64 DataURL
-//   Shows preview image immediately while scanning
-//   POST /api/ai/scan-food { imageBase64: dataUrl }
-//   Response: { items: [{ item, portion, calories, protein, carbs, fat }], totals: {...} }
+interface RegenerateState {
+  mealIndex: number;
+  mealName: string;
+  mealTime: string;
+  targetCalories: number;
+  targetProtein: number;
+  targetCarbs: number;
+  targetFat: number;
+}
 
-// ── SCAN RESULT CARD (appears below scan button after scan) ──
-// Left: thumbnail of scanned photo (64×64)
-// Right: scrollable list of detected foods with cal/P/C/F per item
-// Bottom section: "Replace a meal with this scan:"
-//   Meal picker dropdown (lists all meal names)
-//   "Sub It" button → handleReplaceMeal():
-//     Replaces chosen meal with scanned food data (marks isScanned: true)
-//     Then POST /api/ai/rebalance-meals {
-//       dailyTargets, lockedMeals: [scannedMeal],
-//       mealsToRebalance: remaining meals, profile }
-//     Updates remaining meals (marks isRebalanced: true)
-//     If last meal: end-of-day toast showing cal diff vs target
-// X button dismisses scan result
+function SwapSlot({
+  label, value, originalValue, onChange, onRemove, onUndo,
+}: {
+  label: string; value: string; originalValue: string;
+  onChange: (v: string) => void; onRemove: () => void; onUndo: () => void;
+}) {
+  if (value === REMOVED) {
+    return (
+      <div className="flex items-center justify-between bg-muted/50 border border-dashed border-muted-foreground/30 rounded-lg px-3 py-2.5">
+        <span className="text-sm text-muted-foreground">
+          <span className="font-medium">{label}</span>
+          {originalValue && <> — <span className="line-through opacity-60">{originalValue}</span></>}
+          <span className="ml-1 text-rose-500 font-medium">removed</span>
+        </span>
+        <button type="button" onClick={onUndo} className="text-xs text-primary font-semibold hover:underline ml-3 shrink-0">Undo</button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label className="text-sm font-semibold">{label}</Label>
+        <div className="flex gap-3 items-center">
+          {value && (
+            <button type="button" onClick={() => onChange("")} className="text-[11px] text-muted-foreground hover:text-foreground underline transition-colors">
+              Clear (AI picks)
+            </button>
+          )}
+          {originalValue && (
+            <button type="button" onClick={onRemove} className="text-[11px] text-rose-500 hover:text-rose-700 font-semibold transition-colors">
+              × Remove
+            </button>
+          )}
+        </div>
+      </div>
+      <Input
+        placeholder="Leave blank — AI will choose…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 text-sm"
+      />
+    </div>
+  );
+}
 
-// ── ISO SHAKE BANNER (if any meal has isShake:true) ──
-// Purple-tinted banner: "NuEthix ISO Perfect Protein included · 120 cal · 25g protein"
-// "No Shakes" button → handleSwapToFoodProtein() → runGenerate({...cfg, includeShakes:false})
+export default function Nutrition() {
+  const { state, setNutritionPlan, setDailyMealPlan } = useAppContext();
+  const { profile, nutritionPlan, dailyMealPlan, userId } = state;
+  const generateNutrition = useGenerateNutrition();
+  const refreshMeals = useRefreshDailyMeals();
+  const { toast } = useToast();
 
-// ── MEAL CARDS LIST ──
-// Each card — COLLAPSED STATE:
-//   Left: numbered circle (or green ✓ if eaten) + meal name + time + calories
-//   Meal name gets line-through + muted when eaten
-//   Badges on name row:
-//     [ISO] violet — if meal.isShake
-//     [Scanned] cyan — if meal.isScanned
-//     [Rebalanced] amber — if meal.isRebalanced
-//   Right: "Mark Eaten" / "✓ Eaten" toggle button + chevron
-//     Eaten state: green bg, green text, green border
-//     "Mark Eaten" stored in localStorage @av/eatenMeals_YYYY-MM-DD
-//     Key resets each new day (date string changes)
-//   Tap anywhere on header row → expand/collapse
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [expandedMeal, setExpandedMeal] = useState<string | null>(null);
 
-// Each card — EXPANDED STATE (bg-gray-50):
-//   Macro pill row: "P: Xg  C: Xg  F: Xg" in white pill
-//   Two-column header: "Food" | "Weight of Food"
-//   Food list: item name (bold) | portion (muted)
-//   microbiomeTip: green leaf icon + tip text (green-tinted box)
-//   "↺ Swap Ingredients" dashed outline button (hidden for shake meals)
-//     → opens regenTarget dialog for this meal
+  const [mealsPerDay, setMealsPerDay] = useState("3");
+  const [includeShakes, setIncludeShakes] = useState(false);
+  const [shakesPerDay, setShakesPerDay] = useState("1");
+  const [scoopsPerShake, setScoopsPerShake] = useState(() =>
+    profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1"
+  );
+  const [dietStyle, setDietStyle] = useState("balanced");
+  const [activePlanConfig, setActivePlanConfig] = useState<PlanConfig | null>(null);
+  const [showRebuildPanel, setShowRebuildPanel] = useState(false);
 
-// ── SWAP INGREDIENTS DIALOG ──
-// Triggered: tap "Swap Ingredients" button on expanded meal
-// Pre-fills slots by parsing meal.foods with guessCategory():
-//   Protein slot: first food categorized as "protein"
-//   Carbs slot:   first food categorized as "carb"
-//   Fats slot:    first food categorized as "fat"
-//   Veggie slots: all "veggie" foods (min 2 slots shown)
-//   Fruit slots:  all "fruit" foods (shown if any)
-//   Spice slots:  all "spice" foods (shown if any)
-// Info box: "Pre-filled with what's in this meal. Edit to swap, clear to let AI pick, or × Remove to exclude."
-// Macro targets shown: "Same macros: X kcal  Xg P  Xg C  Xg F"
-// Each SwapSlot:
-//   Text input (blank = "AI will choose")
-//   "Clear (AI picks)" link clears to ""
-//   "× Remove" link marks as REMOVED → removed summary pill appears
-//   "Undo" button on removed slots
-// Removed items pill: "Removed: item1, item2 — Remaining foods will increase in portion"
-// Footer: "Cancel" + "Rebuild Meal" buttons
-// handleRegenerate → POST /api/ai/nutrition/regenerate-meal {
-//   mealName, mealTime, targetCalories, targetProtein, targetCarbs, targetFat,
-//   preferredProtein, preferredCarbs, preferredFats,
-//   preferredVegetables[], preferredFruits[], preferredSpices[],
-//   removedItems[], goal }
-// Replaces only that meal in dailyMealPlan.meals[index]
-// Toast: "Meal name rebuilt — Built around protein choice"
+  // Meal eaten tracking — resets each new day
+  const todayKey = new Date().toISOString().split("T")[0];
+  const [eatenMeals, setEatenMeals] = useState<Set<number>>(() => {
+    try {
+      const stored = localStorage.getItem(\`@av/eatenMeals_\${todayKey}\`);
+      return stored ? new Set(JSON.parse(stored)) : new Set<number>();
+    } catch { return new Set<number>(); }
+  });
 
-// handleRefreshMeals():
-//   POST /api/ai/nutrition/refresh-meals {
-//     calories, protein, carbs, fat, goal, age, sex, mealsPerDay,
-//     avoidFoods: first 15 food names from current dailyMealPlan (variety) }
-//   Replaces all meals but keeps same macro totals
+  const toggleEaten = (index: number) => {
+    setEatenMeals(prev => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index); else next.add(index);
+      localStorage.setItem(\`@av/eatenMeals_\${todayKey}\`, JSON.stringify([...next]));
+      return next;
+    });
+  };
 
-// "Recalculate Plan" button at bottom:
-//   setNutritionPlan(null) + setDailyMealPlan(null) + setActivePlanConfig(null)
-//   Returns to empty/setup state
+  const suggestedScoops = profile ? suggestScoops(profile.sex, profile.weightLbs, profile.goal) : "1";
 
-// ══════════════════════════════════════════════════════
-// NUTRITION PLAN DATA SHAPE (from API)
-// ══════════════════════════════════════════════════════
-// nutritionPlan: {
-//   calories, protein, carbs, fat,   ← daily targets
-//   tdee, deficit,                    ← used for subtitle + reset
-//   calorieOverride?: true,           ← set by check-in engine
-//   meals: [...]                      ← same as dailyMealPlan.meals
-// }
-// dailyMealPlan: {
-//   calories (or totalCalories), protein (or totalProtein),
-//   carbs (or totalCarbs), fat (or totalFat),
-//   meals: [{
-//     name, time, calories, protein, carbs, fat,
-//     foods: [{ item: string, portion: string, calories, protein, carbs, fat }],
-//     microbiomeTip?: string,
-//     isShake?: boolean,
-//     isScanned?: boolean,
-//     isRebalanced?: boolean
-//   }]
-// }`,
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const [isScanning, setIsScanning] = useState(false);
+  const [isRebalancing, setIsRebalancing] = useState(false);
+  const [scanResult, setScanResult] = useState<any | null>(null);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string>("");
+  const [replaceMealIndex, setReplaceMealIndex] = useState<string>("");
+
+  const handleScanPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = ev.target?.result as string;
+      setScanPreviewUrl(dataUrl);
+      setScanResult(null);
+      setReplaceMealIndex("");
+      setIsScanning(true);
+      try {
+        const res = await fetch("/api/ai/scan-food", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ imageBase64: dataUrl }),
+        });
+        if (!res.ok) throw new Error("Scan failed");
+        const data = await res.json();
+        setScanResult(data);
+      } catch {
+        toast({ title: "Couldn't analyze photo", description: "Try a clearer photo with good lighting.", variant: "destructive" });
+        setScanPreviewUrl("");
+      } finally {
+        setIsScanning(false);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleReplaceMeal = async () => {
+    if (!scanResult || replaceMealIndex === "" || !dailyMealPlan) return;
+    const idx = parseInt(replaceMealIndex);
+    const original = dailyMealPlan.meals[idx];
+
+    const scannedMeal = {
+      ...original,
+      calories: scanResult.totals.calories,
+      protein: scanResult.totals.protein,
+      carbs: scanResult.totals.carbs,
+      fat: scanResult.totals.fat,
+      foods: scanResult.items.map((item: any) => ({
+        item: item.item, portion: item.portion,
+        calories: item.calories, protein: item.protein, carbs: item.carbs, fat: item.fat,
+      })),
+      microbiomeTip: "Scanned meal — macros are AI-estimated from your photo.",
+      isScanned: true,
+    };
+
+    const updatedMeals = [...dailyMealPlan.meals];
+    updatedMeals[idx] = scannedMeal;
+    setDailyMealPlan({ ...dailyMealPlan, meals: updatedMeals });
+    setScanResult(null);
+    setScanPreviewUrl("");
+
+    const remainingIndices = updatedMeals.map((_, i) => i).filter(i => i !== idx);
+    if (remainingIndices.length === 0) {
+      // Last meal — end-of-day summary toast
+      const dayTotals = updatedMeals.reduce(
+        (acc, m) => ({ calories: acc.calories + (m.calories || 0), protein: acc.protein + (m.protein || 0), carbs: acc.carbs + (m.carbs || 0), fat: acc.fat + (m.fat || 0) }),
+        { calories: 0, protein: 0, carbs: 0, fat: 0 }
+      );
+      const targets = {
+        calories: dailyMealPlan.calories ?? dailyMealPlan.totalCalories ?? 2000,
+        protein: dailyMealPlan.protein ?? dailyMealPlan.totalProtein ?? 150,
+      };
+      const calDiff = dayTotals.calories - targets.calories;
+      const protDiff = dayTotals.protein - targets.protein;
+      const calLabel = calDiff > 0 ? \`+\${calDiff} kcal over\` : \`\${Math.abs(calDiff)} kcal under\`;
+      const protLabel = protDiff > 0 ? \`+\${protDiff}g protein over\` : \`\${Math.abs(protDiff)}g protein under\`;
+      const isOver = calDiff > 50;
+      const isUnder = calDiff < -50;
+      toast({
+        title: isOver
+          ? \`Day complete — \${calLabel} target\`
+          : isUnder
+          ? \`Day complete — \${calLabel} target\`
+          : "Day complete — right on target!",
+        description: isOver
+          ? \`You finished \${calLabel} and \${protLabel}. Balance it out tomorrow.\`
+          : isUnder
+          ? \`You finished \${calLabel} and \${protLabel}. Consider a small snack if you're hungry.\`
+          : \`Great day — calories and protein landed right where they needed to be.\`,
+      });
+      return;
+    }
+
+    setIsRebalancing(true);
+    try {
+      const dailyTargets = {
+        calories: dailyMealPlan.calories ?? dailyMealPlan.totalCalories ?? nutritionPlan?.targetCalories ?? 2000,
+        protein: dailyMealPlan.protein ?? dailyMealPlan.totalProtein ?? nutritionPlan?.targetProtein ?? 150,
+        carbs: dailyMealPlan.carbs ?? dailyMealPlan.totalCarbs ?? nutritionPlan?.targetCarbs ?? 200,
+        fat: dailyMealPlan.fat ?? dailyMealPlan.totalFat ?? nutritionPlan?.targetFat ?? 70,
+      };
+      const res = await fetch("/api/ai/rebalance-meals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ dailyTargets, lockedMeals: [scannedMeal], mealsToRebalance: remainingIndices.map(i => updatedMeals[i]), profile }),
+      });
+      if (!res.ok) throw new Error("Rebalance failed");
+      const data = await res.json();
+      if (data.meals?.length === remainingIndices.length) {
+        const rebalanced = [...updatedMeals];
+        remainingIndices.forEach((mealIdx, i) => {
+          rebalanced[mealIdx] = { ...updatedMeals[mealIdx], ...data.meals[i], isRebalanced: true };
+        });
+        setDailyMealPlan(prev => ({ ...prev, meals: rebalanced }));
+        toast({ title: "Meals rebalanced", description: data.adjustmentNote || "Remaining meals adjusted to hit your daily targets." });
+      }
+    } catch {
+      toast({ title: \`\${original.name} updated\`, description: "Couldn't rebalance — check remaining meals manually." });
+    } finally {
+      setIsRebalancing(false);
+    }
+  };
+
+  const [regenTarget, setRegenTarget] = useState<RegenerateState | null>(null);
+  const [regenProtein, setRegenProtein] = useState("");
+  const [regenCarbs, setRegenCarbs] = useState("");
+  const [regenFats, setRegenFats] = useState("");
+  const [regenVeggies, setRegenVeggies] = useState<string[]>([]);
+  const [regenFruits, setRegenFruits] = useState<string[]>([]);
+  const [regenSpices, setRegenSpices] = useState<string[]>([]);
+  const [removedItems, setRemovedItems] = useState<string[]>([]);
+  const [slotOriginals, setSlotOriginals] = useState<Record<string, string>>({});
+  const [isRegenerating, setIsRegenerating] = useState(false);
+
+  const runGenerate = (cfg: PlanConfig) => {
+    if (!profile) return;
+    setIsGenerating(true);
+    const hasOverride = !!(nutritionPlan as any)?.calorieOverride;
+    const overrideMacros = hasOverride ? {
+      customCalories: (nutritionPlan as any).calories,
+      customProtein:  (nutritionPlan as any).protein,
+      customCarbs:    (nutritionPlan as any).carbs,
+      customFat:      (nutritionPlan as any).fat,
+    } : {};
+
+    generateNutrition.mutate({
+      data: {
+        userId, age: profile.age, sex: profile.sex, weightLbs: profile.weightLbs,
+        heightFt: profile.heightFt, heightIn: profile.heightIn,
+        bodyFatPercent: profile.bodyFatPercent, goal: profile.goal,
+        activityLevel: profile.activityLevel, mealsPerDay: parseInt(cfg.mealsPerDay),
+        includeShakes: cfg.includeShakes,
+        shakesPerDay: cfg.includeShakes ? parseInt(cfg.shakesPerDay) : 0,
+        scoopsPerShake: cfg.scoopsPerShake, dietStyle: cfg.dietStyle,
+        ...overrideMacros,
+      } as any
+    }, {
+      onSuccess: (data) => {
+        setNutritionPlan({ ...data, ...(hasOverride ? { calorieOverride: true } : {}) });
+        setDailyMealPlan(data);
+        setActivePlanConfig(cfg);
+        setIsGenerating(false);
+        if (hasOverride) {
+          toast({ title: "Meal plan updated", description: \`Meals rebuilt around your adjusted \${(nutritionPlan as any).calories} kcal target.\` });
+        }
+      },
+      onError: () => {
+        toast({ title: "Failed to generate nutrition plan", variant: "destructive" });
+        setIsGenerating(false);
+      }
+    });
+  };
+
+  const handleGenerate = () => runGenerate({ mealsPerDay, includeShakes, shakesPerDay, scoopsPerShake, dietStyle });
+
+  const handleResetOverride = () => {
+    const plan = { ...(nutritionPlan as any) };
+    delete plan.calorieOverride;
+    const tdee = plan.tdee ?? 0;
+    const deficit = plan.deficit ?? 0;
+    plan.calories = tdee + deficit;
+    setNutritionPlan(plan);
+    toast({ title: "Calorie target reset", description: \`Restored to your original \${plan.calories} kcal target.\` });
+  };
+
+  const handleRefreshMeals = () => {
+    if (!nutritionPlan || !profile) return;
+    setIsRefreshing(true);
+    const recentFoods = dailyMealPlan?.meals?.flatMap((m: any) =>
+      m.foods.map((f: any) => typeof f === 'string' ? f : f.item)
+    ) ?? [];
+    refreshMeals.mutate({
+      data: {
+        calories: nutritionPlan.calories, protein: nutritionPlan.protein,
+        carbs: nutritionPlan.carbs, fat: nutritionPlan.fat,
+        goal: profile.goal, age: profile.age, sex: profile.sex,
+        mealsPerDay: activePlanConfig ? parseInt(activePlanConfig.mealsPerDay) : 3,
+        avoidFoods: recentFoods.slice(0, 15), preferFoods: [],
+      }
+    }, {
+      onSuccess: (data) => { setDailyMealPlan({ ...nutritionPlan, ...data }); setIsRefreshing(false); },
+      onError: () => { toast({ title: "Failed to refresh meals", variant: "destructive" }); setIsRefreshing(false); }
+    });
+  };
+
+  const handleSwapToFoodProtein = () => {
+    if (!nutritionPlan || !profile || !activePlanConfig) return;
+    runGenerate({ ...activePlanConfig, includeShakes: false });
+  };
+
+  const openRegenDialog = (e: React.MouseEvent, meal: any, index: number) => {
+    e.stopPropagation();
+    const foods = meal.foods ?? [];
+    const parsed = parseMealIngredients(foods);
+    setRegenProtein(parsed.protein); setRegenCarbs(parsed.carb); setRegenFats(parsed.fat);
+    setRegenVeggies(parsed.veggies); setRegenFruits(parsed.fruits); setRegenSpices(parsed.spices);
+    setRemovedItems([]);
+    const origMap: Record<string, string> = { protein: parsed.protein, carbs: parsed.carb, fats: parsed.fat };
+    parsed.veggies.forEach((v, i) => { origMap[\`veggie-\${i}\`] = v; });
+    parsed.fruits.forEach((v, i) => { origMap[\`fruit-\${i}\`] = v; });
+    parsed.spices.forEach((v, i) => { origMap[\`spice-\${i}\`] = v; });
+    setSlotOriginals(origMap);
+    setRegenTarget({ mealIndex: index, mealName: meal.name, mealTime: meal.time,
+      targetCalories: meal.calories, targetProtein: meal.protein, targetCarbs: meal.carbs, targetFat: meal.fat });
+  };
+
+  const handleRegenerate = async () => {
+    if (!regenTarget || !profile) return;
+    setIsRegenerating(true);
+    const clean = (v: string) => (v && v !== REMOVED) ? v.trim() || undefined : undefined;
+    const cleanArr = (arr: string[]) => arr.filter(v => v && v !== REMOVED).map(v => v.trim()).filter(Boolean);
+    try {
+      const res = await fetch("/api/ai/nutrition/regenerate-meal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          mealName: regenTarget.mealName, mealTime: regenTarget.mealTime,
+          targetCalories: regenTarget.targetCalories, targetProtein: regenTarget.targetProtein,
+          targetCarbs: regenTarget.targetCarbs, targetFat: regenTarget.targetFat,
+          preferredProtein: clean(regenProtein), preferredCarbs: clean(regenCarbs),
+          preferredFats: clean(regenFats), preferredVegetables: cleanArr(regenVeggies),
+          preferredFruits: cleanArr(regenFruits), preferredSpices: cleanArr(regenSpices),
+          removedItems, goal: profile.goal,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const newMeal = await res.json();
+      const updatedMeals = [...dailyMealPlan.meals];
+      updatedMeals[regenTarget.mealIndex] = { ...newMeal, isShake: false };
+      setDailyMealPlan({ ...dailyMealPlan, meals: updatedMeals });
+      setRegenTarget(null);
+      const mainIngredient = clean(regenProtein) ?? clean(regenCarbs) ?? "your preferences";
+      toast({ title: \`\${regenTarget.mealName} rebuilt\`, description: \`Built around \${mainIngredient}\` });
+    } catch {
+      toast({ title: "Couldn't regenerate meal", variant: "destructive" });
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  // ═══════════════════════════════════════════════
+  // EMPTY STATE — nutritionPlan or dailyMealPlan null
+  // ═══════════════════════════════════════════════
+  if (!nutritionPlan || !dailyMealPlan) {
+    return (
+      <AppLayout>
+        <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Nutrition</h1>
+            <p className="text-muted-foreground">AI-powered meal plan built for your macros</p>
+          </div>
+
+          <Card>
+            <CardContent className="p-5 space-y-5">
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Meals per Day</Label>
+                <Select value={mealsPerDay} onValueChange={setMealsPerDay}>
+                  <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="3">3 Meals</SelectItem>
+                    <SelectItem value="4">4 Meals</SelectItem>
+                    <SelectItem value="5">5 Meals</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Diet Style</Label>
+                <div className="space-y-1.5">
+                  {DIET_STYLE_OPTIONS.map(opt => {
+                    const badge = DIET_STYLE_BADGES[opt.value];
+                    const isSelected = dietStyle === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setDietStyle(opt.value)}
+                        className={\`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 text-left transition-all \${
+                          isSelected ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/30"
+                        }\`}
+                      >
+                        <div>
+                          <span className="text-sm font-semibold">{opt.label}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{opt.desc}</span>
+                        </div>
+                        {isSelected && (
+                          <span className={\`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 \${badge.bg} \${badge.text}\`}>✓</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-4 pt-2 border-t border-border">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-sm">Include Protein Shakes</p>
+                    <p className="text-xs text-muted-foreground">{brand.supplementPartner.shakeProductShort}</p>
+                  </div>
+                  <Switch checked={includeShakes} onCheckedChange={setIncludeShakes} />
+                </div>
+                {includeShakes && (
+                  <div className="space-y-4 pl-1">
+                    <div className="space-y-2">
+                      <Label className="text-sm">Shakes Per Day</Label>
+                      <Select value={shakesPerDay} onValueChange={setShakesPerDay}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Shake — replaces protein in 1 meal</SelectItem>
+                          <SelectItem value="2">2 Shakes — replaces protein in 2 meals</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm">Scoops Per Shake</Label>
+                        {scoopsPerShake === suggestedScoops && (
+                          <span className="text-[10px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">Suggested for you</span>
+                        )}
+                      </div>
+                      <Select value={scoopsPerShake} onValueChange={setScoopsPerShake}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Scoop — 120 cal · 25g protein</SelectItem>
+                          <SelectItem value="1.5">1½ Scoops — 180 cal · 38g protein</SelectItem>
+                          <SelectItem value="2">2 Scoops — 240 cal · 50g protein</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[11px] text-muted-foreground pl-0.5">
+                        Women: 1 scoop · Men 165–200 lbs: 1½ · Men 200+ or bulking: 2
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {(nutritionPlan as any)?.calorieOverride && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-semibold text-amber-800">Check-In Adjustment Active</p>
+                      <p className="text-xs text-amber-700 mt-0.5">
+                        Your calorie target was adjusted to <strong>{(nutritionPlan as any).calories} kcal</strong> from your weekly check-in.
+                      </p>
+                    </div>
+                  </div>
+                  <button className="text-xs text-amber-700 underline w-full text-center" onClick={handleResetOverride}>
+                    Reset to original calories ({((nutritionPlan as any).tdee ?? 0) + ((nutritionPlan as any).deficit ?? 0)} kcal)
+                  </button>
+                </div>
+              )}
+
+              <Button className="w-full h-12 text-lg font-semibold shadow-md" onClick={handleGenerate} disabled={isGenerating}>
+                {isGenerating ? (
+                  <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Building your plan…</>
+                ) : (nutritionPlan as any)?.calorieOverride ? (
+                  <><RefreshCw className="w-5 h-5 mr-2" /> Rebuild at {(nutritionPlan as any).calories} kcal</>
+                ) : (
+                  <><Utensils className="w-5 h-5 mr-2" /> Generate My Plan</>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {profile?.customCalories && (
+            <div className="text-center">
+              <Link href="/custom-macros">
+                <Button variant="ghost" size="sm" className="text-muted-foreground text-xs">Using custom macros · Edit</Button>
+              </Link>
+            </div>
+          )}
+        </div>
+      </AppLayout>
+    );
+  }
+
+  // ═══════════════════════════════════════════════
+  // PLAN VIEW — nutritionPlan && dailyMealPlan exist
+  // ═══════════════════════════════════════════════
+  const hasShakes = dailyMealPlan.meals.some((m: any) => m.isShake);
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Today's Fuel</h1>
+            <p className="text-muted-foreground">TDEE: {nutritionPlan.tdee} kcal &bull; Deficit: {nutritionPlan.deficit} kcal</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon" onClick={() => setShowRebuildPanel(v => !v)} title="Rebuild plan settings">
+              <Settings className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="icon" onClick={handleRefreshMeals} disabled={isRefreshing} title="Refresh daily meals">
+              {isRefreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            </Button>
+          </div>
+        </div>
+
+        {/* Rebuild panel */}
+        {showRebuildPanel && (
+          <Card className="border-2 border-primary/20">
+            <CardContent className="p-5 space-y-5">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-sm">Rebuild Plan Settings</p>
+                <button onClick={() => setShowRebuildPanel(false)} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Meals per Day</Label>
+                <Select value={mealsPerDay} onValueChange={setMealsPerDay}>
+                  <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="3">3 Meals</SelectItem>
+                    <SelectItem value="4">4 Meals</SelectItem>
+                    <SelectItem value="5">5 Meals</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Diet Style</Label>
+                <div className="space-y-1.5">
+                  {DIET_STYLE_OPTIONS.map(opt => {
+                    const badge = DIET_STYLE_BADGES[opt.value];
+                    const isSelected = dietStyle === opt.value;
+                    return (
+                      <button key={opt.value} type="button" onClick={() => setDietStyle(opt.value)}
+                        className={\`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border-2 text-left transition-all \${
+                          isSelected ? "border-primary bg-primary/5" : "border-border bg-white hover:border-primary/30"
+                        }\`}
+                      >
+                        <div>
+                          <span className="text-sm font-semibold">{opt.label}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{opt.desc}</span>
+                        </div>
+                        {isSelected && <span className={\`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 \${badge.bg} \${badge.text}\`}>✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="space-y-4 pt-2 border-t border-border">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-sm">Include Protein Shakes</p>
+                    <p className="text-xs text-muted-foreground">{brand.supplementPartner.shakeProductShort}</p>
+                  </div>
+                  <Switch checked={includeShakes} onCheckedChange={setIncludeShakes} />
+                </div>
+                {includeShakes && (
+                  <div className="space-y-4 pl-1">
+                    <div className="space-y-2">
+                      <Label className="text-sm">Shakes Per Day</Label>
+                      <Select value={shakesPerDay} onValueChange={setShakesPerDay}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Shake — replaces protein in 1 meal</SelectItem>
+                          <SelectItem value="2">2 Shakes — replaces protein in 2 meals</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-sm">Scoops Per Shake</Label>
+                      <Select value={scoopsPerShake} onValueChange={setScoopsPerShake}>
+                        <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1 Scoop — 120 cal · 25g protein</SelectItem>
+                          <SelectItem value="1.5">1½ Scoops — 180 cal · 38g protein</SelectItem>
+                          <SelectItem value="2">2 Scoops — 240 cal · 50g protein</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[11px] text-muted-foreground pl-0.5">
+                        Women: 1 scoop · Men 165–200 lbs: 1½ · Men 200+ or bulking: 2
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {profile?.customCalories && (
+                <div className="pt-1 border-t border-border">
+                  <Link href="/custom-macros">
+                    <Button variant="ghost" size="sm" className="w-full text-muted-foreground text-xs">Using custom macros · Edit</Button>
+                  </Link>
+                </div>
+              )}
+              <Button className="w-full h-12 font-semibold" onClick={() => { setShowRebuildPanel(false); handleGenerate(); }} disabled={isGenerating}>
+                {isGenerating
+                  ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Building your plan…</>
+                  : <><Utensils className="w-4 h-4 mr-2" />
+                    {(nutritionPlan as any)?.calorieOverride
+                      ? \`Rebuild at \${(nutritionPlan as any).calories} kcal\`
+                      : "Rebuild My Plan"}
+                  </>
+                }
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Calorie override banner */}
+        {(nutritionPlan as any)?.calorieOverride && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold text-amber-800">Check-In Adjustment Active</p>
+                <p className="text-xs text-amber-700 mt-0.5">
+                  Your calorie target was adjusted to <strong>{(nutritionPlan as any).calories} kcal</strong> from your weekly check-in.
+                </p>
+              </div>
+            </div>
+            <Button className="w-full h-10 text-sm font-semibold" onClick={handleGenerate} disabled={isGenerating}>
+              {isGenerating
+                ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Building…</>
+                : <><RefreshCw className="w-4 h-4 mr-2" /> Rebuild at {(nutritionPlan as any).calories} kcal</>
+              }
+            </Button>
+            <button className="text-xs text-amber-700 underline w-full text-center" onClick={handleResetOverride}>
+              Reset to original calories ({((nutritionPlan as any).tdee ?? 0) + ((nutritionPlan as any).deficit ?? 0)} kcal)
+            </button>
+          </div>
+        )}
+
+        {/* Daily progress bars — calculated from eatenMeals */}
+        {(() => {
+          const tCal  = dailyMealPlan.calories    ?? dailyMealPlan.totalCalories  ?? 0;
+          const tPro  = dailyMealPlan.protein     ?? dailyMealPlan.totalProtein   ?? 0;
+          const tCarb = dailyMealPlan.carbs       ?? dailyMealPlan.totalCarbs     ?? 0;
+          const tFat  = dailyMealPlan.fat         ?? dailyMealPlan.totalFat       ?? 0;
+          const aCal  = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.calories ?? 0) : s, 0);
+          const aPro  = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.protein  ?? 0) : s, 0);
+          const aCarb = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.carbs    ?? 0) : s, 0);
+          const aFat  = dailyMealPlan.meals.reduce((s: number, m: any, i: number) => eatenMeals.has(i) ? s + (m.fat      ?? 0) : s, 0);
+          const pct   = (a: number, t: number) => Math.min(100, t > 0 ? Math.round(a / t * 100) : 0);
+          const rows = [
+            { label: "Calories", actual: aCal,  target: tCal,  unit: "kcal", color: "bg-primary" },
+            { label: "Protein",  actual: aPro,  target: tPro,  unit: "g",    color: "bg-blue-500" },
+            { label: "Carbs",    actual: aCarb, target: tCarb, unit: "g",    color: "bg-amber-400" },
+            { label: "Fat",      actual: aFat,  target: tFat,  unit: "g",    color: "bg-rose-400" },
+          ];
+          return (
+            <Card>
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daily Progress</p>
+                  {activePlanConfig?.dietStyle && activePlanConfig.dietStyle !== "balanced" && (() => {
+                    const b = DIET_STYLE_BADGES[activePlanConfig.dietStyle] ?? DIET_STYLE_BADGES.balanced;
+                    const label = DIET_STYLE_OPTIONS.find(o => o.value === activePlanConfig.dietStyle)?.label ?? activePlanConfig.dietStyle;
+                    return <span className={\`text-[10px] font-bold px-2 py-0.5 rounded-full \${b.bg} \${b.text}\`}>{label}</span>;
+                  })()}
+                </div>
+                {rows.map(({ label, actual, target, unit, color }) => (
+                  <div key={label} className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-medium">{label}</span>
+                      <span className="text-muted-foreground">{actual}{unit} <span className="text-foreground font-semibold">/ {target}{unit}</span></span>
+                    </div>
+                    <div className="h-2 bg-muted rounded-full overflow-hidden">
+                      <div className={\`h-full rounded-full transition-all duration-500 \${color}\`} style={{ width: \`\${pct(actual, target)}%\` }} />
+                    </div>
+                  </div>
+                ))}
+                {eatenMeals.size === 0 && (
+                  <p className="text-[11px] text-muted-foreground text-center pt-1">Tap <strong>✓ Eaten</strong> on each meal as you finish it</p>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })()}
+
+        {/* Scan Your Plate */}
+        <div>
+          <input ref={scanInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScanPhoto} />
+          <button
+            onClick={() => scanInputRef.current?.click()}
+            disabled={isScanning}
+            className="w-full flex items-center justify-center gap-2.5 h-12 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 text-primary hover:bg-primary/10 active:scale-95 transition-all text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isScanning ? (
+              <><Loader2 className="w-4 h-4 animate-spin" /> Analyzing your plate…</>
+            ) : (
+              <><Camera className="w-4 h-4" /> Scan Your Plate</>
+            )}
+          </button>
+        </div>
+
+        {/* Scan result card */}
+        {(scanPreviewUrl && (isScanning || scanResult)) && (
+          <Card className="overflow-hidden border-primary/20">
+            <div className="flex items-start gap-3 p-4 border-b border-border/50">
+              <img src={scanPreviewUrl} alt="Scanned meal" className="w-16 h-16 rounded-lg object-cover shrink-0" />
+              <div className="flex-1 min-w-0">
+                {isScanning ? (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="h-3 bg-muted rounded animate-pulse w-3/4" />
+                    <div className="h-3 bg-muted rounded animate-pulse w-1/2" />
+                    <div className="h-3 bg-muted rounded animate-pulse w-2/3" />
+                  </div>
+                ) : scanResult ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-sm">AI Nutrition Estimate</h3>
+                      <div className={\`flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full \${
+                        scanResult.confidence === "high" ? "bg-green-100 text-green-700" :
+                        scanResult.confidence === "medium" ? "bg-amber-100 text-amber-700" :
+                        "bg-rose-100 text-rose-600"
+                      }\`}>
+                        {scanResult.confidence === "high" ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
+                        {scanResult.confidence} confidence
+                      </div>
+                    </div>
+                    <div className="flex gap-3 mt-1.5 text-xs">
+                      <span className="font-bold text-primary">{scanResult.totals.calories} kcal</span>
+                      <span className="text-muted-foreground">{scanResult.totals.protein}g pro</span>
+                      <span className="text-muted-foreground">{scanResult.totals.carbs}g carbs</span>
+                      <span className="text-muted-foreground">{scanResult.totals.fat}g fat</span>
+                    </div>
+                    {scanResult.notes && <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{scanResult.notes}</p>}
+                  </>
+                ) : null}
+              </div>
+              <button onClick={() => { setScanResult(null); setScanPreviewUrl(""); }} className="text-muted-foreground hover:text-foreground mt-0.5">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {scanResult && (
+              <>
+                <div className="px-4 py-3 space-y-2 max-h-52 overflow-y-auto">
+                  {scanResult.items?.map((item: any, i: number) => (
+                    <div key={i} className="flex items-baseline justify-between gap-2 text-sm">
+                      <div className="flex-1 min-w-0">
+                        <span className="font-medium truncate">{item.item}</span>
+                        <span className="text-muted-foreground text-xs ml-1.5">{item.portion}</span>
+                      </div>
+                      <div className="flex gap-2 text-xs text-muted-foreground shrink-0">
+                        <span className="font-semibold text-foreground">{item.calories} cal</span>
+                        <span>{item.protein}p</span><span>{item.carbs}c</span><span>{item.fat}f</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="px-4 pb-4 pt-2 border-t border-border/50 space-y-2">
+                  <p className="text-xs text-muted-foreground font-medium">Replace a meal with this scan:</p>
+                  <div className="flex gap-2">
+                    <Select value={replaceMealIndex} onValueChange={setReplaceMealIndex}>
+                      <SelectTrigger className="h-9 flex-1 text-sm"><SelectValue placeholder="Pick a meal…" /></SelectTrigger>
+                      <SelectContent>
+                        {dailyMealPlan.meals.map((m: any, i: number) => (
+                          <SelectItem key={i} value={String(i)}>{m.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" className="h-9 px-4 shrink-0" disabled={replaceMealIndex === "" || isRebalancing} onClick={handleReplaceMeal}>
+                      {isRebalancing ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />Rebalancing…</> : "Sub It"}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </Card>
+        )}
+
+        {/* ISO Shake banner */}
+        {hasShakes && (
+          <div className="flex items-center justify-between bg-violet-50 border border-violet-200 rounded-xl px-4 py-3">
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 text-violet-500 shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-violet-900">{brand.supplementPartner.shakeProductShort} included</p>
+                <p className="text-xs text-violet-600">120 cal · 25g protein per shake</p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" className="text-xs border-violet-300 text-violet-700 hover:bg-violet-100 shrink-0" onClick={handleSwapToFoodProtein} disabled={isGenerating}>
+              {isGenerating ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+              No Shakes
+            </Button>
+          </div>
+        )}
+
+        {/* Meal cards */}
+        <div className="space-y-4">
+          {dailyMealPlan.meals.map((meal: any, index: number) => {
+            const isShakeMeal = Boolean(meal.isShake);
+            const isExpanded = expandedMeal === meal.name;
+            return (
+              <Card key={index} className={\`overflow-hidden transition-all duration-200 \${isExpanded ? 'ring-2 ring-primary/20' : ''}\`}>
+                <div className="p-4 flex items-center justify-between cursor-pointer bg-white" onClick={() => setExpandedMeal(isExpanded ? null : meal.name)}>
+                  <div className="flex items-center space-x-3 flex-1 min-w-0">
+                    <div className={\`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 transition-colors \${
+                      eatenMeals.has(index) ? "bg-green-100 text-green-700" : "bg-primary/10 text-primary"
+                    }\`}>
+                      {eatenMeals.has(index) ? <CheckCircle2 className="w-5 h-5" /> : index + 1}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className={\`font-semibold \${eatenMeals.has(index) ? "text-muted-foreground line-through" : ""}\`}>{meal.name}</h3>
+                        {isShakeMeal && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full">
+                            <FlaskConical className="w-2.5 h-2.5" /> ISO
+                          </span>
+                        )}
+                        {meal.isScanned && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-cyan-100 text-cyan-700 px-1.5 py-0.5 rounded-full">
+                            <Camera className="w-2.5 h-2.5" /> Scanned
+                          </span>
+                        )}
+                        {meal.isRebalanced && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">
+                            <Scale className="w-2.5 h-2.5" /> Rebalanced
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">{meal.time} &bull; {meal.calories} kcal</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); toggleEaten(index); }}
+                      className={\`text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all \${
+                        eatenMeals.has(index)
+                          ? "bg-green-100 text-green-700 border-green-200"
+                          : "bg-white text-muted-foreground border-border hover:border-green-300 hover:text-green-600"
+                      }\`}
+                    >
+                      {eatenMeals.has(index) ? "✓ Eaten" : "Mark Eaten"}
+                    </button>
+                    {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                  </div>
+                </div>
+                {isExpanded && (
+                  <div className="px-4 pb-4 bg-gray-50 border-t border-border">
+                    <div className="flex gap-4 text-xs font-medium text-muted-foreground my-3 bg-white p-2 rounded border">
+                      <span>P: {meal.protein}g</span>
+                      <span>C: {meal.carbs}g</span>
+                      <span>F: {meal.fat}g</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mt-3 mb-1 px-0.5">
+                      <span>Food</span><span>Weight of Food</span>
+                    </div>
+                    <ul className="space-y-2">
+                      {meal.foods.map((food: any, i: number) => (
+                        <li key={i} className="text-sm flex items-center justify-between">
+                          <span className="font-medium text-foreground">{typeof food === 'string' ? food : food.item}</span>
+                          <span className="text-muted-foreground">{typeof food === 'string' ? '' : food.portion}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {meal.microbiomeTip && (
+                      <div className="mt-4 p-3 bg-accent/10 rounded-lg flex gap-2 items-start text-xs text-foreground">
+                        <Leaf className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                        <span>{meal.microbiomeTip}</span>
+                      </div>
+                    )}
+                    {!isShakeMeal && (
+                      <Button variant="outline" size="sm" className="w-full mt-4 text-xs gap-1.5 border-dashed" onClick={(e) => openRegenDialog(e, meal, index)}>
+                        <RefreshCcw className="w-3.5 h-3.5" />
+                        Swap Ingredients
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+
+        <div className="flex justify-center pt-4 pb-8">
+          <Button variant="outline" className="w-full text-muted-foreground" onClick={() => { setNutritionPlan(null); setDailyMealPlan(null); setActivePlanConfig(null); }}>
+            Recalculate Plan
+          </Button>
+        </div>
+      </div>
+
+      {/* Swap Ingredients Dialog */}
+      <Dialog open={!!regenTarget} onOpenChange={(open) => { if (!open) setRegenTarget(null); }}>
+        <DialogContent className="max-w-sm mx-4 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Swap Ingredients</DialogTitle>
+          </DialogHeader>
+          <div className="bg-primary/5 border border-primary/20 rounded-lg px-3 py-2.5 text-xs text-muted-foreground leading-relaxed">
+            <span className="font-semibold text-foreground">Pre-filled with what's in this meal.</span>{" "}
+            Edit to swap, clear to let AI pick, or tap × Remove to exclude it entirely.
+          </div>
+          <div className="flex gap-3 text-xs font-medium text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
+            <span className="text-foreground font-semibold">Same macros:</span>
+            <span>{regenTarget?.targetCalories} kcal</span>
+            <span>{regenTarget?.targetProtein}g P</span>
+            <span>{regenTarget?.targetCarbs}g C</span>
+            <span>{regenTarget?.targetFat}g F</span>
+          </div>
+          <div className="space-y-3 py-1 max-h-[55vh] overflow-y-auto pr-0.5">
+            <SwapSlot
+              label="Protein" value={regenProtein} originalValue={slotOriginals.protein ?? ""}
+              onChange={setRegenProtein}
+              onRemove={() => { if (regenProtein && regenProtein !== REMOVED) setRemovedItems(r => [...r, regenProtein]); setRegenProtein(REMOVED); }}
+              onUndo={() => { setRemovedItems(r => r.filter(x => x !== slotOriginals.protein)); setRegenProtein(slotOriginals.protein ?? ""); }}
+            />
+            <SwapSlot
+              label="Carbs" value={regenCarbs} originalValue={slotOriginals.carbs ?? ""}
+              onChange={setRegenCarbs}
+              onRemove={() => { if (regenCarbs && regenCarbs !== REMOVED) setRemovedItems(r => [...r, regenCarbs]); setRegenCarbs(REMOVED); }}
+              onUndo={() => { setRemovedItems(r => r.filter(x => x !== slotOriginals.carbs)); setRegenCarbs(slotOriginals.carbs ?? ""); }}
+            />
+            <SwapSlot
+              label="Fats" value={regenFats} originalValue={slotOriginals.fats ?? ""}
+              onChange={setRegenFats}
+              onRemove={() => { if (regenFats && regenFats !== REMOVED) setRemovedItems(r => [...r, regenFats]); setRegenFats(REMOVED); }}
+              onUndo={() => { setRemovedItems(r => r.filter(x => x !== slotOriginals.fats)); setRegenFats(slotOriginals.fats ?? ""); }}
+            />
+            {regenFruits.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Fruit</p>
+                {regenFruits.map((fruit, i) => (
+                  <SwapSlot
+                    key={\`fruit-\${i}\`}
+                    label={regenFruits.length > 1 ? \`Fruit \${i + 1}\` : "Fruit"}
+                    value={fruit}
+                    originalValue={slotOriginals[\`fruit-\${i}\`] ?? ""}
+                    onChange={(val) => { const u = [...regenFruits]; u[i] = val; setRegenFruits(u); }}
+                    onRemove={() => {
+                      const orig = slotOriginals[\`fruit-\${i}\`] ?? fruit;
+                      if (orig && fruit !== REMOVED) setRemovedItems(r => [...r, orig]);
+                      const u = [...regenFruits]; u[i] = REMOVED; setRegenFruits(u);
+                    }}
+                    onUndo={() => {
+                      const orig = slotOriginals[\`fruit-\${i}\`] ?? "";
+                      setRemovedItems(r => r.filter(x => x !== orig));
+                      const u = [...regenFruits]; u[i] = orig; setRegenFruits(u);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="space-y-2 pt-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Vegetables</p>
+              {regenVeggies.map((veg, i) => (
+                <SwapSlot
+                  key={\`veg-\${i}\`}
+                  label={regenVeggies.length > 1 ? \`Vegetable \${i + 1}\` : "Vegetable"}
+                  value={veg}
+                  originalValue={slotOriginals[\`veggie-\${i}\`] ?? ""}
+                  onChange={(val) => { const u = [...regenVeggies]; u[i] = val; setRegenVeggies(u); }}
+                  onRemove={() => {
+                    const orig = slotOriginals[\`veggie-\${i}\`] ?? veg;
+                    if (orig && veg !== REMOVED) setRemovedItems(r => [...r, orig]);
+                    const u = [...regenVeggies]; u[i] = REMOVED; setRegenVeggies(u);
+                  }}
+                  onUndo={() => {
+                    const orig = slotOriginals[\`veggie-\${i}\`] ?? "";
+                    setRemovedItems(r => r.filter(x => x !== orig));
+                    const u = [...regenVeggies]; u[i] = orig; setRegenVeggies(u);
+                  }}
+                />
+              ))}
+            </div>
+            {regenSpices.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Spices & Herbs</p>
+                {regenSpices.map((spice, i) => (
+                  <SwapSlot
+                    key={\`spice-\${i}\`}
+                    label={regenSpices.length > 1 ? \`Spice \${i + 1}\` : "Spice / Herb"}
+                    value={spice}
+                    originalValue={slotOriginals[\`spice-\${i}\`] ?? ""}
+                    onChange={(val) => { const u = [...regenSpices]; u[i] = val; setRegenSpices(u); }}
+                    onRemove={() => {
+                      const orig = slotOriginals[\`spice-\${i}\`] ?? spice;
+                      if (orig && spice !== REMOVED) setRemovedItems(r => [...r, orig]);
+                      const u = [...regenSpices]; u[i] = REMOVED; setRegenSpices(u);
+                    }}
+                    onUndo={() => {
+                      const orig = slotOriginals[\`spice-\${i}\`] ?? "";
+                      setRemovedItems(r => r.filter(x => x !== orig));
+                      const u = [...regenSpices]; u[i] = orig; setRegenSpices(u);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            {removedItems.length > 0 && (
+              <div className="bg-rose-50 border border-rose-100 rounded-lg px-3 py-2 text-xs text-rose-600">
+                <span className="font-semibold">Removed: </span>{removedItems.join(", ")}
+                <span className="block mt-0.5 text-rose-400">Remaining foods will increase in portion to hit the same targets.</span>
+              </div>
+            )}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setRegenTarget(null)} disabled={isRegenerating}>
+              Cancel
+            </Button>
+            <Button className="flex-1" onClick={handleRegenerate} disabled={isRegenerating}>
+              {isRegenerating
+                ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Building…</>
+                : <><RefreshCcw className="w-4 h-4 mr-2" />Rebuild Meal</>
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cK",
@@ -1488,218 +3078,401 @@ export default function More() {
   },
   {
     id: "cM",
-    title: "Code M — Workouts Screen",
-    desc: "Setup (days/week, equipment), generate AI program, collapsible day cards with exercises, trainer notes, data shape",
-    content: `// SOURCE: artifacts/web-app/src/pages/Workouts.tsx
+    title: "Code M — Workouts Screen (FULL SOURCE)",
+    desc: "Full Workouts.tsx — setup card, AI generation hook, collapsible day cards, exercises, trainer notes",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Workouts.tsx (177 lines)
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useGenerateWorkout } from "@workspace/api-client-react";
+import { Dumbbell, Plus, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 
-// ══════════════════════════════════════════════════════
-// EMPTY STATE (activeWorkout === null)
-// ══════════════════════════════════════════════════════
-// Title: "Training" / subtitle: "Let's build your perfect program."
-//
-// Setup card (single card, p-6, space-y-6):
-//
-// 1. DAYS PER WEEK (Select, h-12):
-//    Options: 2 Days | 3 Days | 4 Days | 5 Days | 6 Days
-//    Default: "4"
-//
-// 2. EQUIPMENT AVAILABLE (Select, h-12):
-//    "full_gym"   → "Full Commercial Gym"
-//    "home_gym"   → "Home Gym"
-//    "bodyweight" → "Bodyweight Only"
-//    Default: profile.equipment ?? "full_gym"
-//
-// 3. "Generate AI Program" button (w-full h-12, large):
-//    Dumbbell icon | Loading: spinner + no label change
-//    → handleGenerate()
-//
-// handleGenerate():
-//   setIsGenerating(true)
-//   POST /api/ai/workout via useGenerateWorkout hook:
-//   { userId, age, sex, weightLbs, bodyFatPercent,
-//     goal, activityLevel, daysPerWeek: parseInt(daysPerWeek), equipment }
-//   On success: setActiveWorkout(program)
-//     → stored in localStorage @av/activeWorkout
-//     → also persisted to DB via PUT /api/users/:id { activeWorkout: val }
-//   On error: toast "Failed to generate program"
+export default function Workouts() {
+  const { state, setActiveWorkout } = useAppContext();
+  const { profile, activeWorkout, userId } = state;
+  const generateWorkout = useGenerateWorkout();
+  const { toast } = useToast();
 
-// ══════════════════════════════════════════════════════
-// ACTIVE WORKOUT VIEW
-// ══════════════════════════════════════════════════════
-// HEADER ROW:
-//   Left: program.name (h1, 3xl bold)
-//         subtitle: "{daysPerWeek} Days/Week • {durationWeeks} Weeks"
-//   Right: "New" outline button (size sm) → setActiveWorkout(null) → back to setup
-//
-// DESCRIPTION: paragraph of program description text (muted, text-sm)
-//
-// ── DAY CARDS (collapsible list) ──
-// Each card has a tappable header:
-//   Left: Numbered circle (w-10 h-10, rounded-xl, green bg — matches accent color)
-//         Day name (font-semibold) + focus muscles (text-xs muted)
-//   Right: ChevronDown / ChevronUp
-//   Tap → toggle expandedDay state (one open at a time)
-//   When EXPANDED (bg-gray-50 + border-t):
-//     For each exercise:
-//       Left column:
-//         ex.name (font-medium, text-sm)
-//         "{ex.sets} sets × {ex.reps}" (text-xs muted)
-//         ex.notes (text-[10px] italic muted, if present)
-//       Right column:
-//         "Rest: {ex.rest}" white pill with border (text-xs)
-//
-// ── TRAINER NOTES CARD ──
-// Only shown if activeWorkout.tips && tips.length > 0
-// Teal-tinted card (bg-primary/5 border-primary/20)
-// Header: "Trainer Notes" (teal, font-semibold)
-// Bullet list: each tip as a text-sm muted line with teal bullet
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
-// ══════════════════════════════════════════════════════
-// DATA SHAPE (activeWorkout from API)
-// ══════════════════════════════════════════════════════
-// {
-//   name: string,              // "Upper/Lower Power Split"
-//   daysPerWeek: number,       // 4
-//   durationWeeks: number,     // 8
-//   description: string,       // paragraph of program overview
-//   days: [{
-//     day: string,             // "Day 1"
-//     name: string,            // "Upper Body — Push Focus"
-//     focus: string,           // "Chest, Shoulders, Triceps"
-//     exercises: [{
-//       name: string,          // "Barbell Bench Press"
-//       sets: number,          // 4
-//       reps: string,          // "6-8" | "12" | "To failure"
-//       rest: string,          // "90s" | "2 min"
-//       notes?: string         // "Keep elbows at 45°"
-//     }]
-//   }],
-//   tips: string[]             // ["Progressive overload every 2 weeks", ...]
-// }
+  const [daysPerWeek, setDaysPerWeek] = useState("4");
+  const [equipment, setEquipment] = useState(profile?.equipment || "full_gym");
 
-// MOBILE NOTES:
-//   Store activeWorkout in AsyncStorage key "@av/activeWorkout"
-//   Accordion component for day cards (react-native-collapsible or custom)
-//   "New" button: confirmation alert before clearing
-//   Equipment default: read from profile.equipment on mount`,
+  const handleGenerate = () => {
+    if (!profile) return;
+    setIsGenerating(true);
+    
+    generateWorkout.mutate({
+      data: {
+        userId,
+        age: profile.age,
+        sex: profile.sex,
+        weightLbs: profile.weightLbs,
+        bodyFatPercent: profile.bodyFatPercent,
+        goal: profile.goal,
+        activityLevel: profile.activityLevel,
+        daysPerWeek: parseInt(daysPerWeek),
+        equipment: equipment as any,
+      }
+    }, {
+      onSuccess: (program) => {
+        setActiveWorkout(program);
+        setIsGenerating(false);
+      },
+      onError: () => {
+        toast({ title: "Failed to generate program", variant: "destructive" });
+        setIsGenerating(false);
+      }
+    });
+  };
+
+  if (!activeWorkout) {
+    return (
+      <AppLayout>
+        <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Training</h1>
+            <p className="text-muted-foreground">Let's build your perfect program.</p>
+          </div>
+
+          <Card>
+            <CardContent className="p-6 space-y-6">
+              <div className="space-y-2">
+                <Label>Days Per Week</Label>
+                <Select value={daysPerWeek} onValueChange={setDaysPerWeek}>
+                  <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2">2 Days</SelectItem>
+                    <SelectItem value="3">3 Days</SelectItem>
+                    <SelectItem value="4">4 Days</SelectItem>
+                    <SelectItem value="5">5 Days</SelectItem>
+                    <SelectItem value="6">6 Days</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Equipment Available</Label>
+                <Select value={equipment} onValueChange={setEquipment}>
+                  <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="full_gym">Full Commercial Gym</SelectItem>
+                    <SelectItem value="home_gym">Home Gym</SelectItem>
+                    <SelectItem value="bodyweight">Bodyweight Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Button 
+                className="w-full h-12 text-lg font-semibold shadow-md" 
+                onClick={handleGenerate}
+                disabled={isGenerating}
+              >
+                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Dumbbell className="w-5 h-5 mr-2" />}
+                Generate AI Program
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">{activeWorkout.name}</h1>
+            <p className="text-muted-foreground">{activeWorkout.daysPerWeek} Days/Week &bull; {activeWorkout.durationWeeks} Weeks</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setActiveWorkout(null)}>
+            New
+          </Button>
+        </div>
+
+        <p className="text-sm text-muted-foreground">{activeWorkout.description}</p>
+
+        <div className="space-y-4">
+          {activeWorkout.days.map((day: any, i: number) => (
+            <Card key={day.day} className={\`overflow-hidden transition-all duration-200 \${expandedDay === day.day ? 'ring-2 ring-primary/20' : ''}\`}>
+              <div 
+                className="p-4 flex items-center justify-between cursor-pointer bg-white"
+                onClick={() => setExpandedDay(expandedDay === day.day ? null : day.day)}
+              >
+                <div className="flex items-center space-x-4">
+                  <div className="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center text-accent font-bold text-sm">
+                    {i + 1}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold">{day.name}</h3>
+                    <p className="text-xs text-muted-foreground">{day.focus}</p>
+                  </div>
+                </div>
+                {expandedDay === day.day ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+              </div>
+              
+              {expandedDay === day.day && (
+                <div className="px-4 pb-4 bg-gray-50 border-t border-border">
+                  <div className="space-y-4 mt-4">
+                    {day.exercises.map((ex: any, i: number) => (
+                      <div key={i} className="flex justify-between items-start">
+                        <div>
+                          <p className="font-medium text-sm">{ex.name}</p>
+                          <p className="text-xs text-muted-foreground">{ex.sets} sets &times; {ex.reps}</p>
+                          {ex.notes && <p className="text-[10px] text-muted-foreground mt-1 italic">{ex.notes}</p>}
+                        </div>
+                        <div className="text-right">
+                          <span className="text-xs font-medium text-muted-foreground bg-white px-2 py-1 rounded border">Rest: {ex.rest}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+
+        {activeWorkout.tips && activeWorkout.tips.length > 0 && (
+          <Card className="bg-primary/5 border-primary/20">
+            <CardContent className="p-4">
+              <h4 className="font-semibold mb-2 text-primary">Trainer Notes</h4>
+              <ul className="space-y-1">
+                {activeWorkout.tips.map((tip: string, i: number) => (
+                  <li key={i} className="text-sm text-muted-foreground flex items-start">
+                    <span className="mr-2 text-primary">&bull;</span>
+                    <span>{tip}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cN",
-    title: "Code N — Cardio Screen",
-    desc: "Setup (modality), generate plan, stat tiles, weekly schedule cards, HIIT protocol card, trainer tips, full data shape",
-    content: `// SOURCE: artifacts/web-app/src/pages/Cardio.tsx
-// NOT in bottom tab bar — accessed via More tab → /cardio
-// Sticky header has back arrow → /more
+    title: "Code N — Cardio Screen (FULL SOURCE)",
+    desc: "Full Cardio.tsx — setup (modality), direct fetch, stat tiles, weekly schedule, HIIT protocol, trainer tips",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Cardio.tsx (207 lines)
+// Accessed via More tab → /cardio (NOT in bottom tab bar)
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { Activity, Loader2, ArrowLeft } from "lucide-react";
+import { Link } from "wouter";
 
-// ══════════════════════════════════════════════════════
-// EMPTY STATE (cardioPlan === null)
-// ══════════════════════════════════════════════════════
-// Sticky header: back arrow + "AI Cardio Plan" title
-// Title: "Cardio" / subtitle: "Optimize your heart health and fat loss."
-//
-// Setup card (single card, p-6, space-y-6):
-//
-// 1. PREFERRED MODALITY (Select, h-12):
-//    "mixed"  → "Mixed (HIIT & LISS)"
-//    "hiit"   → "HIIT Focus"
-//    "zone2"  → "Zone 2 Focus"
-//    "liss"   → "Low Intensity (LISS)"
-//    "steps"  → "Step Count Focus"
-//    Default: "mixed"
-//
-// 2. "Generate Plan" button (w-full h-12):
-//    Activity icon | Loading: spinner
-//    → handleGenerate()
-//
-// handleGenerate():
-//   POST /api/ai/cardio (direct fetch, NOT a hook):
-//   { userId, goal, sex, age, weightLbs, activityLevel, daysPerWeek: 3, cardioType }
-//   daysPerWeek is hardcoded 3 — NOT user-selectable
-//   On success: setCardioPlan(plan)
-//     → stored in localStorage @av/cardioPlan
-//     → also persisted to DB via PUT /api/users/:id { cardioPlan: val }
-//   On error: toast "Generation failed"
+export default function Cardio() {
+  const { state, setCardioPlan } = useAppContext();
+  const { profile, userId, cardioPlan } = state;
+  const { toast } = useToast();
 
-// ══════════════════════════════════════════════════════
-// PLAN VIEW
-// ══════════════════════════════════════════════════════
-// Sticky header: back arrow + "AI Cardio Plan"
-//
-// HEADER ROW:
-//   Left: "Your Plan" (h1) + "{cardioType} Focus" (capitalize, muted)
-//   Right: "New" outline button → setCardioPlan(null) → back to setup
-//
-// ── STAT TILES ROW (flex row, gap-4) ──
-// Only shown if cardioPlan.weeklyCardioMinutes exists
-// Up to 3 equal-width tiles, each a Card:
-//   Tile 1 (always): large teal number + "Min/Week"
-//     → cardioPlan.weeklyCardioMinutes
-//   Tile 2 (if stepGoal): large teal number + "Daily Steps"
-//     → cardioPlan.stepGoal.toLocaleString()
-//   Tile 3 (if estimatedWeeklyCaloriesBurned): large teal number + "Cal/Week"
-//     → cardioPlan.estimatedWeeklyCaloriesBurned.toLocaleString()
-//
-// ── WEEKLY SCHEDULE ──
-// Section header: "Weekly Schedule" (text-xl font-bold)
-// Source array: cardioPlan.weeklyPlan ?? cardioPlan.weeklySchedule
-// Each day card (CardContent p-4, flex items-start):
-//   Left: numbered rose circle (w-10 h-10, rounded-xl, bg-rose-50 text-rose-500, bold)
-//   Right (flex-1):
-//     Top row: day.type (font-bold) | day.day (text-xs muted, if present)
-//     day.duration (text-sm font-medium teal/primary color)
-//     day.intensity (text-xs muted, if present)
-//     day.description (text-sm muted, mt-1)
-//     "~{day.caloriesBurned} cal" (text-xs rose-500, mt-1, if present)
-//
-// ── HIIT PROTOCOL CARD ──
-// Only shown if cardioPlan.hiitProtocol exists
-// Separator: border-t + "HIIT Protocol" header
-// Rose-tinted card (bg-rose-50 border-rose-200):
-//   All text in rose-900
-//   Warmup:  "{hiitProtocol.warmup}"  (if present)
-//   Work:    "{work ?? workInterval} at max effort"
-//   Rest:    "{rest ?? restInterval} active recovery"
-//   Rounds:  "{hiitProtocol.rounds}"
-//   Cooldown: "{hiitProtocol.cooldown}" (if present)
-//   Exercises: joined list (if hiitProtocol.exercises?.length > 0)
-//
-// ── TRAINER TIPS ──
-// Only shown if cardioPlan.tips array has items
-// Separator: border-t + "Trainer Tips" header
-// Bullet list: each tip as text-sm muted with rose-500 bullet dot
-// Has pb-8 at bottom for scroll clearance
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [cardioType, setCardioType] = useState("mixed");
 
-// ══════════════════════════════════════════════════════
-// DATA SHAPE (cardioPlan from API)
-// ══════════════════════════════════════════════════════
-// {
-//   weeklyCardioMinutes: number,            // 120
-//   stepGoal?: number,                      // 10000
-//   estimatedWeeklyCaloriesBurned?: number, // 800
-//   weeklyPlan: [{                          // (also may be weeklySchedule)
-//     day?: string,                         // "Monday" (optional)
-//     type: string,                         // "HIIT" | "Zone 2" | "Rest" | "LISS" | "Walk"
-//     duration: string,                     // "30 min"
-//     intensity?: string,                   // "High intensity, RPE 8-9"
-//     description: string,                  // "Sprint intervals on treadmill or bike"
-//     caloriesBurned?: number               // 350
-//   }],
-//   hiitProtocol?: {
-//     warmup?: string,                      // "5 min light jog"
-//     work?: string,  workInterval?: string,// "30 seconds" (either key)
-//     rest?: string,  restInterval?: string,// "60 seconds" (either key)
-//     rounds: number,                       // 8
-//     cooldown?: string,                    // "5 min walk"
-//     exercises?: string[]                  // ["sprint", "jump squats", "burpees"]
-//   },
-//   tips: string[]                          // ["Stay in Zone 2 on easy days", ...]
-// }
+  const handleGenerate = async () => {
+    if (!profile) return;
+    setIsGenerating(true);
 
-// MOBILE NOTES:
-//   Store cardioPlan in AsyncStorage "@av/cardioPlan"
-//   Stat tiles: Row with 3 equal flex cards
-//   Rose accent color for cardio: #F43F5E (rose-500)
-//   daysPerWeek always sent as 3 regardless of workout schedule`,
+    try {
+      const response = await fetch("/api/ai/cardio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          goal: profile.goal,
+          sex: profile.sex,
+          age: profile.age,
+          weightLbs: profile.weightLbs,
+          activityLevel: profile.activityLevel,
+          daysPerWeek: 3,
+          cardioType
+        })
+      });
+
+      if (!response.ok) throw new Error("Failed to generate plan");
+      const plan = await response.json();
+      
+      setCardioPlan(plan);
+      toast({ title: "Cardio plan generated!" });
+    } catch (error) {
+      toast({ title: "Generation failed", variant: "destructive" });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  if (!cardioPlan) {
+    return (
+      <AppLayout>
+        <div className="px-6 py-4 flex items-center border-b border-border bg-background sticky top-0 z-10">
+          <Link href="/more">
+            <Button variant="ghost" size="icon" className="-ml-2 mr-2">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+          </Link>
+          <h1 className="font-semibold">AI Cardio Plan</h1>
+        </div>
+
+        <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Cardio</h1>
+            <p className="text-muted-foreground">Optimize your heart health and fat loss.</p>
+          </div>
+
+          <Card>
+            <CardContent className="p-6 space-y-6">
+              <div className="space-y-2">
+                <Label>Preferred Modality</Label>
+                <Select value={cardioType} onValueChange={setCardioType}>
+                  <SelectTrigger className="h-12"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mixed">Mixed (HIIT & LISS)</SelectItem>
+                    <SelectItem value="hiit">HIIT Focus</SelectItem>
+                    <SelectItem value="zone2">Zone 2 Focus</SelectItem>
+                    <SelectItem value="liss">Low Intensity (LISS)</SelectItem>
+                    <SelectItem value="steps">Step Count Focus</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Button 
+                className="w-full h-12 text-lg font-semibold" 
+                onClick={handleGenerate}
+                disabled={isGenerating}
+              >
+                {isGenerating ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Activity className="w-5 h-5 mr-2" />}
+                Generate Plan
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-4 flex items-center border-b border-border bg-background sticky top-0 z-10">
+        <Link href="/more">
+          <Button variant="ghost" size="icon" className="-ml-2 mr-2">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+        </Link>
+        <h1 className="font-semibold">AI Cardio Plan</h1>
+      </div>
+
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Your Plan</h1>
+            <p className="text-muted-foreground capitalize">{cardioType} Focus</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setCardioPlan(null)}>
+            New
+          </Button>
+        </div>
+
+        {cardioPlan.weeklyCardioMinutes && (
+          <div className="flex gap-4">
+            <Card className="flex-1">
+              <CardContent className="p-4 text-center">
+                <p className="text-2xl font-bold text-primary">{cardioPlan.weeklyCardioMinutes}</p>
+                <p className="text-xs text-muted-foreground mt-1">Min/Week</p>
+              </CardContent>
+            </Card>
+            {cardioPlan.stepGoal && (
+              <Card className="flex-1">
+                <CardContent className="p-4 text-center">
+                  <p className="text-2xl font-bold text-primary">{cardioPlan.stepGoal.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Daily Steps</p>
+                </CardContent>
+              </Card>
+            )}
+            {cardioPlan.estimatedWeeklyCaloriesBurned && (
+              <Card className="flex-1">
+                <CardContent className="p-4 text-center">
+                  <p className="text-2xl font-bold text-primary">{cardioPlan.estimatedWeeklyCaloriesBurned.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Cal/Week</p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-4">
+          <h2 className="text-xl font-bold">Weekly Schedule</h2>
+          {(cardioPlan.weeklyPlan ?? cardioPlan.weeklySchedule ?? []).map((day: any, i: number) => (
+            <Card key={i}>
+              <CardContent className="p-4 flex items-start">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center font-bold shrink-0 mr-4 text-sm">
+                  {i + 1}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-foreground">{day.type}</h3>
+                    {day.day && <span className="text-xs text-muted-foreground">{day.day}</span>}
+                  </div>
+                  <p className="text-sm font-medium text-primary">{day.duration}</p>
+                  {day.intensity && <p className="text-xs text-muted-foreground">{day.intensity}</p>}
+                  <p className="text-sm text-muted-foreground mt-1">{day.description}</p>
+                  {day.caloriesBurned && <p className="text-xs text-rose-500 mt-1">~{day.caloriesBurned} cal</p>}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {cardioPlan.hiitProtocol && (
+          <div className="space-y-4 pt-4 border-t border-border">
+            <h2 className="text-xl font-bold">HIIT Protocol</h2>
+            <Card className="bg-rose-50 border-rose-200">
+              <CardContent className="p-5 space-y-2 text-rose-900">
+                {cardioPlan.hiitProtocol.warmup && <p><span className="font-bold">Warmup:</span> {cardioPlan.hiitProtocol.warmup}</p>}
+                <p><span className="font-bold">Work:</span> {cardioPlan.hiitProtocol.work ?? cardioPlan.hiitProtocol.workInterval} at max effort</p>
+                <p><span className="font-bold">Rest:</span> {cardioPlan.hiitProtocol.rest ?? cardioPlan.hiitProtocol.restInterval} active recovery</p>
+                <p><span className="font-bold">Rounds:</span> {cardioPlan.hiitProtocol.rounds}</p>
+                {cardioPlan.hiitProtocol.cooldown && <p><span className="font-bold">Cooldown:</span> {cardioPlan.hiitProtocol.cooldown}</p>}
+                {cardioPlan.hiitProtocol.exercises?.length > 0 && (
+                  <p><span className="font-bold">Exercises:</span> {cardioPlan.hiitProtocol.exercises.join(", ")}</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {cardioPlan.tips && (
+          <div className="space-y-4 pt-4 border-t border-border pb-8">
+            <h2 className="text-xl font-bold">Trainer Tips</h2>
+            <ul className="space-y-2">
+              {cardioPlan.tips.map((tip: string, i: number) => (
+                <li key={i} className="text-sm flex items-start">
+                  <span className="text-rose-500 mr-2 font-bold">&bull;</span>
+                  <span className="text-muted-foreground">{tip}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cO",
