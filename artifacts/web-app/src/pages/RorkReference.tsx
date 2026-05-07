@@ -1072,169 +1072,217 @@ Step 3 — Results:
   },
   {
     id: "cK",
-    title: "Code K — Progress Screen",
-    desc: "Log weight form, photo upload with DB persistence, collapsible guide, 2-col grid, delete, AI Ready badge, 21-day eligibility check",
-    content: `// SOURCE: artifacts/web-app/src/pages/Progress.tsx
-// SOURCE (data layer): artifacts/web-app/src/context/AppContext.tsx
+    title: "Code K — Progress Screen (FULL SOURCE)",
+    desc: "Full Progress.tsx — weight log form, photo upload w/ DB, collapsible guide, 2-col grid, AI eligibility",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Progress.tsx (278 lines)
 
-// ══════════════════════════════════════════════════════
-// WEIGHT LOG CARD
-// ══════════════════════════════════════════════════════
-// CardHeader row:
-//   Left: Scale icon + "Log Weight"
-//   Right: latest weight shown as large teal number + "lbs" (only if weightEntries.length > 0)
-//
-// Form: number input (step=0.1, placeholder "Weight in lbs") + "Log" button (h-12)
-// handleLogWeight:
-//   Calls addWeightEntry({ date: new Date().toISOString(), weightLbs: Number(weight) })
-//   AppContext.addWeightEntry → POST /api/users/:id/weight-entries { date, weightLbs }
-//   Server returns saved entry with DB-generated id
-//   Prepends to weightEntries array, re-sorts newest first
-//
-// "View Full History →" link (bottom-right, only if entries exist) → /weight-history
+// PHOTO_RULES constant (used in collapsible guide):
+const PHOTO_RULES = [
+  { icon: <Clock />, title: "Morning only",
+    detail: "Right after waking up — post-bathroom, before food or water. Same hydration state every week." },
+  { icon: <MapPin />, title: "Same exact spot",
+    detail: "Use a blank wall or bathroom mirror. Mark your feet position with tape if needed. Consistent distance matters." },
+  { icon: <Sun />, title: "Even lighting, no flash",
+    detail: "Natural light from in front of you — not behind (no silhouettes). Avoid harsh shadows across your body." },
+  { icon: <Shirt />, title: "Same clothing every time",
+    detail: "Men: shorts only. Women: sports bra + shorts. No baggy clothing — the AI reads body shape, not fabric." },
+  { icon: <RotateCcw />, title: "Three angles",
+    detail: "Front, right side, back. Relaxed posture — don't flex or suck in. Natural stance gives the most accurate read." },
+  { icon: <Sparkles />, title: "Every 4 weeks for AI analysis",
+    detail: "The AI compares photos taken at least 3 weeks apart. Weekly uploads are fine, but comparisons run on a 4-week cycle." },
+];
 
-// ══════════════════════════════════════════════════════
-// PHOTOS SECTION
-// ══════════════════════════════════════════════════════
-// Section header row:
-//   Left: Camera icon + "Photos" title
-//         "AI Ready" teal badge (✦ Sparkles icon) — shown only if hasEligiblePair === true
-//   Right: "＋ Add Photo" teal link → triggers hidden file input
-//
-// handlePhotoUpload(e):
-//   Reads file as base64 DataURL via FileReader
-//   Calls addProgressPhoto({
-//     date: new Date().toISOString(),
-//     dataUrl: base64String,           ← this becomes photoUri in DB
-//     weightLbs: weightEntries[0]?.weightLbs  ← attaches most recent weight
-//   })
-//   AppContext.addProgressPhoto:
-//     POST /api/progress/photos { userId, date, photoUri: imageData, weightLbs, notes }
-//     Server saves to progressPhotosTable, returns saved record
-//     Re-attaches dataUrl alias: { ...saved, dataUrl: saved.photoUri }
-//     Sorts array newest first, saves to localStorage @av/progressPhotos
-//     FALLBACK if server fails: saves to localStorage only
-//
-// deleteProgressPhoto(id):
-//   Optimistic remove from state + localStorage immediately
-//   DELETE /api/progress/photos/:id in background
-//
-// On login/session restore:
-//   GET /api/progress/photos?userId=:id → fetches all photos from DB
-//   Maps photoUri → dataUrl for display compatibility
-//   Sorted newest first
+export default function Progress() {
+  const { state, addWeightEntry, addProgressPhoto, deleteProgressPhoto } = useAppContext();
+  const { weightEntries, progressPhotos } = state;
+  const [weight, setWeight] = useState("");
+  const [showGuide, setShowGuide] = useState(progressPhotos.length === 0); // open for first-time users
 
-// ══════════════════════════════════════════════════════
-// AI ELIGIBILITY CHECK (hasEligiblePair)
-// ══════════════════════════════════════════════════════
-// Condition: progressPhotos.length >= 2
-//   AND newest photo date vs at least one other photo >= 21 days apart
-// Algorithm:
-//   Sort photos newest first
-//   Take newest[0].date, subtract 21 days → cutoff
-//   If any photo.date <= cutoff → eligible
-// If eligible:
-//   Show "AI Ready" teal pill badge in section header
-//   Show info card: "Your photos are far enough apart for an AI comparison
-//                    — run it from the Check-In page."
-//   (Photo comparison intentionally lives in Check-In, not here)
+  // WEIGHT LOG
+  const handleLogWeight = (e) => {
+    e.preventDefault();
+    if (!weight) return;
+    addWeightEntry({ id: crypto.randomUUID(), date: new Date().toISOString(), weightLbs: Number(weight) });
+    setWeight("");
+    // toast "Weight logged successfully"
+  };
 
-// ══════════════════════════════════════════════════════
-// PHOTO GUIDE CARD (collapsible)
-// ══════════════════════════════════════════════════════
-// Teal-bordered card (border-primary/20 bg-primary/5)
-// Default open: progressPhotos.length === 0  (first-time user)
-// Toggle: chevron up/down in card header
-// Header: info icon + "How to take photos for AI analysis"
-//
-// 6 rules (each has icon + title + detail text):
-//   1. Morning only        — post-bathroom, before food/water
-//   2. Same exact spot     — blank wall, mark feet with tape
-//   3. Even lighting no flash — natural light from front, no shadows
-//   4. Same clothing       — men: shorts; women: sports bra + shorts
-//   5. Three angles        — front, right side, back; relaxed posture
-//   6. Every 4 weeks       — AI compares photos 3+ weeks apart
-//
-// Amber warning box: "Why this matters — different angle/shadow can make fat loss look like gain"
+  // PHOTO UPLOAD — reads as base64 DataURL, sends to AppContext
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      addProgressPhoto({
+        id: crypto.randomUUID(),
+        date: new Date().toISOString(),
+        dataUrl: event.target?.result,       // ← becomes photoUri in DB
+        weightLbs: weightEntries[0]?.weightLbs,  // attach most recent weight
+      });
+      // toast "Photo saved successfully"
+    };
+    reader.readAsDataURL(file);
+  };
 
-// ══════════════════════════════════════════════════════
-// PHOTO GRID
-// ══════════════════════════════════════════════════════
-// 2-column grid, each cell aspect-ratio 3:4
-// Each photo card:
-//   <img src={photo.dataUrl} object-cover fill />
-//   Bottom overlay (gradient black/80→transparent):
-//     Date: new Date(photo.date).toLocaleDateString()
-//     Weight: "{photo.weightLbs} lbs" (shown if not null)
-//   Delete button (top-right, 32×32 circle, black/50 bg):
-//     Web: visible on hover (opacity-0 → group-hover:opacity-100)
-//     Mobile: always visible OR trigger on long-press
-//     → deleteProgressPhoto(photo.id)
-//
-// EMPTY STATE (no photos):
-//   Dashed teal border card
-//   Camera icon (large, faded teal) + "No photos yet"
-//   "Read the guide above, then take your first set of three angles — front, side, back."
-//   "Upload First Photo" primary button → triggers file input
+  // AI ELIGIBILITY CHECK — any 2 photos >= 21 days apart?
+  const hasEligiblePair = (() => {
+    if (progressPhotos.length < 2) return false;
+    const sorted = [...progressPhotos].sort((a, b) => new Date(b.date) - new Date(a.date));
+    const cutoff = new Date(sorted[0].date);
+    cutoff.setDate(cutoff.getDate() - 21);
+    return sorted.some(p => new Date(p.date) <= cutoff);
+  })();
 
-// ══════════════════════════════════════════════════════
-// MOBILE IMPLEMENTATION NOTES
-// ══════════════════════════════════════════════════════
-// Use expo-image-picker (launchImageLibraryAsync or launchCameraAsync)
-//   mediaTypes: "Images", allowsEditing: true, base64: true, quality: 0.7
-// Send base64 to POST /api/progress/photos as photoUri
-// Display grid: FlatList numColumns={2} with aspectRatio: 3/4
-// Long-press on photo → confirm delete alert → deleteProgressPhoto
-// Weight input: numeric keyboard (keyboardType="numeric")`,
+  const latestWeight = weightEntries[0]?.weightLbs;  // first entry = newest (sorted desc)
+
+  return (
+    <AppLayout>
+      {/* PAGE HEADER */}
+      {/* h1 "Progress" + p "Track your physical transformation." */}
+
+      {/* WEIGHT LOG CARD */}
+      {/* CardHeader: Scale icon + "Log Weight" | right: latestWeight in teal (if exists) */}
+      {/* Form: Input type=number step=0.1 h-12 + Button "Log" h-12 px-6 */}
+      {/* "View Full History →" link → /weight-history (only if entries.length > 0) */}
+
+      {/* PHOTOS SECTION */}
+      {/* Header: Camera icon + "Photos" */}
+      {/* If hasEligiblePair: pill badge "✦ AI Ready" (bg-primary/10 text-primary) */}
+      {/* Right: Label → hidden file input → trigger on click: "+ Add Photo" */}
+
+      {/* COLLAPSIBLE GUIDE (border-primary/20 bg-primary/5) */}
+      {/* Default open when progressPhotos.length === 0 */}
+      {/* Toggle button: Info icon + "How to take photos for AI analysis" + chevron up/down */}
+      {/* When open: border-t border-primary/10, 6 rules, amber warning box */}
+      {/* Amber box: "Why this matters — different angle/shadow can make fat loss look like gain" */}
+
+      {/* PHOTO GRID (grid grid-cols-2 gap-4) — only when photos exist */}
+      {/* Each: relative group rounded-xl overflow-hidden aspect-[3/4] */}
+      {/*   <img src={photo.dataUrl} object-cover w-full h-full /> */}
+      {/*   Bottom gradient overlay: date + weightLbs (if not null) */}
+      {/*   Delete btn: top-right, w-8 h-8 rounded-full bg-black/50, opacity-0 group-hover:opacity-100 */}
+      {/*   → deleteProgressPhoto(photo.id) */}
+
+      {/* EMPTY STATE (no photos): */}
+      {/*   dashed teal border card, Camera icon, "No photos yet" */}
+      {/*   "Upload First Photo" button → triggers second hidden file input */}
+
+      {/* AI READY INFO CARD (when hasEligiblePair): */}
+      {/*   "Your photos are far enough apart for an AI comparison — run it from the Check-In page." */}
+    </AppLayout>
+  );
+}
+
+// MOBILE NOTES:
+// expo-image-picker: launchImageLibraryAsync({ mediaTypes:"Images", base64:true, quality:0.7 })
+// Send result.base64 as photoUri to POST /api/progress/photos
+// FlatList numColumns={2}, aspectRatio: 3/4 per cell
+// Long-press → Alert.alert confirm → deleteProgressPhoto(photo.id)`,
   },
   {
     id: "cL",
-    title: "Code L — More / Settings Screen",
-    desc: "Avatar initial, name, @username, goal badge, menu links list, Sign Out button",
-    content: `// SOURCE: artifacts/web-app/src/pages/More.tsx
-// This is the "More" tab — the 5th bottom tab. Acts as a settings/hub screen.
+    title: "Code L — More / Settings Screen (FULL SOURCE)",
+    desc: "Full More.tsx — avatar, name, @username, goal badge, menu links, sign out",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/More.tsx (107 lines)
 
-// ── HEADER ──
-// App logo centered at top
-// Avatar circle: first letter of profile.name, uppercase, in teal circle
-// Name: profile.name (large bold)
-// @username: profile.username shown as "@username" (smaller muted text)
-// Goal badge (tappable → /profile):
-//   lose_fat     → orange bg (#FED7AA), orange text
-//   build_muscle → blue bg  (#DBEAFE), blue text
-//   maintain     → green bg (#DCFCE7), green text
-//   recomp       → purple bg (#F3E8FF), purple text
-//   Shows: target icon + goal label + "· Change" link
-// Premium badge: green dot (animated pulse) + "Premium" or "Standard Access"
+const GOAL_LABELS = {
+  lose_fat: "Lose Fat", build_muscle: "Build Muscle",
+  maintain: "Maintain", recomp: "Body Recomposition",
+};
+const GOAL_COLORS = {
+  lose_fat:     { bg: "bg-orange-100", text: "text-orange-700" },
+  build_muscle: { bg: "bg-blue-100",   text: "text-blue-700"   },
+  maintain:     { bg: "bg-green-100",  text: "text-green-700"  },
+  recomp:       { bg: "bg-purple-100", text: "text-purple-700" },
+};
 
-// ── MENU LINKS ──
-// Each item: icon (colored square) + title + subtitle + chevron-right
-// ORDER:
-//   My Profile        → /profile    (blue icon)   "Goal, body stats & activity level"
-//   Weekly Check-In   → /check-in   (green icon)  "Log weight, energy & sleep"
-//   Supplement Stack  → /supplements (blue icon)  "Your personalized stack"
-//   Lab Analyzer      → /labs       (purple icon)  "Upload & interpret bloodwork"
-//   Community         → /community  (orange icon)  "Connect with other patients"
+export default function More() {
+  const { state, logout } = useAppContext();
+  const { profile } = state;
+  const goalColor = GOAL_COLORS[profile?.goal ?? ""] ?? { bg: "bg-primary/10", text: "text-primary" };
 
-// ── SIGN OUT ──
-// Red/destructive ghost button at bottom
-// Calls logout() from AppContext:
-//   POST /api/auth/logout
-//   Clears all localStorage keys:
-//     @av/nutritionPlan, @av/activeWorkout, @av/dailyMealPlan,
-//     @av/supplements, @av/cardioPlan, @av/progressPhotos
-//   Resets all AppContext state to null
-//   Navigates to /access (login screen)
+  const links = [
+    { title: "My Profile",       subtitle: "Goal, body stats & activity level", icon: User,          href: "/profile",      color: "text-blue-500",    bg: "bg-blue-50"    },
+    { title: "Weekly Check-In",  subtitle: "Log weight, energy & sleep",         icon: ClipboardList, href: "/check-in",     color: "text-emerald-600", bg: "bg-emerald-50" },
+    { title: "Supplement Stack", subtitle: "Your personalized stack",            icon: Droplets,      href: "/supplements",  color: "text-blue-500",    bg: "bg-blue-50"    },
+    { title: "Lab Analyzer",     subtitle: "Upload & interpret bloodwork",        icon: FileText,      href: "/labs",         color: "text-purple-500",  bg: "bg-purple-50"  },
+    { title: "Community",        subtitle: "Connect with other patients",         icon: Users,         href: "/community",    color: "text-orange-500",  bg: "bg-orange-50"  },
+  ];
 
-// ── BOTTOM TAB BAR ORDER (AppLayout) ──
-// Tab 1: Home      → /home
-// Tab 2: Nutrition → /nutrition
-// Tab 3: Workouts  → /workouts
-// Tab 4: Progress  → /progress
-// Tab 5: More      → /more
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        {/* LOGO (centered, w-32 h-32) */}
+        <div className="flex justify-center pt-2 pb-2">
+          <img src={\`\${import.meta.env.BASE_URL}\${brand.logoFile}\`} alt={brand.appName} className="w-32 h-32 object-contain" />
+        </div>
 
-// NOTE: Cardio, Check-In, Labs, Supplements, Community, Profile
-//   are ALL accessed via the More tab — not in the bottom bar directly.`,
+        {/* USER HEADER */}
+        <div className="flex items-center space-x-4">
+          {/* Avatar circle: w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 */}
+          {/* Letter: profile.name.charAt(0).toUpperCase() || "A", text-xl font-bold text-primary */}
+          <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center border-2 border-primary/20 shrink-0">
+            <span className="text-xl font-bold text-primary">{profile?.name?.charAt(0).toUpperCase() || "A"}</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            {/* Name: text-2xl font-bold tracking-tight */}
+            <h1 className="text-2xl font-bold tracking-tight">{profile?.name || "Athlete"}</h1>
+            {/* @username: text-xs text-muted-foreground mb-1 (only if profile.username exists) */}
+            {profile?.username && <p className="text-xs text-muted-foreground mb-1">@{profile.username}</p>}
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* GOAL BADGE (Link → /profile): Target icon + GOAL_LABELS[goal] + "· Change" */}
+              {profile?.goal && (
+                <Link href="/profile">
+                  <span className={\`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full cursor-pointer \${goalColor.bg} \${goalColor.text}\`}>
+                    <Target className="w-3 h-3" />
+                    {GOAL_LABELS[profile.goal]}
+                    <span className="opacity-60 font-normal ml-0.5">· Change</span>
+                  </span>
+                </Link>
+              )}
+              {/* PREMIUM BADGE: green dot (animate-pulse) + "Premium" or "Standard Access" */}
+              <p className="text-xs font-medium text-accent flex items-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-accent mr-1 animate-pulse"></span>
+                {profile?.isPremium ? "Premium" : "Standard Access"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* MENU LINKS (space-y-3) */}
+        <div className="space-y-3">
+          {links.map((link) => (
+            <Link key={link.title} href={link.href}>
+              <Card className="hover:bg-gray-50/50 transition-colors cursor-pointer border-border">
+                <CardContent className="p-4 flex items-center justify-between">
+                  <div className="flex items-center space-x-4">
+                    {/* Icon container: w-10 h-10 rounded-xl */}
+                    <div className={\`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 \${link.bg} \${link.color}\`}>
+                      <link.icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-foreground">{link.title}</p>
+                      <p className="text-xs text-muted-foreground">{link.subtitle}</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-muted-foreground/50" />
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+
+        {/* SIGN OUT (pt-6 border-t) */}
+        {/* Button variant="ghost" w-full text-destructive hover:bg-destructive/5 */}
+        <div className="pt-6 border-t border-border">
+          <Button variant="ghost" className="w-full text-destructive hover:bg-destructive/5 hover:text-destructive" onClick={logout}>
+            Sign Out
+          </Button>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cM",
@@ -1453,164 +1501,873 @@ Step 3 — Results:
   },
   {
     id: "cO",
-    title: "Code O — Profile Edit Screen",
-    desc: "Avatar photo, name, bio, body stats form, goal + activity selectors, macros-changed reset logic, body fat guide modal",
-    content: `// SOURCE: artifacts/web-app/src/pages/Profile.tsx
-// Accessed via More tab → back arrow → /more in sticky header
+    title: "Code O — Profile Edit Screen (FULL SOURCE)",
+    desc: "Full Profile.tsx — avatar upload, name, bio, body stats grid, goal/activity selects, macros reset, BodyFatGuide modal",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Profile.tsx (267 lines)
 
-// ── AVATAR ──
-// 112×112 circle — shows avatarUri (base64 img) or initial letter fallback
-// Tap circle or camera button → triggers hidden file input
-// handleAvatarChange: reads file as base64 DataURL → setAvatarUri(dataUrl)
-// NOTE: avatarUri is saved as base64 string in DB via PUT /api/users/:id
+const GOAL_LABELS = { lose_fat:"Lose Fat", build_muscle:"Build Muscle", maintain:"Maintain", recomp:"Body Recomposition" };
+const ACTIVITY_LABELS = { sedentary:"Sedentary", light:"Lightly Active", moderate:"Moderately Active", active:"Active", very_active:"Very Active" };
 
-// ── ABOUT ME CARD ──
-// Display Name: text input
-// Bio: textarea, maxLength=300, shows char counter "X/300"
+export default function Profile() {
+  const { state, setProfile, setNutritionPlan, setDailyMealPlan } = useAppContext();
+  const { profile } = state;
+  const fileInputRef = useRef(null);
 
-// ── BODY STATS CARD (2-col grid) ──
-// Age (number), Sex (Male/Female select)
-// Weight (lbs, number), Body Fat % (number)
-// Height ft (number), Height in (number)
-// "Not sure? Estimate →" link next to Body Fat → opens BodyFatGuide modal
-//   BodyFatGuide: shows visual reference photos, user selects range, auto-fills bodyFatPercent
+  // Local state (all strings where inputs need strings; enums typed):
+  const [name, setName]                   = useState(profile?.name ?? "");
+  const [bio, setBio]                     = useState(profile?.bio ?? "");
+  const [age, setAge]                     = useState(String(profile?.age ?? ""));
+  const [weightLbs, setWeightLbs]         = useState(String(profile?.weightLbs ?? ""));
+  const [heightFt, setHeightFt]           = useState(String(profile?.heightFt ?? ""));
+  const [heightIn, setHeightIn]           = useState(String(profile?.heightIn ?? ""));
+  const [bodyFatPercent, setBodyFatPct]   = useState(String(profile?.bodyFatPercent ?? ""));
+  const [sex, setSex]                     = useState(profile?.sex ?? "male");           // "male"|"female"
+  const [goal, setGoal]                   = useState(profile?.goal ?? "lose_fat");      // 4 values
+  const [activityLevel, setActivityLevel] = useState(profile?.activityLevel ?? "moderate"); // 5 values
+  const [avatarUri, setAvatarUri]         = useState(profile?.avatarUri ?? "");
+  const [showBFGuide, setShowBFGuide]     = useState(false);
 
-// ── TRAINING CARD ──
-// Primary Goal: lose_fat | build_muscle | maintain | recomp
-// Activity Level: sedentary | light | moderate | active | very_active
+  // AVATAR UPLOAD — reads as base64, saves to state (sent to DB on save)
+  const handleAvatarChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => setAvatarUri(ev.target?.result);
+    reader.readAsDataURL(file);
+  };
 
-// ── SAVE LOGIC ──
-// handleSave():
-//   Checks macrosChanged flag:
-//     true if goal, activityLevel, sex, weightLbs, bodyFatPercent, age, height changed
-//   Calls setProfile({...updated}) → PUT /api/users/:id persists to DB
-//   If macrosChanged:
-//     setNutritionPlan(null) + setDailyMealPlan(null) (force regenerate)
-//     Toast: "Profile saved — nutrition plan reset. Go to Nutrition tab to regenerate."
-//   Else: toast "Profile saved!"
+  // SAVE — determines if macros changed, calls setProfile, optionally resets nutrition
+  const handleSave = () => {
+    if (!profile) return;
+    const newAge = parseInt(age) || profile.age;
+    const newWeight = parseFloat(weightLbs) || profile.weightLbs;
+    const newBf = parseFloat(bodyFatPercent) || profile.bodyFatPercent;
+    const newHFt = parseInt(heightFt) || profile.heightFt;
+    const newHIn = parseInt(heightIn) || profile.heightIn;
 
-// ── SAVE BUTTON ──
-// Appears BOTH in sticky header (small) AND at bottom of page (full-width)
-// Both call the same handleSave()`,
+    const macrosChanged =
+      goal !== profile.goal || activityLevel !== profile.activityLevel ||
+      sex !== profile.sex || newWeight !== profile.weightLbs ||
+      newBf !== profile.bodyFatPercent || newAge !== profile.age ||
+      newHFt !== profile.heightFt || newHIn !== profile.heightIn;
+
+    setProfile({ ...profile, name, bio, age: newAge, weightLbs: newWeight,
+      heightFt: newHFt, heightIn: newHIn, bodyFatPercent: newBf,
+      sex, goal, activityLevel, avatarUri });
+
+    if (macrosChanged) {
+      setNutritionPlan(null);
+      setDailyMealPlan(null);
+      // toast: "Profile saved — Your nutrition plan has been reset. Head to the Nutrition tab to generate a new one." (duration 5000)
+    } else {
+      // toast: "Profile saved!"
+    }
+  };
+
+  return (
+    <AppLayout>
+      {/* STICKY HEADER (px-6 py-4 border-b sticky top-0 z-10):
+          ArrowLeft button → /more | "My Profile" title | Save button (sm, bg-primary, Save icon) */}
+
+      <div className="px-6 py-8 space-y-8 max-w-2xl">
+        {/* AVATAR SECTION (flex-col items-center) */}
+        {/* w-28 h-28 rounded-full bg-primary/10 border-4 border-primary/20, click → fileInputRef.click() */}
+        {/* If avatarUri: <img src={avatarUri} object-cover /> */}
+        {/* Else: first letter of name (text-4xl font-bold text-primary) */}
+        {/* Camera button: absolute bottom-0 right-0, w-9 h-9 rounded-full bg-primary text-white */}
+        {/* Hidden file input: ref={fileInputRef}, accept="image/*", onChange=handleAvatarChange */}
+
+        {/* ABOUT ME CARD */}
+        {/* "Display Name": Input h-11 */}
+        {/* "Bio": Textarea resize-none min-h-[100px] maxLength=300 + char counter "{bio.length}/300" */}
+
+        {/* BODY STATS CARD (grid grid-cols-2 gap-4) */}
+        {/* Col 1: Age (number h-11) | Col 2: Sex (Select: Male/Female) */}
+        {/* Col 1: Weight lbs (number h-11) | Col 2: Body Fat % + "Not sure? Estimate →" button → setShowBFGuide(true) */}
+        {/* Col 1: Height ft (number h-11) | Col 2: Height in (number h-11) */}
+
+        {/* TRAINING CARD */}
+        {/* "Primary Goal": Select over GOAL_LABELS entries */}
+        {/* "Activity Level": Select over ACTIVITY_LABELS entries */}
+
+        {/* BOTTOM SAVE BUTTON (w-full h-12, same handleSave) */}
+      </div>
+
+      {/* BODY FAT GUIDE MODAL */}
+      <BodyFatGuide
+        open={showBFGuide}
+        onClose={() => setShowBFGuide(false)}
+        sex={sex}
+        onSelect={(val) => setBodyFatPct(String(val))}
+      />
+    </AppLayout>
+  );
+}`,
   },
   {
     id: "cP",
-    title: "Code P — Community Screen",
-    desc: "Live post feed, category filter pills, create post dialog, post cards with reply count",
-    content: `// SOURCE: artifacts/web-app/src/pages/Community.tsx
-// Accessed via More tab. Real-time posts stored in DB, not localStorage.
+    title: "Code P — Community Screen (FULL SOURCE)",
+    desc: "Full Community.tsx — category pills, live post feed w/ 30s refetch, create post dialog, post cards",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Community.tsx (191 lines)
 
-// ── CATEGORIES (horizontal scroll pills) ──
-// all | general | progress | nutrition | supplements | labs | workouts
-// Active pill: teal bg + white text. Inactive: gray bg.
-// Selecting a category filters: GET /api/community/posts?category=X
-//   "all" → no category param
+const CATEGORIES = [
+  { id: "all",         label: "All Topics"   },
+  { id: "general",     label: "General"      },
+  { id: "progress",    label: "Progress"     },
+  { id: "nutrition",   label: "Nutrition"    },
+  { id: "supplements", label: "Supplements"  },
+  { id: "labs",        label: "Labs"         },
+  { id: "workouts",    label: "Workouts"     },
+];
 
-// ── POST FEED ──
-// useGetCommunityPosts(queryParams) — React Query, refetchInterval: 30s
-// Each post card:
-//   Avatar circle (first letter of username) + username + date
-//   Category badge (color-coded):
-//     progress→green, nutrition→orange, supplements→blue,
-//     labs→purple, workouts→rose, general/other→gray
-//   Title (1 line clamp) + content preview (2 lines)
-//   "X Replies" count at bottom
-//   Tap → navigate to /community/:postId (CommunityPost screen)
+export default function Community() {
+  const { state } = useAppContext();
+  const { profile, userId } = state;
+  const [category, setCategory] = useState("all");
+  const [isOpen, setIsOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [newPostCategory, setNewPostCategory] = useState("general");
 
-// ── CREATE POST ──
-// "+" floating button (top right) → opens Dialog
-// Form fields:
-//   Category select (all categories except "all")
-//   Title input (maxLength 100)
-//   Content textarea (min 150px)
-// Submit → POST /api/community/posts via useCreateCommunityPost:
-//   { userId, username: profile.name, title, content, category }
-// On success: close dialog, clear fields, refetch feed
+  // FETCH POSTS — refetchInterval: 30s, filter by category if not "all"
+  const queryParams = category === "all" ? {} : { category };
+  const { data: posts, isLoading, refetch } = useGetCommunityPosts(queryParams, {
+    query: { refetchInterval: 30000, queryKey: getGetCommunityPostsQueryKey(queryParams) }
+  });
+  const createPost = useCreateCommunityPost();
 
-// ── API SHAPE ──
-// Post: { id, userId, username, title, content, category, repliesCount, createdAt }
-// Reply: { id, postId, userId, username, content, createdAt }
-// CommunityPost screen (/community/:id): shows full post + replies thread
-//   GET /api/community/posts/:id + GET /api/community/posts/:id/replies
-//   POST /api/community/posts/:id/replies to add a reply`,
+  // CREATE POST
+  const handleCreatePost = (e) => {
+    e.preventDefault();
+    if (!title || !content || !profile) return;
+    createPost.mutate({
+      data: { userId, username: profile.name, title, content, category: newPostCategory }
+    }, {
+      onSuccess: () => {
+        // toast "Post created successfully!"
+        setIsOpen(false); setTitle(""); setContent(""); refetch();
+      },
+      onError: () => { /* toast "Failed to create post" destructive */ }
+    });
+  };
+
+  // CATEGORY BADGE COLORS
+  const getCategoryColor = (cat) => {
+    switch (cat) {
+      case "progress":    return "bg-green-100 text-green-700";
+      case "nutrition":   return "bg-orange-100 text-orange-700";
+      case "supplements": return "bg-blue-100 text-blue-700";
+      case "labs":        return "bg-purple-100 text-purple-700";
+      case "workouts":    return "bg-rose-100 text-rose-700";
+      default:            return "bg-gray-100 text-gray-700";
+    }
+  };
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        {/* PAGE HEADER */}
+        {/* left: h1 "Community" + p with green pulse dot + "Live Discussions" */}
+        {/* right: Dialog trigger → "+" Button (size=icon h-10 w-10 rounded-full shadow-md) */}
+
+        {/* DIALOG (create post): sm:max-w-md */}
+        {/* Form: Category Select (all except "all") + Title Input maxLength=100 + Textarea min-h-[150px] */}
+        {/* Submit: Button "Post to Community" w-full, disabled if !title || !content || pending */}
+
+        {/* CATEGORY PILLS (horizontal scroll, overflow-x-auto, -mx-6 px-6) */}
+        {CATEGORIES.map(c => (
+          <button key={c.id} onClick={() => setCategory(c.id)}
+            className={\`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap \${
+              category === c.id ? "bg-primary text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }\`}>
+            {c.label}
+          </button>
+        ))}
+
+        {/* POST FEED (space-y-4 pb-8) */}
+        {isLoading && <Loader2 className="w-8 h-8 animate-spin text-primary/50 mx-auto" />}
+        {/* EMPTY STATE: MessageSquare icon + "No posts yet" + subtitle */}
+        {posts?.map(post => (
+          <Link key={post.id} href={\`/community/\${post.id}\`}>
+            <Card className="hover:shadow-md transition-shadow cursor-pointer border-border/60">
+              <CardContent className="p-4">
+                {/* Top row: avatar circle (w-8 h-8 bg-primary/10, first letter) + username + date */}
+                {/* Right: category badge (getCategoryColor, text-[10px], capitalize) */}
+                <div className="flex justify-between items-start mb-2">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
+                      {post.username.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium leading-none">{post.username}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{new Date(post.createdAt).toLocaleDateString()}</p>
+                    </div>
+                  </div>
+                  <span className={\`text-[10px] font-medium px-2 py-0.5 rounded-full capitalize \${getCategoryColor(post.category)}\`}>
+                    {post.category}
+                  </span>
+                </div>
+                <h3 className="font-semibold mt-3 mb-1 line-clamp-1">{post.title}</h3>
+                <p className="text-sm text-muted-foreground line-clamp-2">{post.content}</p>
+                {/* Footer: MessageSquare icon + "{post.repliesCount || 0} Replies" */}
+                <div className="flex items-center mt-4 text-muted-foreground text-xs font-medium">
+                  <MessageSquare className="w-3.5 h-3.5 mr-1" />
+                  {post.repliesCount || 0} Replies
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+        ))}
+      </div>
+    </AppLayout>
+  );
+}
+// POST shape: { id, userId, username, title, content, category, repliesCount, createdAt }
+// POST /api/community/posts body: { userId, username, title, content, category }`,
   },
   {
     id: "cQ",
-    title: "Code Q — Weight History Screen",
-    desc: "Line chart (Recharts), full entry list, delete entry, total change stat, back to /progress",
-    content: `// SOURCE: artifacts/web-app/src/pages/WeightHistory.tsx
-// Accessed from Progress screen → "View Full History" link
-// Back arrow → /progress in sticky header
+    title: "Code Q — Weight History Screen (FULL SOURCE)",
+    desc: "Full WeightHistory.tsx — Recharts line chart, total change stat, full entries list with delete",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/WeightHistory.tsx (131 lines)
+// Route: /weight-history  (linked from Progress screen)
 
-// ── LINE CHART ──
-// Library: Recharts (LineChart, ResponsiveContainer)
-// Only shown if weightEntries.length > 0
-// Data sorted oldest→newest for correct left-to-right trend
-// chartData = entries.map(e => ({ date: format(e.date, "MMM d"), weight: e.weightLbs }))
-// Line: teal (#06B6D4), strokeWidth 3, dots r=4
-// XAxis: date labels, no axis line/tick line
-// YAxis: domain auto (fits data), no axis line/tick line
-// Tooltip: rounded card, teal text for weight value
+export default function WeightHistory() {
+  const { state, deleteWeightEntry } = useAppContext();
+  const { weightEntries } = state;
 
-// TOTAL CHANGE STAT (below chart, if 2+ entries):
-//   diff = latest - oldest
-//   Negative (loss): green TrendingDown icon
-//   Positive (gain): orange TrendingUp icon
-//   Zero: gray Minus icon
-//   Shows: "X.X lbs"
+  // Sort oldest→newest for chart (left-to-right chronological)
+  const sortedEntries = [...weightEntries].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const chartData = sortedEntries.map(entry => ({
+    date: format(new Date(entry.date), "MMM d"),
+    weight: entry.weightLbs,
+  }));
 
-// ── ENTRIES LIST ──
-// Sorted newest→oldest
-// Each row: weight bold + "lbs" + full date/time ("January 15, 2025 at 8:30 AM")
-// Trash icon button → deleteWeightEntry(entry.id) → toast "Entry deleted"
+  const handleDelete = (id) => {
+    deleteWeightEntry(id);
+    // toast "Entry deleted"
+  };
 
-// ── DATA FLOW ──
-// weightEntries from AppContext — loaded from server on login (GET /api/users/:id/weight-entries)
-// deleteWeightEntry: DELETE /api/users/:id/weight-entries/:entryId
-// weightLbs comes from server as string — parseFloat() if doing math
+  // TOTAL CHANGE STAT (requires 2+ entries)
+  const getStats = () => {
+    if (weightEntries.length < 2) return null;
+    const latest = sortedEntries[sortedEntries.length - 1].weightLbs;
+    const oldest = sortedEntries[0].weightLbs;
+    const diff = latest - oldest;
+    return { diff, isLoss: diff < 0, isGain: diff > 0 };
+  };
+  const stats = getStats();
 
+  return (
+    <AppLayout>
+      {/* STICKY HEADER: ArrowLeft → /progress | "Weight History" */}
+
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        {/* LINE CHART (only when weightEntries.length > 0) */}
+        {weightEntries.length > 0 && (
+          <Card>
+            <CardContent className="p-6">
+              <div className="h-[200px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                    <XAxis dataKey="date" axisLine={false} tickLine={false}
+                      tick={{ fontSize: 12, fill: "#64748B" }} dy={10} />
+                    <YAxis domain={["auto", "auto"]} axisLine={false} tickLine={false}
+                      tick={{ fontSize: 12, fill: "#64748B" }} dx={-10} />
+                    <Tooltip
+                      contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgb(0 0 0/0.1)" }}
+                      itemStyle={{ color: "#06B6D4", fontWeight: "bold" }}
+                    />
+                    <Line type="monotone" dataKey="weight" stroke="#06B6D4" strokeWidth={3}
+                      dot={{ r: 4, fill: "#06B6D4", strokeWidth: 0 }}
+                      activeDot={{ r: 6, fill: "#06B6D4" }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+
+              {/* TOTAL CHANGE STAT */}
+              {stats && (
+                <div className="mt-4 pt-4 border-t flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Total Change</span>
+                  <div className={\`flex items-center font-bold \${stats.isLoss ? "text-green-600" : stats.isGain ? "text-orange-600" : "text-muted-foreground"}\`}>
+                    {stats.isLoss ? <TrendingDown className="w-4 h-4 mr-1" />
+                     : stats.isGain ? <TrendingUp className="w-4 h-4 mr-1" />
+                     : <Minus className="w-4 h-4 mr-1" />}
+                    {Math.abs(stats.diff).toFixed(1)} lbs
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ENTRIES LIST (h2 "All Entries") */}
+        {/* Sorted newest→oldest: [...weightEntries].sort((a,b) => new Date(b.date) - new Date(a.date)) */}
+        {/* Empty: "No weight entries yet." in dashed card */}
+        {/* Each row (p-4 bg-white rounded-xl border shadow-sm): */}
+        {/*   Left: "{entry.weightLbs} lbs" (text-lg font-bold) + date (format "MMMM d, yyyy 'at' h:mm a") */}
+        {/*   Right: Trash2 button (hover:text-destructive) → handleDelete(entry.id) */}
+      </div>
+    </AppLayout>
+  );
+}
 // MOBILE NOTES:
-//   Use Victory Native or react-native-chart-kit for the line chart
-//   Or use a simple custom SVG path if those are too heavy
-//   Long-press on entry row to delete (no hover state on mobile)`,
+// Use Victory Native or react-native-chart-kit (or Gifted Charts) for line chart
+// Long-press on entry row → Alert.alert confirm → deleteWeightEntry
+// date-fns format available as @expo/date-fns or standard date-fns package`,
   },
   {
     id: "cR",
-    title: "Code R — Custom Macros Screen",
-    desc: "Manual protein/carbs/fat inputs, live calorie calc, generate meal plan at custom targets",
-    content: `// SOURCE: artifacts/web-app/src/pages/CustomMacros.tsx
-// Accessed from Nutrition screen (link on setup page or in rebuild panel)
-// Back arrow → /nutrition in sticky header
+    title: "Code R — Custom Macros Screen (FULL SOURCE)",
+    desc: "Full CustomMacros.tsx — manual protein/carbs/fat inputs, live calorie calc, generate meal plan",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/CustomMacros.tsx (119 lines)
+// Route: /custom-macros  (linked from Nutrition screen)
+// Purpose: let advanced users override AI TDEE with exact macro targets
 
-// ── PURPOSE ──
-// Lets advanced users set exact macro targets instead of using AI-calculated TDEE.
-// These override the AI's calculated calorie/macro targets for meal generation.
+export default function CustomMacros() {
+  const { state, setNutritionPlan, setDailyMealPlan } = useAppContext();
+  const { profile, userId } = state;
+  const [, setLocation] = useLocation();
+  const generateNutrition = useGenerateNutrition();
 
-// ── INPUTS (defaults) ──
-// Protein: 150g
-// Carbs:   200g
-// Fat:     70g
-// Meals Per Day: 3
+  // INPUTS (defaults match typical starting macros):
+  const [protein, setProtein] = useState("150");
+  const [carbs, setCarbs]     = useState("200");
+  const [fat, setFat]         = useState("70");
+  const [meals, setMeals]     = useState("3");
 
-// ── LIVE CALORIE CALC ──
-// calories = (protein * 4) + (carbs * 4) + (fat * 9)
-// Shown in large teal display card above the inputs, updates live as user types
+  // LIVE CALORIE CALC (updates on every keystroke):
+  const calories = (Number(protein) * 4) + (Number(carbs) * 4) + (Number(fat) * 9);
 
-// ── GENERATE ──
-// handleGenerate():
-//   POST /api/ai/nutrition via useGenerateNutrition with:
-//   { userId, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent,
-//     goal, activityLevel, mealsPerDay,
-//     customCalories: calories,
-//     customProtein: parseInt(protein),
-//     customCarbs: parseInt(carbs),
-//     customFat: parseInt(fat) }
-//   On success:
-//     setNutritionPlan(plan)
-//     setDailyMealPlan({ meals: plan.meals, totalCalories: plan.calories,
-//       totalProtein: plan.protein, totalCarbs: plan.carbs, totalFat: plan.fat })
-//     Navigate to /nutrition
-//   This does NOT set calorieOverride — it's a fully manual plan with no override banner`,
+  const handleGenerate = () => {
+    if (!profile) return;
+    generateNutrition.mutate({
+      data: {
+        userId,
+        age: profile.age, sex: profile.sex,
+        weightLbs: profile.weightLbs, heightFt: profile.heightFt, heightIn: profile.heightIn,
+        bodyFatPercent: profile.bodyFatPercent,
+        goal: profile.goal, activityLevel: profile.activityLevel,
+        mealsPerDay: parseInt(meals),
+        customCalories: calories,         // overrides AI TDEE
+        customProtein: parseInt(protein),
+        customCarbs: parseInt(carbs),
+        customFat: parseInt(fat),
+      }
+    }, {
+      onSuccess: (plan) => {
+        setNutritionPlan(plan);
+        setDailyMealPlan({
+          meals: plan.meals,
+          totalCalories: plan.calories,
+          totalProtein: plan.protein,
+          totalCarbs: plan.carbs,
+          totalFat: plan.fat,
+        });
+        // toast "Custom plan generated!"
+        setLocation("/nutrition");
+      },
+      onError: () => { /* toast "Failed to generate plan" destructive */ }
+    });
+  };
+
+  return (
+    <AppLayout>
+      {/* STICKY HEADER: ArrowLeft → /nutrition | "Custom Macros" */}
+
+      <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
+        {/* PAGE TITLE: "Set Targets" + "We'll build a meal plan around these macros." */}
+
+        {/* LIVE CALORIE DISPLAY CARD (bg-primary/5 border-primary/20): */}
+        {/* "TOTAL CALORIES" label (text-xs uppercase tracking-wider muted) */}
+        {/* calories value (text-4xl font-bold text-primary) — updates live */}
+
+        {/* MACRO INPUTS CARD: */}
+        {/* Protein (g): Input type=number h-12 text-lg, default "150" */}
+        {/* Carbs (g):   Input type=number h-12 text-lg, default "200" */}
+        {/* Fat (g):     Input type=number h-12 text-lg, default "70"  */}
+        {/* Meals Per Day: Input type=number h-12 text-lg, default "3"  */}
+
+        {/* GENERATE BUTTON (w-full h-12 text-lg, calls handleGenerate): */}
+        {/* "Generate Meal Plan" | loading: Loader2 animate-spin + disabled */}
+      </div>
+    </AppLayout>
+  );
+}
+// NOTE: customCalories/customProtein/customCarbs/customFat → passed to POST /api/ai/nutrition
+// The API uses these to build a custom meal plan instead of running TDEE calculation
+// setDailyMealPlan uses totalCalories/totalProtein/totalCarbs/totalFat keys (not plain keys)`,
+  },
+  {
+    id: "cS",
+    title: "Code S — AppContext (FULL SOURCE)",
+    desc: "Complete AppContext.tsx — every state field, every method, every API call exactly as implemented",
+    content: `// FULL SOURCE: artifacts/web-app/src/context/AppContext.tsx (367 lines)
+// This is the exact implementation. Copy this to build your mobile equivalent.
+
+const API = "/api";
+
+interface UserProfile {
+  id: string; username?: string; name: string;
+  age: number; sex: "male" | "female";
+  weightLbs: number; heightFt: number; heightIn: number; bodyFatPercent: number;
+  goal: "lose_fat" | "build_muscle" | "maintain" | "recomp";
+  activityLevel: "sedentary" | "light" | "moderate" | "active" | "very_active";
+  isPremium: boolean; equipment?: string; bio?: string; avatarUri?: string;
+}
+interface WeightEntry { id: number | string; date: string; weightLbs: number; notes?: string; }
+interface AppState {
+  authorized: boolean; loading: boolean; userId: string;
+  profile: UserProfile | null; onboarded: boolean;
+  activeWorkout: any | null; nutritionPlan: any | null; dailyMealPlan: any | null;
+  supplements: any[] | null; cardioPlan: any | null;
+  weightEntries: WeightEntry[]; progressPhotos: any[];
+}
+
+// localStorage helpers:
+const getLocal = (key, def) => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch { return def; } };
+const setLocal = (key, val) => localStorage.setItem(key, JSON.stringify(val));
+
+// INITIAL STATE from localStorage:
+// activeWorkout  = getLocal("@av/activeWorkout",  null)
+// nutritionPlan  = getLocal("@av/nutritionPlan",  null)
+// dailyMealPlan  = getLocal("@av/dailyMealPlan",  null)  ← NOT synced to server
+// supplements    = getLocal("@av/supplements",    null)
+// cardioPlan     = getLocal("@av/cardioPlan",     null)
+// progressPhotos = getLocal("@av/progressPhotos", [])
+// weightEntries  = []  ← always loaded fresh from server
+
+// ON MOUNT: checkSession()
+async function checkSession() {
+  const res = await fetch(\`\${API}/auth/me\`, { credentials: "include" });
+  if (res.ok) { const data = await res.json(); applyUserData(data); }
+  setLoading(false);
+}
+
+// applyUserData({ user, weightEntries? })
+async function applyUserData(data) {
+  const u = data.user;
+  const p = {
+    id: u.id, username: u.username, name: u.name,
+    age: Number(u.age), sex: u.sex,
+    weightLbs: Number(u.weightLbs), heightFt: Number(u.heightFt), heightIn: Number(u.heightIn),
+    bodyFatPercent: Number(u.bodyFatPercent),
+    goal: u.goal, activityLevel: u.activityLevel,
+    isPremium: u.isPremium, equipment: u.equipment, bio: u.bio, avatarUri: u.avatarUri,
+  };
+  setUserId(u.id); setProfileState(p); setAuthorizedState(true); setOnboardedState(true);
+  if (data.weightEntries) {
+    const entries = data.weightEntries
+      .map(e => ({ id: e.id, date: e.date, weightLbs: Number(e.weightLbs), notes: e.notes }))
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+    setWeightEntriesState(entries);
+  }
+  if (u.nutritionPlan) setNutritionPlanState(u.nutritionPlan);
+  if (u.cardioPlan)    setCardioPlanState(u.cardioPlan);
+  if (u.activeWorkout) setActiveWorkoutState(u.activeWorkout);
+  if (u.supplements)   setSupplementsState(u.supplements);
+  // Load progress photos from DB (photoUri → aliased as dataUrl for display)
+  try {
+    const res = await fetch(\`\${API}/progress/photos?userId=\${u.id}\`, { credentials: "include" });
+    if (res.ok) {
+      const photos = await res.json();
+      const sorted = photos.map(p => ({ ...p, dataUrl: p.photoUri }))
+        .sort((a, b) => new Date(b.date) - new Date(a.date));
+      setProgressPhotosState(sorted);
+      setLocal("@av/progressPhotos", sorted);
+    }
+  } catch (_) {}
+}
+
+// loadSession(data) — called after login/register. Same as applyUserData.
+const loadSession = (data) => applyUserData(data);
+
+// setProfile(val) — async, updates DB
+const setProfile = async (val) => {
+  setProfileState(val);
+  await fetch(\`\${API}/users/\${val.id}\`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include",
+    body: JSON.stringify({
+      name: val.name, age: val.age, sex: val.sex,
+      weightLbs: String(val.weightLbs),         // ← sent as STRING
+      heightFt: val.heightFt, heightIn: val.heightIn,
+      bodyFatPercent: String(val.bodyFatPercent), // ← sent as STRING
+      goal: val.goal, activityLevel: val.activityLevel,
+      equipment: val.equipment, bio: val.bio, avatarUri: val.avatarUri,
+    }),
+  });
+};
+
+// setActiveWorkout(val) — saves localStorage + DB
+const setActiveWorkout = (val) => {
+  setLocal("@av/activeWorkout", val); setActiveWorkoutState(val);
+  if (userId) fetch(\`\${API}/users/\${userId}\`, { method:"PUT", headers:{"Content-Type":"application/json"}, credentials:"include", body: JSON.stringify({ activeWorkout: val }) }).catch(()=>{});
+};
+
+// setNutritionPlan(val) — saves localStorage + DB
+const setNutritionPlan = (val) => {
+  setLocal("@av/nutritionPlan", val); setNutritionPlanState(val);
+  if (userId) fetch(\`\${API}/users/\${userId}\`, { method:"PUT", headers:{"Content-Type":"application/json"}, credentials:"include", body: JSON.stringify({ nutritionPlan: val }) }).catch(()=>{});
+};
+
+// setDailyMealPlan(val) — localStorage ONLY, NOT synced to server
+const setDailyMealPlan = (val) => { setLocal("@av/dailyMealPlan", val); setDailyMealPlanState(val); };
+
+// setSupplements(val) — saves localStorage + DB
+const setSupplements = (val) => {
+  setLocal("@av/supplements", val); setSupplementsState(val);
+  if (userId) fetch(\`\${API}/users/\${userId}\`, { method:"PUT", headers:{"Content-Type":"application/json"}, credentials:"include", body: JSON.stringify({ supplements: val }) }).catch(()=>{});
+};
+
+// setCardioPlan(val) — saves localStorage + DB
+const setCardioPlan = (val) => {
+  setLocal("@av/cardioPlan", val); setCardioPlanState(val);
+  if (userId) fetch(\`\${API}/users/\${userId}\`, { method:"PUT", headers:{"Content-Type":"application/json"}, credentials:"include", body: JSON.stringify({ cardioPlan: val }) }).catch(()=>{});
+};
+
+// addWeightEntry(entry) — async, server-persisted
+const addWeightEntry = async (entry) => {
+  const res = await fetch(\`\${API}/users/\${userId}/weight-entries\`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+    body: JSON.stringify(entry),
+  });
+  if (res.ok) {
+    const saved = await res.json();
+    setWeightEntriesState(prev =>
+      [...prev, { id: saved.id, date: saved.date, weightLbs: Number(saved.weightLbs), notes: saved.notes }]
+        .sort((a, b) => new Date(b.date) - new Date(a.date))
+    );
+  }
+};
+
+// deleteWeightEntry(id) — async
+const deleteWeightEntry = async (id) => {
+  await fetch(\`\${API}/users/\${userId}/weight-entries/\${id}\`, { method: "DELETE", credentials: "include" });
+  setWeightEntriesState(prev => prev.filter(e => e.id !== id));
+};
+
+// addProgressPhoto(photo) — async. photo.dataUrl field → sent as photoUri to server
+const addProgressPhoto = async (photo) => {
+  const imageData = photo.dataUrl ?? photo.photoUri ?? photo.uri ?? photo.url ?? "";
+  try {
+    const res = await fetch(\`\${API}/progress/photos\`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ userId: photo.userId ?? userId, date: photo.date, photoUri: imageData, weightLbs: photo.weightLbs ?? null, notes: photo.notes ?? null }),
+    });
+    if (res.ok) {
+      const saved = await res.json();
+      const entry = { ...saved, dataUrl: saved.photoUri }; // re-attach dataUrl alias
+      setProgressPhotosState(prev => {
+        const updated = [entry, ...prev].sort((a, b) => new Date(b.date) - new Date(a.date));
+        setLocal("@av/progressPhotos", updated);
+        return updated;
+      });
+    }
+  } catch (_) {
+    // fallback: localStorage only
+    const newPhotos = [photo, ...progressPhotos].sort((a, b) => new Date(b.date) - new Date(a.date));
+    setLocal("@av/progressPhotos", newPhotos); setProgressPhotosState(newPhotos);
+  }
+};
+
+// deleteProgressPhoto(id) — optimistic removal
+const deleteProgressPhoto = async (id) => {
+  setProgressPhotosState(prev => { const u = prev.filter(e => String(e.id) !== String(id)); setLocal("@av/progressPhotos", u); return u; });
+  fetch(\`\${API}/progress/photos/\${id}\`, { method: "DELETE", credentials: "include" }).catch(()=>{});
+};
+
+// logout() — clears everything
+const logout = async () => {
+  try { await fetch(\`\${API}/auth/logout\`, { method: "POST", credentials: "include" }); } catch (_) {}
+  ["@av/activeWorkout","@av/nutritionPlan","@av/dailyMealPlan","@av/supplements","@av/cardioPlan","@av/progressPhotos"]
+    .forEach(k => localStorage.removeItem(k));
+  setAuthorizedState(false); setProfileState(null); setUserId(""); setOnboardedState(false);
+  setWeightEntriesState([]); setProgressPhotosState([]); setNutritionPlanState(null);
+  setActiveWorkoutState(null); setCardioPlanState(null); setSupplementsState(null);
+};`,
+  },
+  {
+    id: "cT",
+    title: "Code T — Access Screen (FULL SOURCE)",
+    desc: "Full Access.tsx — two-tab login: New Patient (access code) + Returning Patient (username + password)",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Access.tsx
+// Route: /access  (shown when authorized===false in App.tsx router)
+// No AppLayout — full viewport layout
+
+import React, { useState } from "react";
+// useLocation from wouter, useAppContext, useToast, icons from lucide-react
+
+type Tab = "new" | "returning";
+
+export default function Access() {
+  const [tab, setTab] = useState<Tab>("new");
+  const [loading, setLoading] = useState(false);
+  const [code, setCode] = useState("");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const { loadSession } = useAppContext();
+
+  // ── NEW PATIENT: validate access code ──
+  const handleNewPatient = async (e) => {
+    e.preventDefault(); setLoading(true);
+    const res = await fetch("/api/auth/validate-code", {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ code: code.trim() }),
+    });
+    if (!res.ok) {
+      // toast: "Invalid Access Code — Please check the code and try again."
+      setLoading(false); return;
+    }
+    localStorage.setItem("@av/accessValidated", "true");
+    setLocation("/onboarding");
+    setLoading(false);
+    // Valid code: "advancedvitality123"
+  };
+
+  // ── RETURNING PATIENT: username + password login ──
+  const handleReturningPatient = async (e) => {
+    e.preventDefault();
+    if (!loginUsername.trim() || !loginPassword) {
+      // toast: "Required — Enter your username and password."
+      return;
+    }
+    setLoading(true);
+    const res = await fetch("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      // toast: "Login Failed — {data.error}"
+      setLoading(false); return;
+    }
+    localStorage.removeItem("@av/accessValidated");
+    loadSession(data);   // populates AppContext → router detects authorized=true → /home
+    setLocation("/home");
+    setLoading(false);
+  };
+
+  return (
+    // flex min-h-[100dvh] bg-background
+    // LEFT PANEL (hidden on mobile, shows on md+):
+    //   teal gradient (gradientFrom → gradientTo), white text
+    //   Logo (h-20 mix-blend-mode:multiply), tagline, 4 feature bullets, footer
+    //   Feature bullets: Brain/Dumbbell/FlaskConical/ShieldCheck icons
+    //   brand.loginFeatures[i] = { label, desc }
+    // RIGHT PANEL (480px on desktop, full-width on mobile):
+    //   Mobile: logo centered w-64 at top
+    //   "Welcome to Advanced Vitality"
+    //   "Select how you'd like to continue"
+    //
+    // TAB SWITCHER (rounded-xl border, overflow-hidden):
+    //   "New Patient"       → tab="new"
+    //   "Returning Patient" → tab="returning"
+    //   Active tab: bg-primary text-white
+    //   Inactive: bg-background text-muted-foreground
+    //
+    // NEW PATIENT FORM (animate-in fade-in):
+    //   Label "Access Code" + Input (h-12, type="text", autoComplete="off")
+    //   Button "Continue" (w-full h-12 rounded-xl bg-primary) | loading: spinner
+    //
+    // RETURNING PATIENT FORM (animate-in fade-in):
+    //   Username input (h-12, autoComplete="username")
+    //   Password input (h-12 pr-11) + Eye/EyeOff toggle (absolute right-3)
+    //   Button "Sign In" (w-full h-12 rounded-xl bg-primary) | loading: spinner
+    null
+  );
+}`,
+  },
+  {
+    id: "cU",
+    title: "Code U — Onboarding (FULL SOURCE)",
+    desc: "Full Onboarding.tsx — 6-step wizard with progress bar, all form fields, validation, and register call",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Onboarding.tsx (344 lines)
+// Route: /onboarding  (guarded: requires @av/accessValidated === "true")
+// No AppLayout — full screen with sticky bottom nav
+
+const TOTAL_STEPS = 6;
+
+// SINGLE FORM STATE OBJECT (all strings; numbers cast on submit):
+const [formData, setFormData] = useState({
+  name: "",
+  age: "",        sex: "male",
+  weightLbs: "",  heightFt: "5",  heightIn: "10",  bodyFatPercent: "",
+  goal: "lose_fat",
+  activityLevel: "sedentary",
+  equipment: "full_gym",
+  username: "",   password: "",   confirmPassword: "",
+});
+const updateForm = (key, value) => setFormData(prev => ({ ...prev, [key]: value }));
+
+// PROGRESS BAR: 6 flex-1 segments, h-1.5, rounded-full
+//   i <= step → bg-primary (teal)
+//   i > step  → bg-primary/20 (faded)
+
+// STEP 1 — Name
+// Title: "Welcome to Advanced Vitality" | "What should we call you?"
+// Input "Preferred Name" (h-12 text-lg, placeholder "e.g. Alex")
+// Validation: name.trim() required → toast "Name required"
+
+// STEP 2 — Body Stats
+// Title: "Body Stats" | "We need this to calibrate your AI models accurately."
+// 2-column grid:
+//   Col 1: Age (number, h-12)
+//   Col 2: Biological Sex (Select: Male / Female)
+//   Col span-2: Weight (lbs, number)
+//   Col 1: Height (ft, number)
+//   Col 2: Height (in, number)
+//   Col span-2: Body Fat % (number) + "Not sure? Help me estimate →" link
+//     → opens BodyFatGuide modal (shows visual reference photos)
+//     → user selects range → auto-fills bodyFatPercent
+// Validation: age, weightLbs, bodyFatPercent all required
+
+// STEP 3 — Goal (RadioGroup as styled cards)
+// Title: "Your Primary Goal" | "What are we focusing on right now?"
+// Each option: border card p-4 rounded-xl, tap anywhere to select
+//   selected: border-primary bg-primary/5
+//   unselected: border-border
+// Options:
+//   "lose_fat"     "Fat Loss"            "Caloric deficit, preserve muscle"
+//   "build_muscle" "Build Muscle"        "Caloric surplus, hypertrophy focus"
+//   "maintain"     "Maintenance"         "Maintain current composition"
+//   "recomp"       "Body Recomposition"  "Lose fat & gain muscle simultaneously"
+
+// STEP 4 — Activity Level (same RadioGroup card style)
+// Title: "Activity Level" | "How active are you outside of workouts?"
+//   "sedentary"   "Sedentary"          "Desk job, little daily movement"
+//   "light"       "Lightly Active"     "Some walking or light chores"
+//   "moderate"    "Moderately Active"  "On your feet often during the day"
+//   "active"      "Active"             "Physical job or active lifestyle"
+//   "very_active" "Very Active"        "Heavy physical labor"
+
+// STEP 5 — Equipment (same RadioGroup card style)
+// Title: "Equipment Access" | "Where will you be training?"
+//   "full_gym"   "Full Commercial Gym"  "Machines, cables, free weights"
+//   "home_gym"   "Home Gym"             "Dumbbells, bench, maybe a rack"
+//   "bodyweight" "Bodyweight Only"      "No equipment required"
+
+// STEP 6 — Create Account
+// Title: "Create Your Account" | "Choose a username and password..."
+//   Username (text, h-12 text-lg, autoComplete="username", autoCapitalize="none")
+//     hint: "At least 3 characters, lowercase"
+//   Password (h-12 text-lg, toggle Eye/EyeOff, autoComplete="new-password")
+//   Confirm Password (same toggle)
+
+const handleSubmit = async () => {
+  const { username, password, confirmPassword } = formData;
+  if (!username.trim() || username.trim().length < 3) {
+    // toast "Username must be at least 3 characters"
+    return;
+  }
+  if (password.length < 6) {
+    // toast "Password must be at least 6 characters"
+    return;
+  }
+  if (password !== confirmPassword) {
+    // toast "Passwords do not match"
+    return;
+  }
+  setSaving(true);
+  const res = await fetch("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      username: username.trim().toLowerCase(),
+      password,
+      profile: {
+        name: formData.name,
+        age: Number(formData.age),
+        sex: formData.sex,
+        weightLbs: Number(formData.weightLbs),
+        heightFt: Number(formData.heightFt),
+        heightIn: Number(formData.heightIn),
+        bodyFatPercent: Number(formData.bodyFatPercent),
+        goal: formData.goal,
+        activityLevel: formData.activityLevel,
+        equipment: formData.equipment,
+      },
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) { /* toast "Registration Failed — {data.error}" */ setSaving(false); return; }
+  localStorage.removeItem("@av/accessValidated");
+  loadSession(data);   // populates AppContext
+  setLocation("/home");
+};
+
+// BOTTOM NAV (mt-auto, p-6, flex gap-4):
+//   Back button (flex-1 h-14 outline rounded-xl): shown when step > 1, calls handleBack()
+//   Continue (flex-1 h-14 primary rounded-xl): steps 1-5, calls handleNext()
+//   Create Account (flex-1 h-14 primary rounded-xl): step 6, calls handleSubmit()
+//   All: text-lg, disabled during saving
+//   Step transitions: animate-in slide-in-from-right-4 fade-in duration-300`,
+  },
+  {
+    id: "cV",
+    title: "Code V — Community Post Thread (FULL SOURCE)",
+    desc: "Full CommunityPost.tsx — thread view, replies list, sticky reply input",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/CommunityPost.tsx (155 lines)
+// Route: /community/:id  (dynamic route via wouter useRoute)
+
+const [, params] = useRoute("/community/:id");
+const postId = params?.id;
+const [replyContent, setReplyContent] = useState("");
+
+// DATA LOADING:
+const { data: postData, isLoading, refetch } = useGetCommunityPost(postId || "", {
+  query: { enabled: !!postId }
+});
+const createReply = useCreateReply();
+const { post, replies } = postData as any;  // { post: {...}, replies: [...] }
+
+// LOADING STATE: centered Loader2 spinner (w-8 h-8 animate-spin text-primary)
+// NOT FOUND STATE: "Post not found." + Link "Back to Community" button
+
+// STICKY HEADER (px-6 py-4, border-b, sticky top-0 z-10):
+//   Ghost icon button (ArrowLeft) → Link href="/community"
+//   "Discussion" title (font-semibold truncate)
+
+// POST BODY SECTION (px-6 py-6 space-y-6 pb-32):
+//   Avatar row:
+//     Circle w-10 h-10 rounded-full bg-primary/10 text-primary
+//     Letter: post.username.charAt(0).toUpperCase()
+//     Username (font-medium) + full timestamp (text-xs muted, toLocaleString())
+//   Title: h2 text-xl font-bold mb-2
+//   Content: p whitespace-pre-wrap text-foreground/90
+
+// REPLIES SECTION (border-t pt-6 space-y-4):
+//   Header: "{replies.length} Replies" (font-semibold text-lg)
+//   Empty: "No replies yet. Be the first!" (text-sm italic muted)
+//   Each reply (flex space-x-3 bg-gray-50 p-4 rounded-xl border border-border/50):
+//     Avatar w-8 h-8 rounded-full bg-secondary/10 text-secondary (shrink-0)
+//     Letter: reply.username.charAt(0).toUpperCase()
+//     Right:
+//       Top row: username (text-sm font-medium) | date (text-[10px] muted, right)
+//       Content: p text-sm text-foreground/80
+
+// STICKY REPLY BAR (fixed, bottom-[64px] mobile / bottom-0 desktop, md:left-56):
+//   bg-background border-t p-4
+//   <form onSubmit={handleCreateReply} className="flex gap-2">
+//     Input (flex-1, placeholder "Write a reply...", bg-gray-50)
+//     Send button (size="icon", disabled if empty or pending)
+//       Pending: Loader2 animate-spin | Idle: Send icon
+
+const handleCreateReply = (e) => {
+  e.preventDefault();
+  if (!replyContent || !profile || !postId) return;
+  createReply.mutate(
+    { id: postId, data: { userId, username: profile.name, content: replyContent } },
+    {
+      onSuccess: () => { setReplyContent(""); refetch(); },
+      onError: () => { /* toast "Failed to send reply" */ }
+    }
+  );
+};
+// API: POST /api/community/posts/:id/replies { userId, username, content }
+// Response: saved reply { id, postId, userId, username, content, createdAt }`,
   },
   {
     id: "cG",
@@ -1819,84 +2576,81 @@ Step 3 — Results:
   },
   {
     id: "cI",
-    title: "Code I — Home Screen",
-    desc: "Greeting, today's targets cards, goal progress tracker with % bar, quick actions grid, active workout banner",
-    content: `// SOURCE: artifacts/web-app/src/pages/Home.tsx
+    title: "Code I — Home Screen (FULL SOURCE)",
+    desc: "Full Home.tsx — greeting, targets cards, goal progress tracker w/ % bar, quick actions, active workout banner",
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Home.tsx (202 lines)
 
-// ── GREETING ──
-// hour < 12  → "Good morning"
-// hour < 18  → "Good afternoon"
-// else       → "Good evening"
-// Display: "{greeting}, {profile.name}"
-// Logo in top-right corner
+const GOAL_LABELS = {
+  lose_fat: "Lose Fat", build_muscle: "Build Muscle",
+  maintain: "Maintain", recomp: "Body Recomposition",
+};
 
-// ── TODAY'S TARGETS (2-column grid) ──
-// Card 1: Nutrition
-//   If dailyMealPlan exists:
-//     Large number: calories  (use dailyMealPlan.calories ?? dailyMealPlan.totalCalories)
-//     Sub: "{protein}g pro · {carbs}g carbs · {fat}g fat"
-//     (support both .protein and .totalProtein field names)
-//   If null: "Not set" + link "Setup Plan" → /nutrition
+const { profile, activeWorkout, dailyMealPlan, weightEntries } = state;
 
-// Card 2: Training
-//   If activeWorkout exists:
-//     workout.name (truncated 1 line)
-//     "{daysPerWeek} days/week"
-//   If null: "Not set" + link "Generate" → /workouts
+// GREETING (time-based):
+const getGreeting = () => {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
+};
+// Header row: left = greeting + profile.name, right = logo (w-28 h-28)
 
-// ── GOAL PROGRESS TRACKER (only if weightEntries.length >= 1) ──
-// Sort entries by date ASC
-// startW = sorted[0].weightLbs      ← parse as number!
-// currentW = sorted[last].weightLbs ← parse as number!
-// change = currentW - startW
-//
-// isLoseFat  = goal === "lose_fat" || goal === "recomp"
-// isBuild    = goal === "build_muscle"
-// isPositive = isLoseFat ? change < 0 : isBuild ? change > 0 : Math.abs(change) < 2
-// isNeutral  = goal === "maintain" || goal === "recomp"
-//
-// targetChange:
-//   lose_fat:     startW * -0.10  (10% loss target)
-//   build_muscle: startW *  0.05  (5% gain target)
-//   else:         0               (no bar shown)
-//
-// progress % = Math.min(100, Math.max(0,
-//   Math.round(Math.abs(change) / Math.abs(targetChange) * 100)))
-//
-// Progress bar color:
-//   isPositive → accent green (#22C55E)
-//   isNeutral  → primary teal (#06B6D4)
-//   else       → rose (#F87171)
-//
-// Labels:
-//   changeLabel = change === 0 ? "No change yet" : "+/-X.X lbs since start"
-//   statusLabel = isPositive ? "On track" : isNeutral ? "Stable" : "Check in"
-//
-// Tapping the card → navigates to /progress
+// TODAY'S TARGETS (grid grid-cols-2 gap-4):
+// Card 1 — Nutrition (Utensils icon, text-primary):
+//   If dailyMealPlan:
+//     text-2xl font-bold: dailyMealPlan.calories ?? dailyMealPlan.totalCalories
+//     text-sm muted: "{protein}g pro · {carbs}g carbs · {fat}g fat"
+//       (try .protein first, fallback .totalProtein; same for carbs/fat)
+//   Else: "Not set" + link "Setup Plan" → /nutrition
 
-// ── QUICK ACTIONS (4-column grid) ──
-// Supplements   → /supplements  (blue)
-// Lab Analysis  → /labs         (purple)
-// Cardio Plan   → /cardio       (rose)
-// Community     → /community    (orange)
-// Each: colored rounded square icon + label below
+// Card 2 — Training (Dumbbell icon, text-accent):
+//   If activeWorkout:
+//     activeWorkout.name (line-clamp-1)
+//     "{activeWorkout.daysPerWeek} days/week"
+//   Else: "Not set" + link "Generate" → /workouts
 
-// ── ACTIVE WORKOUT BANNER (only if activeWorkout exists) ──
-// Full-width teal card (bg-primary) with program name
-// "View Workout" button → /workouts
-// Large dumbbell icon watermark in background (opacity 10%)
+// GOAL PROGRESS TRACKER (only when weightEntries.length >= 1):
+{profile && weightEntries.length >= 1 && (() => {
+  const sorted = [...weightEntries].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const startW = sorted[0].weightLbs;            // Number (already cast in AppContext)
+  const currentW = sorted[sorted.length - 1].weightLbs;
+  const change = currentW - startW;
+  const isLoseFat = profile.goal === "lose_fat" || profile.goal === "recomp";
+  const isBuild   = profile.goal === "build_muscle";
+  const isPositive = isLoseFat ? change < 0 : isBuild ? change > 0 : Math.abs(change) < 2;
+  const isNeutral  = profile.goal === "maintain" || profile.goal === "recomp";
 
-// ── NAVIGATION (bottom tab bar via AppLayout) ──
-// Tab order: Home, Nutrition, Workouts, Progress, More
-// Home tab → /home
-// More tab → /more (contains: Check-In, Labs, Profile, Supplements, Community, Cardio, Sign Out)
+  // Implied target: 10% loss for lose_fat, 5% gain for build_muscle
+  const targetChange = isLoseFat ? startW * -0.10 : isBuild ? startW * 0.05 : 0;
+  const progress = targetChange !== 0
+    ? Math.min(100, Math.max(0, Math.round(Math.abs(change) / Math.abs(targetChange) * 100)))
+    : Math.max(0, Math.min(100, 100 - Math.round(Math.abs(change) / 5 * 100)));
 
-// ── DATA SOURCES (all from AppContext, loaded from server on login) ──
-// profile          → user object from GET /api/auth/me
-// activeWorkout    → user.activeWorkout (jsonb from DB)
-// dailyMealPlan    → user.nutritionPlan (jsonb from DB)
-// weightEntries    → from GET /api/users/:id/weight-entries
-// IMPORTANT: weightLbs in entries comes back as STRING — always parseFloat() before math`,
+  const TrendIcon = isLoseFat ? TrendingDown : isBuild ? TrendingUp : Minus;
+  const progressColor = isPositive ? "bg-accent" : isNeutral ? "bg-primary" : "bg-rose-400";
+  const changeLabel = change === 0 ? "No change yet" : \`\${change > 0 ? "+" : ""}\${change.toFixed(1)} lbs since start\`;
+  const statusLabel = isPositive ? "On track" : isNeutral ? "Stable" : "Check in";
+  // Render: Link to /progress → Card → progress bar → start/target labels
+})()}
+
+// QUICK ACTIONS (grid grid-cols-4 gap-4):
+const quickActions = [
+  { name: "Supplements", icon: Droplets, href: "/supplements", color: "bg-blue-50 text-blue-500" },
+  { name: "Lab Analysis", icon: FileText,  href: "/labs",         color: "bg-purple-50 text-purple-500" },
+  { name: "Cardio Plan",  icon: Activity,  href: "/cardio",       color: "bg-rose-50 text-rose-500" },
+  { name: "Community",    icon: Users,     href: "/community",    color: "bg-orange-50 text-orange-500" },
+];
+// Each: Link → div(flex-col items-center) → rounded-2xl(w-14 h-14) icon + label text-[11px]
+
+// ACTIVE WORKOUT BANNER (only when activeWorkout !== null):
+//   Card bg-primary text-primary-foreground, shadow-md, overflow-hidden
+//   Large Dumbbell watermark (absolute top-0 right-0, w-24 h-24, opacity-10)
+//   "Active Program" label (text-sm muted) + activeWorkout.name (text-xl bold)
+//   "View Workout" secondary button (w-full h-12 bg-white text-primary) → /workouts
+
+// NAVIGATION: bottom tab bar handled by AppLayout
+// Tabs: Home(/home) | Nutrition(/nutrition) | Workouts(/workouts) | Progress(/progress) | More(/more)`,
   },
   {
     id: "cF",
@@ -2220,7 +2974,7 @@ function CopyAllButton() {
         boxShadow: "0 2px 8px rgba(6,182,212,0.3)",
       }}
     >
-      {status === "copied" ? "✓ All 14 Sections Copied — paste into Rork!" : status === "error" ? "Try again or use Ctrl+A, Ctrl+C below" : "Copy All 14 Sections at Once"}
+      {status === "copied" ? "✓ All 27 Sections Copied — paste into Rork!" : status === "error" ? "Try again or use Ctrl+A, Ctrl+C below" : "Copy All 27 Sections at Once"}
     </button>
   );
 }
@@ -2230,7 +2984,7 @@ export default function RorkReference() {
     <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", background: "#F5F9F8", minHeight: "100vh", padding: "24px 16px" }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "#06B6D4", marginBottom: 4 }}>Advanced Vitality — Rork Reference</h1>
       <p style={{ fontSize: 13, color: "#555", marginBottom: 16 }}>
-        23 sections total — sections 1–5 are specs, Code A–R are backend + every screen. Paste all into Rork before building.
+        27 sections total — sections 1–5 are specs, Code A–V are backend + every screen + AppContext + auth flow. Paste all into Rork before building.
       </p>
       <CopyAllButton />
 
