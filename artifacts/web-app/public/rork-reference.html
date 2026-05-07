@@ -701,6 +701,499 @@ Step 3 — Results:
   </textarea>
 </div>
 
+<!-- DIVIDER -->
+<div style="margin: 32px 0 16px; font-size: 13px; font-weight: 700; color: #888; text-transform: uppercase; letter-spacing: 1px;">
+  Backend Source Code — Paste so Rork knows exactly how the server works
+</div>
+
+<!-- CODE SECTION A -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Code A — Check-In Decision Engine</div>
+      <div class="section-desc">The full logic that decides hold / adjust_diet / adjust_cardio per goal</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'codeA')">Copy</button>
+  </div>
+  <textarea id="codeA" readonly>
+// FILE: artifacts/api-server/src/lib/checkInEngine.ts
+// This is the exact decision engine used by POST /api/check-in
+
+export function calcWeightTrend(entries) {
+  // Takes array of { date: string, weightLbs: number|string }
+  // Returns trend flags based on last 14 days of data
+  // weeklyRate = net weight change / weeks elapsed
+
+  // isLosingAtTargetRate: weeklyRate <= -0.5 && >= -1.5
+  // noLossForTwoWeeks:    netChange >= -0.25 (almost no movement)
+  // trendingDown:         weeklyRate < -0.25
+  // trendingUpForTwoWeeks: weeklyRate > 0.5 && daysDiff >= 10
+  // isStable:             |netChange| <= 1.5
+  // slightlyUp:           weeklyRate > 0.2 && <= 1.0
+  // trendingDownTooFast:  weeklyRate < -1.5
+  // gainingAtTargetRate:  weeklyRate >= 0.25 && <= 0.75
+  // notGainingForTwoWeeks: weeklyRate < 0.25
+  // gainingTooFast:       weeklyRate > 0.75
+}
+
+export function generateWeeklyAdjustment(goal, weightTrend, checkIn) {
+  // Step 1: Check adherence (average of 4 scores)
+  // If adherence < 85% → always returns action: "hold" with reason "Adherence below 85%"
+
+  // Step 2: Check red flags (returns "coach_review" if any true):
+  //   sleepQuality === "very_poor"
+  //   energy === "very_low"
+  //   hunger === "extreme"
+  //   trainingPerformance === "significantly_worse"
+  //   digestion === "severe_bloating_or_constipation"
+  //   stress === "very_high"
+  //   symptomsReported === true
+
+  // Step 3: Goal-specific logic:
+
+  // LOSE_FAT logic:
+  //   isLosingAtTargetRate → hold "On track"
+  //   clothesFit=looser OR lookLeaner OR waistTrend=down → hold "Body comp improving"
+  //   bloating OR waterRetention OR sleep=poor OR stress=high → hold "Water retention masking progress"
+  //   noLossForTwoWeeks:
+  //     if hunger=high OR energy=low OR performance=worse → adjust_cardio +1 session
+  //     else → adjust_diet -100 kcal
+
+  // MAINTENANCE logic:
+  //   isStable → hold
+  //   trendingDown → adjust_diet +75 kcal
+  //   trendingUpForTwoWeeks → adjust_diet_or_cardio (-75 kcal OR +2 cardio)
+
+  // RECOMP logic:
+  //   stable + (waistTrend=down OR lookLeaner) + performance ok → hold (classic recomp)
+  //   slightlyUp + performance=better → hold (muscle gain)
+  //   trendingDownTooFast → adjust_diet +75 kcal (protect muscle)
+  //   trendingUpForTwoWeeks + waistTrend=up → adjust_diet_or_cardio (-75 kcal OR +1 cardio)
+
+  // BUILD_MUSCLE logic:
+  //   gainingAtTargetRate → hold
+  //   notGainingForTwoWeeks → adjust_diet +125 kcal
+  //   gainingTooFast → adjust_diet -75 kcal
+  //   digestion issues → coach_review
+}
+
+// Response shape from POST /api/check-in:
+// {
+//   action: "hold"|"adjust_diet"|"adjust_cardio"|"adjust_diet_or_cardio"|"coach_review",
+//   reason: "plain English explanation",
+//   recommendation: "what to do",
+//   coachReviewNeeded: boolean,
+//   calorieDelta: number (e.g. -100, +75, +125),
+//   cardioSessionsDelta: number (e.g. +1, +2),
+//   weightTrend: { ...trend flags },
+//   checkInId: number,
+//   date: "YYYY-MM-DD"
+// }
+
+// IMPORTANT RULES:
+// - Only show Approve/Reject buttons when action is "adjust_diet", "adjust_cardio", or "adjust_diet_or_cardio"
+// - action = "hold" or "coach_review": show info card only, no action buttons
+// - Adherence < 85% always returns "hold" regardless of weight trend
+  </textarea>
+</div>
+
+<!-- CODE SECTION B -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Code B — Auth Route (auth.ts)</div>
+      <div class="section-desc">Full source: validate-code, register, login, logout, me</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'codeB')">Copy</button>
+  </div>
+  <textarea id="codeB" readonly>
+// FILE: artifacts/api-server/src/routes/auth.ts
+
+// POST /api/auth/validate-code
+// Body: { code: string }
+// Checks: code.trim().toLowerCase() === "advancedvitality123"
+// 200: { valid: true }
+// 400: { error: "Invalid access code" }
+
+// POST /api/auth/register
+// Body: { username: string, password: string, profile: { name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, equipment } }
+// Validates: username min 3 chars, password min 6 chars, profile present
+// Checks username unique in DB
+// Hashes password with bcrypt (10 rounds)
+// Creates user with id = "user_${Date.now()}_${random}" and isPremium: true
+// Sets req.session.userId = user.id
+// 200: { user: { ...UserObject without passwordHash }, weightEntries: [] }
+// 400: { error: "Username must be at least 3 characters" }
+// 400: { error: "Password must be at least 6 characters" }
+// 400: { error: "Username already taken" }
+
+// POST /api/auth/login
+// Body: { username: string, password: string }
+// Lowercases username, finds user in DB, bcrypt.compare password
+// Sets req.session.userId = user.id
+// Fetches weight entries ordered by createdAt ASC
+// 200: { user: { ...UserObject without passwordHash }, weightEntries: [...] }
+// 401: { error: "Invalid username or password" }
+
+// POST /api/auth/logout
+// Destroys session, clears av.sid cookie
+// 200: { ok: true }
+
+// GET /api/auth/me
+// Reads req.session.userId
+// If no userId: 401 { error: "Not authenticated" }
+// Fetches user from DB, fetches weight entries ordered by createdAt ASC
+// 200: { user: { ...UserObject without passwordHash }, weightEntries: [...] }
+
+// SESSION CONFIG (app.ts):
+// Cookie name: "av.sid"
+// httpOnly: true
+// secure: true in production
+// sameSite: "none" in production, "lax" in dev
+// maxAge: 30 days
+// Store: connect-pg-simple (PostgreSQL session table named "session")
+
+// USERNAME RULES:
+// - Always stored as lowercase
+// - Minimum 3 characters
+// - Must be unique
+// - normalize to lowercase before sending register/login requests
+  </textarea>
+</div>
+
+<!-- CODE SECTION C -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Code C — AI Nutrition & Workout Routes (ai.ts part 1)</div>
+      <div class="section-desc">Macro calculation formula, nutrition plan generation, meal refresh, single meal regeneration, workout generation</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'codeC')">Copy</button>
+  </div>
+  <textarea id="codeC" readonly>
+// FILE: artifacts/api-server/src/routes/ai.ts (part 1 of 2)
+
+// ── MACRO CALCULATION (used internally by POST /api/ai/nutrition) ──
+// Uses Mifflin-St Jeor BMR:
+//   Male:   10*weightKg + 6.25*heightCm - 5*age + 5
+//   Female: 10*weightKg + 6.25*heightCm - 5*age - 161
+//
+// Activity multipliers:
+//   sedentary=1.2, light=1.375, moderate=1.55, active=1.725, very_active=1.9
+//
+// TDEE = BMR * activityMultiplier
+//
+// Goal adjustments:
+//   lose_fat:     calories = tdee * 0.80 (20% deficit)
+//                 protein = weightLbs * (male? 1.25 : 1.0) g/lb
+//                 fat = 25% of calories
+//   build_muscle: calories = tdee * 1.10 (10% surplus)
+//                 protein = weightLbs * (male? 1.4 : 1.2) g/lb
+//                 fat = 28% of calories
+//   recomp:       calories = tdee * 0.95 (small deficit)
+//                 protein = weightLbs * (male? 1.25 : 1.0) g/lb
+//                 fat = 25% of calories
+//   maintain:     calories = tdee
+//                 protein = weightLbs * (male? 1.25 : 1.0) g/lb
+//                 fat = 28% of calories
+//
+// carbs = (calories - protein*4 - fat*9) / 4
+//
+// If customCalories/customProtein/customCarbs/customFat are provided → skip calculation, use those
+
+// ── DIET STYLE MACRO OVERRIDES ──
+//   low_carb:   carbs capped at 100g, fat fills remainder
+//   low_fat:    fat = 18% of calories (min 25g), carbs fill remainder
+//   ketogenic:  carbs = 5% of calories (min 20g), fat fills remainder, protein * 0.7
+//   balanced / plant_based / mediterranean: macros unchanged, only food choices differ
+
+// ── POST /api/ai/nutrition ──
+// Meal names by count:
+//   3 meals: Breakfast, Lunch, Dinner
+//   4 meals: Breakfast, Lunch, Afternoon Snack, Dinner
+//   5 meals: Breakfast, Mid-Morning Snack, Lunch, Afternoon Snack, Dinner
+//
+// Protein shake integration (when includeShakes=true):
+//   - Shake goes in snack slots first, then non-breakfast/dinner slots
+//   - Shake brand: NuEthix ISO Perfect Protein
+//   - Per scoop: 120 cal, 25g protein, 2g carbs, 2g fat
+//   - scoopsPerShake: "1" (30g) | "1.5" (45g) | "2" (60g)
+//   - Shake replaces meal protein — real food fills remaining macros
+//   - isShake: true on that meal object
+//
+// Returns: { calories, protein, carbs, fat, tdee, deficit, meals, notes }
+// Server ALWAYS overrides AI numbers with server-calculated macros (AI can't be trusted for math)
+
+// ── POST /api/ai/nutrition/refresh-meals ──
+// Gets fresh meals with different foods but same macro targets
+// Body: { calories, protein, carbs, fat, goal, age, sex, mealsPerDay, avoidFoods[], preferFoods[] }
+// Returns: { meals[], totalCalories, totalProtein, totalCarbs, totalFat, varietyNote }
+// Focus: microbiome diversity — includes fermented foods, fiber, colorful veg, varied proteins
+
+// ── POST /api/ai/nutrition/regenerate-meal ──
+// Rebuilds one specific meal within the same macro budget
+// Body: { mealName, mealTime, targetCalories, targetProtein, targetCarbs, targetFat, goal,
+//          preferredProtein?, preferredCarbs?, preferredFats?,
+//          preferredVegetables[]?, preferredFruits[]?, preferredSpices[]?,
+//          removedItems[]? }
+// removedItems: foods permanently excluded. Server tells AI to increase portions of remaining
+//               foods to compensate rather than substituting directly
+// Returns: { name, time, calories, protein, carbs, fat, foods[], microbiomeTip }
+// Server enforces: macros on returned meal are always targetCalories/Protein/Carbs/Fat (not AI's)
+
+// ── POST /api/ai/workout ──
+// Body: { age, sex, weightLbs, bodyFatPercent, goal, activityLevel, daysPerWeek, equipment }
+// equipment: "full_gym" | "home_gym" | "bodyweight"
+// daysPerWeek: 3-6
+// Returns: { name, description, daysPerWeek, durationWeeks: 8, days[], tips[] }
+// Each day: { day, name, focus, exercises[] }
+// Each exercise: { name, sets, reps, rest, notes }
+// AI model: gpt-5.1 with response_format: json_object
+
+// ── POST /api/ai/rebalance-meals ──
+// For when some meals are already eaten and remaining meals need to hit leftover macros
+// Body: { dailyTargets: {calories,protein,carbs,fat}, lockedMeals[], mealsToRebalance[], profile }
+// lockedMeals = already eaten meals (subtracted from daily budget)
+// mealsToRebalance = upcoming meals (split remaining budget among these)
+// Returns: { meals[], adjustmentNote }
+  </textarea>
+</div>
+
+<!-- CODE SECTION D -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Code D — AI Cardio, Supplements, Food Scan (ai.ts part 2)</div>
+      <div class="section-desc">Cardio plan logic, supplement selection rules, food photo scanner, lab analyzer</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'codeD')">Copy</button>
+  </div>
+  <textarea id="codeD" readonly>
+// FILE: artifacts/api-server/src/routes/ai.ts (part 2 of 2)
+
+// ── POST /api/ai/cardio ──
+// Body: { goal, sex, age, weightLbs, activityLevel, daysPerWeek, cardioType }
+// cardioType determines the ENTIRE plan structure:
+//
+//   "steps":  NO structured cardio at all. Sessions = daily step goals + post-meal walks.
+//             stepGoal: 8,000-12,000/day. No HIIT, no Zone 2. hiitProtocol: null
+//             Example session: { day:"Every day", type:"Post-dinner walk", duration:"15 min", intensity:"Easy" }
+//
+//   "zone2":  True Zone 2 only (60-70% max HR, conversational pace, nasal breathing)
+//             40-60 min sessions. Treadmill walks, bike, elliptical, rowing.
+//             hiitProtocol: null. Include step goal for NEAT.
+//
+//   "liss":   Low Intensity Steady State — incline treadmill, bike, elliptical at easy pace
+//             30-60 min sessions. No HIIT. hiitProtocol: null.
+//
+//   "mixed":  HIIT (max 2x/week) + LISS on alternating days
+//             hiitProtocol: { work, rest, rounds, exercises[] }
+//             Include step goal for NEAT.
+//
+//   "hiit":   High intensity intervals 2-3 days/week max, recovery days between
+//             hiitProtocol with detailed work/rest/rounds
+//             Include step goal for NEAT.
+//
+// Returns: { weeklyPlan[], stepGoal, weeklyCardioMinutes, estimatedWeeklyCaloriesBurned, hiitProtocol, tips[], notes }
+// weeklyPlan item: { day, type, duration, intensity, description, caloriesBurned }
+
+// ── POST /api/ai/supplements ──
+// Body: { goal, sex, age, bodyFatPercent, activityLevel }
+// STRICT RULES for the AI prompt:
+//   - ALWAYS use NuEthix products. Never generic brands.
+//   - Fat loss / GLP-1: MUST include Thyro-Boost (essential) + Liposomal L-Carnitine (essential) + GDA-MAX Pro (recommended)
+//   - Muscle building: MUST include Nu-Creatine (essential) + Nu-Glutamine (recommended) + GDA-MAX Pro (recommended)
+//   - Female HRT: MUST include Estro-Cort (essential) + Nu-Woman if 40+ (essential) + DHEA if 35+
+//   - Male HRT: MUST include DHEA Capsules (essential) + Nu-D3+K2 (essential)
+//   - All patients: Nu-D3+K2 and Prosorb+ Magnesium always recommended
+//   - High cortisol/stress: Add Ashwagandha KSM-66 + Cort-Eaze
+//   - Gut/bloating: Add Bloat-Eaze Pro + Flora-Protect
+//
+// Returns: { supplements[], notes[], disclaimer }
+// Each supplement: { name, dosage, timing, benefit, priority, brand, url }
+// priority: "essential" | "recommended" | "optional"
+// All buy URLs go to scoobyhealth.com (NOT nuethix.com directly)
+// Discount code: SCOOBY10 for 10% off
+
+// ── POST /api/ai/scan-food ──
+// Body: { imageBase64: "data:image/jpeg;base64,..." }
+// Uses gpt-4o vision to identify food items and estimate macros from a photo
+// Returns: {
+//   items: [{ item, portion, calories, protein, carbs, fat }],
+//   totals: { calories, protein, carbs, fat },
+//   confidence: "low"|"medium"|"high",
+//   notes: "about estimation accuracy"
+// }
+// Rules: lists ALL visible foods including sauces/oils/drinks/condiments
+// If unclear, estimates conservatively and notes it
+
+// ── POST /api/ai/analyze-labs (SSE / streaming) ──
+// Body: { labText, labType, goal, age, sex }
+// labText max 15,000 chars (truncated server-side)
+// Uses gpt-4.1-mini with streaming
+// SSE format — use EventSource or SSE library, NOT regular fetch:
+//   data: { "type": "progress" }          — emitted every 25 chunks as keep-alive
+//   data: { "type": "result", "data": { markers[], summary, recommendations[], urgentFlags[], disclaimer } }
+//   data: { "type": "error", "error": "..." }
+//
+// Each marker: { name, value, unit, referenceRange, status, interpretation }
+// status: "normal" | "low" | "high" | "critical_low" | "critical_high"
+// Display colors: normal=green, low=yellow, high=orange, critical=red
+
+// ── POST /api/ai/compare-photos ──
+// Body: { userId, goal }
+// Reads progress photos from DB for userId
+// Requirements: 2+ photos at least 21 days apart
+// If not eligible: { eligible: false, reason: "not_enough_photos"|"too_soon", minWeeks: 3 }
+// If eligible: uses gpt-4o vision to compare oldest vs newest photo
+// Returns: {
+//   eligible: true,
+//   daysApart: number,
+//   rating: "significant"|"moderate"|"minimal"|"none"|"regression",
+//   areasImproved: [],
+//   areasUnchanged: [],
+//   coachNote: "2-3 sentence professional assessment to patient",
+//   engineSignal: "improving"|"stalled"|"regressing"
+// }
+  </textarea>
+</div>
+
+<!-- CODE SECTION E -->
+<div class="section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Code E — Users, Check-In, Nutrition Logs, Workouts, Progress Routes</div>
+      <div class="section-desc">All remaining route files: user CRUD, weight entries, food logging, barcode scanner, workout save, progress photos</div>
+    </div>
+    <button class="copy-btn" onclick="copySection(this, 'codeE')">Copy</button>
+  </div>
+  <textarea id="codeE" readonly>
+// FILE: artifacts/api-server/src/routes/users.ts
+
+// GET /api/users/:userId
+// Returns user without passwordHash
+// 404 if not found
+
+// PUT /api/users/:userId
+// Updates any user fields. passwordHash and username are ALWAYS stripped before update (can't be changed this way).
+// Used to save AI-generated plans: { nutritionPlan: {...} }, { activeWorkout: {...} }, { cardioPlan: {...} }, { supplements: {...} }
+// Also used for profile edits: name, age, sex, weightLbs, heightFt, heightIn, bodyFatPercent, goal, activityLevel, equipment, bio, avatarUri
+// Sets updatedAt = new Date() automatically
+// 200: { ...UserObject without passwordHash }
+
+// GET /api/users/:userId/weight-entries
+// Returns all entries ordered by createdAt ASC
+
+// POST /api/users/:userId/weight-entries
+// Body: { date: "YYYY-MM-DD", weightLbs: number, notes?: string }
+// weightLbs stored as string (numeric type in DB) — parse with parseFloat() on client before math
+// 200: { id, userId, date, weightLbs, notes, createdAt }
+
+// DELETE /api/users/:userId/weight-entries/:entryId
+// entryId is the integer id of the weight_entries row
+// 200: { ok: true }
+
+// ─────────────────────────────────────────────────────────────────
+
+// FILE: artifacts/api-server/src/routes/checkIn.ts
+
+// POST /api/check-in
+// Body: { userId, goal, mealAdherence, cardioAdherence, trainingAdherence, stepsAdherence,
+//         clothesFit, lookLeaner, waistTrend, hunger, energy, sleepQuality, stress,
+//         digestion, bloating, waterRetention, trainingPerformance, symptomsReported }
+// Fetches last 20 weight entries for userId, computes weightTrend
+// Runs generateWeeklyAdjustment(goal, weightTrend, checkInInput)
+// Inserts row into weeklyCheckInsTable with all fields + result
+// 201: { action, reason, recommendation, calorieDelta, cardioSessionsDelta, coachReviewNeeded,
+//         weightTrend, checkInId, date }
+
+// POST /api/check-in/apply-adjustment
+// adjustmentType: "nutrition" | "cardio"
+//
+// For nutrition:
+//   Body: { adjustmentType:"nutrition", userId, currentCalories, calorieDelta, currentProtein, currentCarbs, currentFat }
+//   newCalories = max(1000, round(currentCalories + calorieDelta))
+//   Keeps protein the same. Recalculates fat and carbs proportionally.
+//   Updates users.nutrition_plan in DB with { calories, protein, carbs, fat }
+//   200: { calories: newCalories, protein, carbs, fat }
+//
+// For cardio:
+//   Body: { adjustmentType:"cardio", userId, currentSessionsPerWeek, cardioSessionsDelta,
+//            cardioType, goal, sex, age, weightLbs, activityLevel }
+//   newSessions = clamp(1-6, currentSessionsPerWeek + cardioSessionsDelta)
+//   Calls gpt-5.1 to generate a new CardioPlan with newSessions days/week
+//   Updates users.cardio_plan in DB
+//   200: { ...new CardioPlan }
+
+// GET /api/check-in/history?userId=:userId
+// Returns last 12 check-ins ordered by createdAt DESC
+// Each: { id, userId, date, mealAdherence, cardioAdherence, trainingAdherence, stepsAdherence,
+//          clothesFit, lookLeaner, waistTrend, action, reason, recommendation, coachReviewNeeded, createdAt }
+
+// ─────────────────────────────────────────────────────────────────
+
+// FILE: artifacts/api-server/src/routes/nutrition.ts
+
+// GET /api/nutrition/barcode/:barcode
+// Looks up barcode via Open Food Facts API (world.openfoodfacts.org)
+// Returns: { barcode, name, brand, servingSize, calories, protein, carbs, fat, fiber, sugar, sodium }
+// 404 if product not found
+
+// GET /api/nutrition/logs?userId=:userId&date=:date
+// date is optional — omit to get ALL logs for user
+// Returns array of food log entries
+
+// POST /api/nutrition/logs
+// Body: any foodLog fields (userId, date, mealName, item, portion, calories, protein, carbs, fat)
+// 201: { ...foodLog }
+
+// DELETE /api/nutrition/logs/:id
+// 200: { success: true }
+
+// ─────────────────────────────────────────────────────────────────
+
+// FILE: artifacts/api-server/src/routes/workouts.ts
+
+// GET /api/workouts?userId=:userId
+// Returns all saved workout programs for user (id returned as string)
+
+// POST /api/workouts
+// Body: { userId, program: { ...WorkoutPlan } }
+// First deactivates all existing workouts for userId (isActive: false)
+// Then inserts new workout with isActive: true
+// 201: { id, userId, program, isActive, createdAt } (id as string)
+
+// ─────────────────────────────────────────────────────────────────
+
+// FILE: artifacts/api-server/src/routes/progress.ts
+
+// GET /api/progress/photos?userId=:userId
+// Returns all progress photos for user (id as string)
+
+// POST /api/progress/photos
+// Body: { userId, date: "YYYY-MM-DD", photoUri: "data:image/jpeg;base64,...", label?: string }
+// photoUri = base64 data URI of the photo
+// 201: { id, userId, date, photoUri, label, createdAt }
+// NOTE: photos are stored as base64 in the DB. For the compare-photos AI endpoint,
+//       the server reads photoUri directly and sends it to gpt-4o vision.
+
+// DELETE /api/progress/photos/:id
+// 200: { success: true }
+
+// ─────────────────────────────────────────────────────────────────
+
+// FULL API ROUTE LIST (all endpoints):
+// Auth:       POST /api/auth/validate-code, /register, /login, /logout | GET /api/auth/me
+// Users:      GET|PUT /api/users/:id | GET|POST /api/users/:id/weight-entries | DELETE /api/users/:id/weight-entries/:eid
+// AI:         POST /api/ai/nutrition, /nutrition/refresh-meals, /nutrition/regenerate-meal, /ai/rebalance-meals
+//             POST /api/ai/workout, /cardio, /supplements, /scan-food, /compare-photos, /analyze-labs (SSE)
+// Check-In:   POST /api/check-in, /check-in/apply-adjustment | GET /api/check-in/history
+// Nutrition:  GET /api/nutrition/barcode/:barcode | GET|POST /api/nutrition/logs | DELETE /api/nutrition/logs/:id
+// Workouts:   GET|POST /api/workouts
+// Progress:   GET|POST /api/progress/photos | DELETE /api/progress/photos/:id
+  </textarea>
+</div>
+
 <script>
 function copySection(btn, id) {
   const el = document.getElementById(id);
