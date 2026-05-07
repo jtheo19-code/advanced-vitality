@@ -6,3 +6,9 @@ id = "rUIsDPgVo--ItgZH_y-oQ"
 uri = "file://advanced-vitality-source.zip"
 type = "unspecified"
 title = "Advanced Vitality — Full Source Code"
+
+[[outputs]]
+id = "-gPmxkbIzU-hxW5Uhu1RV"
+uri = "file://advanced-vitality-rork-reference.md"
+type = "text"
+title = "Advanced Vitality — Complete Rork/Swift Reference"
