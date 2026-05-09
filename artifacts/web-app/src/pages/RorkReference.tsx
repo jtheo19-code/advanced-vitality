@@ -5002,10 +5002,12 @@ export default function CommunityPost() {
 }`,
   },
   {
-    id: "cG",
-    title: "Code G — Check-In Screen (full logic)",
-    desc: "3-step flow, all form fields & exact values, handleSubmit, handleApply, approve/reject, photo analysis trigger",
-    content: `// FULL SOURCE: artifacts/web-app/src/pages/CheckIn.tsx (744 lines)
+    id: "cG1",
+    title: "Code G-1 — Check-In: Logic + State (paste FIRST)",
+    desc: "CheckIn.tsx lines 1–204: imports, all useState hooks, step data constants, handleSubmit, handleApply, photo analysis handler. Paste this first, then paste G-2 for the full JSX.",
+    content: `// CHECK-IN PART 1 OF 2 — CheckIn.tsx lines 1–204
+// Paste this first. G-2 contains the full JSX return to finish the screen.
+// After merging both parts, the file is 744 lines.
 
 import React, { useState, useMemo } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -5173,6 +5175,19 @@ export default function CheckIn() {
       setAdjustStatus("idle");
     }
   };
+}`,
+  },
+  {
+    id: "cG2",
+    title: "Code G-2 — Check-In: Full JSX Return (paste SECOND)",
+    desc: "CheckIn.tsx lines 203–744: hasEnoughWeightData derived value, full 3-step JSX (step 1 vitals, step 2 energy/sleep/mood, step 3 review & submit), progress photos panel, AI approve/reject UI, adjustment banners. Continues CheckIn() function from G-1.",
+    content: `// CHECK-IN PART 2 OF 2 — CheckIn.tsx lines 203–744
+// IMPORTANT: This continues the CheckIn() component function from G-1.
+// All state and handlers from G-1 are used here.
+// The function closes with the final } at the very end.
+
+export default function CheckIn() {
+  // ... (all imports, state, and handlers from G-1 above)
 
   const hasEnoughWeightData = (weightEntries?.length ?? 0) >= 2;
 
