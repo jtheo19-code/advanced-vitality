@@ -2866,41 +2866,75 @@ export default function Nutrition() {
     id: "cK",
     title: "Code K — Progress Screen (FULL SOURCE)",
     desc: "Full Progress.tsx — weight log form, photo upload w/ DB, collapsible guide, 2-col grid, AI eligibility",
-    content: `// FULL SOURCE: artifacts/web-app/src/pages/Progress.tsx (278 lines)
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Progress.tsx (279 lines)
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Plus, Camera, Scale, History, Trash2, ChevronDown, ChevronUp,
+  Sun, Shirt, MapPin, Clock, RotateCcw, Sparkles, Info
+} from "lucide-react";
+import { Link } from "wouter";
 
-// PHOTO_RULES constant (used in collapsible guide):
 const PHOTO_RULES = [
-  { icon: <Clock />, title: "Morning only",
-    detail: "Right after waking up — post-bathroom, before food or water. Same hydration state every week." },
-  { icon: <MapPin />, title: "Same exact spot",
-    detail: "Use a blank wall or bathroom mirror. Mark your feet position with tape if needed. Consistent distance matters." },
-  { icon: <Sun />, title: "Even lighting, no flash",
-    detail: "Natural light from in front of you — not behind (no silhouettes). Avoid harsh shadows across your body." },
-  { icon: <Shirt />, title: "Same clothing every time",
-    detail: "Men: shorts only. Women: sports bra + shorts. No baggy clothing — the AI reads body shape, not fabric." },
-  { icon: <RotateCcw />, title: "Three angles",
-    detail: "Front, right side, back. Relaxed posture — don't flex or suck in. Natural stance gives the most accurate read." },
-  { icon: <Sparkles />, title: "Every 4 weeks for AI analysis",
-    detail: "The AI compares photos taken at least 3 weeks apart. Weekly uploads are fine, but comparisons run on a 4-week cycle." },
+  {
+    icon: <Clock className="w-5 h-5 text-primary" />,
+    title: "Morning only",
+    detail: "Right after waking up — post-bathroom, before food or water. Same hydration state every week.",
+  },
+  {
+    icon: <MapPin className="w-5 h-5 text-primary" />,
+    title: "Same exact spot",
+    detail: "Use a blank wall or bathroom mirror. Mark your feet position with tape if needed. Consistent distance matters.",
+  },
+  {
+    icon: <Sun className="w-5 h-5 text-primary" />,
+    title: "Even lighting, no flash",
+    detail: "Natural light from in front of you — not behind (no silhouettes). Avoid harsh shadows across your body.",
+  },
+  {
+    icon: <Shirt className="w-5 h-5 text-primary" />,
+    title: "Same clothing every time",
+    detail: "Men: shorts only. Women: sports bra + shorts. No baggy clothing — the AI reads body shape, not fabric.",
+  },
+  {
+    icon: <RotateCcw className="w-5 h-5 text-primary" />,
+    title: "Three angles",
+    detail: "Front, right side, back. Relaxed posture — don't flex or suck in. Natural stance gives the most accurate read.",
+  },
+  {
+    icon: <Sparkles className="w-5 h-5 text-primary" />,
+    title: "Every 4 weeks for AI analysis",
+    detail: "The AI compares photos taken at least 3 weeks apart. Weekly uploads are fine, but comparisons run on a 4-week cycle for reliable results.",
+  },
 ];
 
 export default function Progress() {
   const { state, addWeightEntry, addProgressPhoto, deleteProgressPhoto } = useAppContext();
   const { weightEntries, progressPhotos } = state;
-  const [weight, setWeight] = useState("");
-  const [showGuide, setShowGuide] = useState(progressPhotos.length === 0); // open for first-time users
+  const { toast } = useToast();
 
-  // WEIGHT LOG
-  const handleLogWeight = (e) => {
+  const [weight, setWeight] = useState("");
+  const [showGuide, setShowGuide] = useState(progressPhotos.length === 0);
+
+  const handleLogWeight = (e: React.FormEvent) => {
     e.preventDefault();
     if (!weight) return;
-    addWeightEntry({ id: crypto.randomUUID(), date: new Date().toISOString(), weightLbs: Number(weight) });
+    addWeightEntry({
+      id: crypto.randomUUID(),
+      date: new Date().toISOString(),
+      weightLbs: Number(weight),
+    });
     setWeight("");
-    // toast "Weight logged successfully"
+    toast({ title: "Weight logged successfully" });
   };
 
-  // PHOTO UPLOAD — reads as base64 DataURL, sends to AppContext
-  const handlePhotoUpload = (e) => {
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -2908,59 +2942,201 @@ export default function Progress() {
       addProgressPhoto({
         id: crypto.randomUUID(),
         date: new Date().toISOString(),
-        dataUrl: event.target?.result,       // ← becomes photoUri in DB
-        weightLbs: weightEntries[0]?.weightLbs,  // attach most recent weight
+        dataUrl: event.target?.result as string,
+        weightLbs: weightEntries[0]?.weightLbs,
       });
-      // toast "Photo saved successfully"
+      toast({ title: "Photo saved successfully" });
     };
     reader.readAsDataURL(file);
   };
 
-  // AI ELIGIBILITY CHECK — any 2 photos >= 21 days apart?
   const hasEligiblePair = (() => {
     if (progressPhotos.length < 2) return false;
-    const sorted = [...progressPhotos].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const cutoff = new Date(sorted[0].date);
+    const sorted = [...progressPhotos].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+    const newest = sorted[0];
+    const cutoff = new Date(newest.date);
     cutoff.setDate(cutoff.getDate() - 21);
     return sorted.some(p => new Date(p.date) <= cutoff);
   })();
 
-  const latestWeight = weightEntries[0]?.weightLbs;  // first entry = newest (sorted desc)
+  const latestWeight = weightEntries[0]?.weightLbs;
 
   return (
     <AppLayout>
-      {/* PAGE HEADER */}
-      {/* h1 "Progress" + p "Track your physical transformation." */}
+      <div className="px-6 py-8 space-y-8 animate-in fade-in duration-300">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Progress</h1>
+          <p className="text-muted-foreground">Track your physical transformation.</p>
+        </div>
 
-      {/* WEIGHT LOG CARD */}
-      {/* CardHeader: Scale icon + "Log Weight" | right: latestWeight in teal (if exists) */}
-      {/* Form: Input type=number step=0.1 h-12 + Button "Log" h-12 px-6 */}
-      {/* "View Full History →" link → /weight-history (only if entries.length > 0) */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg flex items-center justify-between">
+              <span className="flex items-center">
+                <Scale className="w-5 h-5 mr-2 text-primary" /> Log Weight
+              </span>
+              {latestWeight && (
+                <span className="text-xl font-bold text-primary">
+                  {latestWeight} <span className="text-sm font-normal text-muted-foreground">lbs</span>
+                </span>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleLogWeight} className="flex gap-3">
+              <Input
+                type="number"
+                step="0.1"
+                placeholder="Weight in lbs"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+                className="h-12"
+              />
+              <Button type="submit" className="h-12 px-6">Log</Button>
+            </form>
+            {weightEntries.length > 0 && (
+              <div className="mt-4 pt-4 border-t flex justify-end">
+                <Link href="/weight-history" className="text-sm text-primary font-medium flex items-center">
+                  View Full History <History className="w-4 h-4 ml-1" />
+                </Link>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-      {/* PHOTOS SECTION */}
-      {/* Header: Camera icon + "Photos" */}
-      {/* If hasEligiblePair: pill badge "✦ AI Ready" (bg-primary/10 text-primary) */}
-      {/* Right: Label → hidden file input → trigger on click: "+ Add Photo" */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold tracking-tight flex items-center">
+              <Camera className="w-5 h-5 mr-2 text-primary" /> Photos
+              {hasEligiblePair && (
+                <span className="ml-2 text-[11px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" /> AI Ready
+                </span>
+              )}
+            </h2>
+            <div>
+              <Label htmlFor="photo-upload" className="cursor-pointer">
+                <div className="flex items-center text-sm font-medium text-primary hover:text-primary/80 transition-colors">
+                  <Plus className="w-4 h-4 mr-1" /> Add Photo
+                </div>
+              </Label>
+              <Input
+                id="photo-upload"
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handlePhotoUpload}
+              />
+            </div>
+          </div>
 
-      {/* COLLAPSIBLE GUIDE (border-primary/20 bg-primary/5) */}
-      {/* Default open when progressPhotos.length === 0 */}
-      {/* Toggle button: Info icon + "How to take photos for AI analysis" + chevron up/down */}
-      {/* When open: border-t border-primary/10, 6 rules, amber warning box */}
-      {/* Amber box: "Why this matters — different angle/shadow can make fat loss look like gain" */}
+          <Card className="border-primary/20 bg-primary/5">
+            <button
+              type="button"
+              className="w-full"
+              onClick={() => setShowGuide(v => !v)}
+            >
+              <div className="flex items-center justify-between px-5 py-4">
+                <div className="flex items-center gap-2">
+                  <Info className="w-4 h-4 text-primary shrink-0" />
+                  <span className="text-sm font-semibold text-foreground">How to take photos for AI analysis</span>
+                </div>
+                {showGuide
+                  ? <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                  : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+              </div>
+            </button>
 
-      {/* PHOTO GRID (grid grid-cols-2 gap-4) — only when photos exist */}
-      {/* Each: relative group rounded-xl overflow-hidden aspect-[3/4] */}
-      {/*   <img src={photo.dataUrl} object-cover w-full h-full /> */}
-      {/*   Bottom gradient overlay: date + weightLbs (if not null) */}
-      {/*   Delete btn: top-right, w-8 h-8 rounded-full bg-black/50, opacity-0 group-hover:opacity-100 */}
-      {/*   → deleteProgressPhoto(photo.id) */}
+            {showGuide && (
+              <div className="px-5 pb-5 space-y-4 border-t border-primary/10 pt-4">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  The AI compares two photos side-by-side to detect body composition changes. Inconsistent photos produce unreliable results — follow these rules every single time.
+                </p>
+                <div className="space-y-3">
+                  {PHOTO_RULES.map((rule) => (
+                    <div key={rule.title} className="flex gap-3 items-start">
+                      <div className="w-8 h-8 rounded-lg bg-white border border-primary/20 flex items-center justify-center shrink-0">
+                        {rule.icon}
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">{rule.title}</p>
+                        <p className="text-xs text-muted-foreground leading-relaxed mt-0.5">{rule.detail}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mt-2">
+                  <p className="text-xs font-semibold text-amber-800 mb-0.5">Why this matters</p>
+                  <p className="text-xs text-amber-700 leading-relaxed">
+                    A different camera angle or shadow can make fat loss look like fat gain — and vice versa. The AI is reading shape, definition, and fat distribution, not just overall size. Consistency is what makes the comparison meaningful.
+                  </p>
+                </div>
+              </div>
+            )}
+          </Card>
 
-      {/* EMPTY STATE (no photos): */}
-      {/*   dashed teal border card, Camera icon, "No photos yet" */}
-      {/*   "Upload First Photo" button → triggers second hidden file input */}
-
-      {/* AI READY INFO CARD (when hasEligiblePair): */}
-      {/*   "Your photos are far enough apart for an AI comparison — run it from the Check-In page." */}
+          {progressPhotos.length === 0 ? (
+            <Card className="bg-primary/5 border-dashed border-2 border-primary/20">
+              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                <Camera className="w-12 h-12 text-primary/40 mb-3" />
+                <p className="font-semibold text-foreground mb-1">No photos yet</p>
+                <p className="text-muted-foreground text-sm mb-5 max-w-[260px]">
+                  Read the guide above, then take your first set of three angles — front, side, back.
+                </p>
+                <Label htmlFor="photo-upload-empty" className="cursor-pointer">
+                  <div className="h-10 px-5 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:bg-primary/90 transition-colors">
+                    Upload First Photo
+                  </div>
+                </Label>
+                <Input
+                  id="photo-upload-empty"
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handlePhotoUpload}
+                />
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {hasEligiblePair && (
+                <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3">
+                  <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                  <p className="text-xs text-primary font-medium">
+                    Your photos are far enough apart for an AI comparison — run it from the <strong>Check-In</strong> page.
+                  </p>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4">
+                {progressPhotos.map((photo) => (
+                  <div
+                    key={photo.id}
+                    className="relative group rounded-xl overflow-hidden shadow-sm border border-border aspect-[3/4]"
+                  >
+                    <img src={photo.dataUrl} alt="Progress" className="w-full h-full object-cover" />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3">
+                      <p className="text-white text-sm font-medium">
+                        {new Date(photo.date).toLocaleDateString()}
+                      </p>
+                      {photo.weightLbs && (
+                        <p className="text-white/80 text-xs">{photo.weightLbs} lbs</p>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => deleteProgressPhoto(photo.id)}
+                      className="absolute top-2 right-2 w-8 h-8 bg-black/50 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </AppLayout>
   );
 }
@@ -3705,25 +3881,34 @@ export default function Community() {
     title: "Code Q — Weight History Screen (FULL SOURCE)",
     desc: "Full WeightHistory.tsx — Recharts line chart, total change stat, full entries list with delete",
     content: `// FULL SOURCE: artifacts/web-app/src/pages/WeightHistory.tsx (131 lines)
-// Route: /weight-history  (linked from Progress screen)
+import React from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { ArrowLeft, Trash2, TrendingDown, TrendingUp, Minus } from "lucide-react";
+import { Link } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { format } from "date-fns";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
 export default function WeightHistory() {
   const { state, deleteWeightEntry } = useAppContext();
   const { weightEntries } = state;
+  const { toast } = useToast();
 
-  // Sort oldest→newest for chart (left-to-right chronological)
-  const sortedEntries = [...weightEntries].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const sortedEntries = [...weightEntries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
   const chartData = sortedEntries.map(entry => ({
     date: format(new Date(entry.date), "MMM d"),
-    weight: entry.weightLbs,
+    weight: entry.weightLbs
   }));
 
-  const handleDelete = (id) => {
+  const handleDelete = (id: string) => {
     deleteWeightEntry(id);
-    // toast "Entry deleted"
+    toast({ title: "Entry deleted" });
   };
 
-  // TOTAL CHANGE STAT (requires 2+ entries)
   const getStats = () => {
     if (weightEntries.length < 2) return null;
     const latest = sortedEntries[sortedEntries.length - 1].weightLbs;
@@ -3731,14 +3916,21 @@ export default function WeightHistory() {
     const diff = latest - oldest;
     return { diff, isLoss: diff < 0, isGain: diff > 0 };
   };
+
   const stats = getStats();
 
   return (
     <AppLayout>
-      {/* STICKY HEADER: ArrowLeft → /progress | "Weight History" */}
+      <div className="px-6 py-4 flex items-center border-b border-border bg-background sticky top-0 z-10">
+        <Link href="/progress">
+          <Button variant="ghost" size="icon" className="-ml-2 mr-2">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+        </Link>
+        <h1 className="font-semibold">Weight History</h1>
+      </div>
 
       <div className="px-6 py-8 space-y-6 animate-in fade-in duration-300">
-        {/* LINE CHART (only when weightEntries.length > 0) */}
         {weightEntries.length > 0 && (
           <Card>
             <CardContent className="p-6">
@@ -3746,29 +3938,41 @@ export default function WeightHistory() {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                    <XAxis dataKey="date" axisLine={false} tickLine={false}
-                      tick={{ fontSize: 12, fill: "#64748B" }} dy={10} />
-                    <YAxis domain={["auto", "auto"]} axisLine={false} tickLine={false}
-                      tick={{ fontSize: 12, fill: "#64748B" }} dx={-10} />
-                    <Tooltip
-                      contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgb(0 0 0/0.1)" }}
-                      itemStyle={{ color: "#06B6D4", fontWeight: "bold" }}
+                    <XAxis
+                      dataKey="date"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 12, fill: '#64748B' }}
+                      dy={10}
                     />
-                    <Line type="monotone" dataKey="weight" stroke="#06B6D4" strokeWidth={3}
-                      dot={{ r: 4, fill: "#06B6D4", strokeWidth: 0 }}
-                      activeDot={{ r: 6, fill: "#06B6D4" }} />
+                    <YAxis
+                      domain={['auto', 'auto']}
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 12, fill: '#64748B' }}
+                      dx={-10}
+                    />
+                    <Tooltip
+                      contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                      itemStyle={{ color: '#06B6D4', fontWeight: 'bold' }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="weight"
+                      stroke="#06B6D4"
+                      strokeWidth={3}
+                      dot={{ r: 4, fill: '#06B6D4', strokeWidth: 0 }}
+                      activeDot={{ r: 6, fill: '#06B6D4' }}
+                    />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
 
-              {/* TOTAL CHANGE STAT */}
               {stats && (
                 <div className="mt-4 pt-4 border-t flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Total Change</span>
-                  <div className={\`flex items-center font-bold \${stats.isLoss ? "text-green-600" : stats.isGain ? "text-orange-600" : "text-muted-foreground"}\`}>
-                    {stats.isLoss ? <TrendingDown className="w-4 h-4 mr-1" />
-                     : stats.isGain ? <TrendingUp className="w-4 h-4 mr-1" />
-                     : <Minus className="w-4 h-4 mr-1" />}
+                  <div className={\`flex items-center font-bold \${stats.isLoss ? 'text-green-600' : stats.isGain ? 'text-orange-600' : 'text-muted-foreground'}\`}>
+                    {stats.isLoss ? <TrendingDown className="w-4 h-4 mr-1" /> : stats.isGain ? <TrendingUp className="w-4 h-4 mr-1" /> : <Minus className="w-4 h-4 mr-1" />}
                     {Math.abs(stats.diff).toFixed(1)} lbs
                   </div>
                 </div>
@@ -3777,16 +3981,31 @@ export default function WeightHistory() {
           </Card>
         )}
 
-        {/* ENTRIES LIST (h2 "All Entries") */}
-        {/* Sorted newest→oldest: [...weightEntries].sort((a,b) => new Date(b.date) - new Date(a.date)) */}
-        {/* Empty: "No weight entries yet." in dashed card */}
-        {/* Each row (p-4 bg-white rounded-xl border shadow-sm): */}
-        {/*   Left: "{entry.weightLbs} lbs" (text-lg font-bold) + date (format "MMMM d, yyyy 'at' h:mm a") */}
-        {/*   Right: Trash2 button (hover:text-destructive) → handleDelete(entry.id) */}
+        <div className="space-y-3">
+          <h2 className="text-lg font-bold">All Entries</h2>
+          {weightEntries.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8 bg-gray-50 rounded-xl border border-dashed">No weight entries yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {[...weightEntries].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((entry) => (
+                <div key={entry.id} className="flex items-center justify-between p-4 bg-white rounded-xl border border-border shadow-sm">
+                  <div>
+                    <p className="font-bold text-lg">{entry.weightLbs} <span className="text-sm font-normal text-muted-foreground">lbs</span></p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(entry.date), "MMMM d, yyyy 'at' h:mm a")}</p>
+                  </div>
+                  <Button variant="ghost" size="icon" onClick={() => handleDelete(entry.id)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </AppLayout>
   );
 }
+
 // MOBILE NOTES:
 // Use Victory Native or react-native-chart-kit (or Gifted Charts) for line chart
 // Long-press on entry row → Alert.alert confirm → deleteWeightEntry
@@ -4066,91 +4285,207 @@ const logout = async () => {
     id: "cT",
     title: "Code T — Access Screen (FULL SOURCE)",
     desc: "Full Access.tsx — two-tab login: New Patient (access code) + Returning Patient (username + password)",
-    content: `// FULL SOURCE: artifacts/web-app/src/pages/Access.tsx
+    content: `// FULL SOURCE: artifacts/web-app/src/pages/Access.tsx (201 lines)
 // Route: /access  (shown when authorized===false in App.tsx router)
 // No AppLayout — full viewport layout
-
 import React, { useState } from "react";
-// useLocation from wouter, useAppContext, useToast, icons from lucide-react
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { useAppContext } from "@/context/AppContext";
+import { ShieldCheck, Brain, Dumbbell, FlaskConical, Loader2, Eye, EyeOff } from "lucide-react";
+import brand from "@/brand.config";
+
+const featureIcons = [Brain, Dumbbell, FlaskConical, ShieldCheck];
+const features = brand.loginFeatures.map((f, i) => ({ icon: featureIcons[i], ...f }));
+
+const API = "/api";
 
 type Tab = "new" | "returning";
 
 export default function Access() {
   const [tab, setTab] = useState<Tab>("new");
+  const [, setLocation] = useLocation();
+  const { loadSession } = useAppContext();
+  const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+
   const [code, setCode] = useState("");
+
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPw, setShowLoginPw] = useState(false);
-  const { loadSession } = useAppContext();
 
-  // ── NEW PATIENT: validate access code ──
-  const handleNewPatient = async (e) => {
-    e.preventDefault(); setLoading(true);
-    const res = await fetch("/api/auth/validate-code", {
-      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
-      body: JSON.stringify({ code: code.trim() }),
-    });
-    if (!res.ok) {
-      // toast: "Invalid Access Code — Please check the code and try again."
-      setLoading(false); return;
+  const handleNewPatient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const res = await fetch(\`\${API}/auth/validate-code\`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ code: code.trim() }),
+      });
+      if (!res.ok) {
+        const { error } = await res.json();
+        throw new Error(error || "Invalid access code");
+      }
+      localStorage.setItem("@av/accessValidated", "true");
+      setLocation("/onboarding");
+    } catch (err: any) {
+      toast({ title: "Invalid Access Code", description: "Please check the code and try again.", variant: "destructive" });
+    } finally {
+      setLoading(false);
     }
-    localStorage.setItem("@av/accessValidated", "true");
-    setLocation("/onboarding");
-    setLoading(false);
-    // Valid code: "advancedvitality123"
   };
 
-  // ── RETURNING PATIENT: username + password login ──
-  const handleReturningPatient = async (e) => {
+  const handleReturningPatient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginUsername.trim() || !loginPassword) {
-      // toast: "Required — Enter your username and password."
+      toast({ title: "Required", description: "Enter your username and password.", variant: "destructive" });
       return;
     }
     setLoading(true);
-    const res = await fetch("/api/auth/login", {
-      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
-      body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      // toast: "Login Failed — {data.error}"
-      setLoading(false); return;
+    try {
+      const res = await fetch(\`\${API}/auth/login\`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Login failed");
+      localStorage.removeItem("@av/accessValidated");
+      loadSession(data);
+      setLocation("/home");
+    } catch (err: any) {
+      toast({ title: "Login Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
     }
-    localStorage.removeItem("@av/accessValidated");
-    loadSession(data);   // populates AppContext → router detects authorized=true → /home
-    setLocation("/home");
-    setLoading(false);
   };
 
   return (
-    // flex min-h-[100dvh] bg-background
-    // LEFT PANEL (hidden on mobile, shows on md+):
-    //   teal gradient (gradientFrom → gradientTo), white text
-    //   Logo (h-20 mix-blend-mode:multiply), tagline, 4 feature bullets, footer
-    //   Feature bullets: Brain/Dumbbell/FlaskConical/ShieldCheck icons
-    //   brand.loginFeatures[i] = { label, desc }
-    // RIGHT PANEL (480px on desktop, full-width on mobile):
-    //   Mobile: logo centered w-64 at top
-    //   "Welcome to Advanced Vitality"
-    //   "Select how you'd like to continue"
-    //
-    // TAB SWITCHER (rounded-xl border, overflow-hidden):
-    //   "New Patient"       → tab="new"
-    //   "Returning Patient" → tab="returning"
-    //   Active tab: bg-primary text-white
-    //   Inactive: bg-background text-muted-foreground
-    //
-    // NEW PATIENT FORM (animate-in fade-in):
-    //   Label "Access Code" + Input (h-12, type="text", autoComplete="off")
-    //   Button "Continue" (w-full h-12 rounded-xl bg-primary) | loading: spinner
-    //
-    // RETURNING PATIENT FORM (animate-in fade-in):
-    //   Username input (h-12, autoComplete="username")
-    //   Password input (h-12 pr-11) + Eye/EyeOff toggle (absolute right-3)
-    //   Button "Sign In" (w-full h-12 rounded-xl bg-primary) | loading: spinner
-    null
+    <div className="flex min-h-[100dvh] bg-background">
+      <div className="hidden md:flex flex-col flex-1 text-white p-12 justify-between" style={{ background: \`linear-gradient(to bottom right, \${brand.colors.gradientFrom}, \${brand.colors.gradientTo})\` }}>
+        <div className="flex items-center gap-3">
+          <img src={\`\${import.meta.env.BASE_URL}\${brand.logoFile}\`} alt={brand.appName} className="h-20 w-auto object-contain" style={{ mixBlendMode: "multiply" }} />
+        </div>
+        <div className="space-y-8">
+          <div>
+            <h2 className="text-4xl font-bold leading-tight mb-3">{brand.tagline.replace(" by AI.", "")}<br />by AI.</h2>
+            <p className="text-white/80 text-lg leading-relaxed max-w-md">Built for HRT and GLP-1 patients who want more than generic advice. Precision programs, real data, real results.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-5 max-w-md">
+            {features.map(({ icon: Icon, label, desc }) => (
+              <div key={label} className="flex items-start gap-4">
+                <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0 mt-0.5">
+                  <Icon className="w-4.5 h-4.5 text-white" strokeWidth={2} />
+                </div>
+                <div>
+                  <p className="font-semibold text-sm">{label}</p>
+                  <p className="text-white/70 text-sm mt-0.5 leading-snug">{desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="text-white/50 text-xs">{brand.footerText}</p>
+      </div>
+
+      <div className="flex flex-col items-center justify-center w-full md:w-[480px] md:shrink-0 px-8 py-12 bg-background">
+        <div className="w-full max-w-sm space-y-8">
+          <div className="flex flex-col items-center md:items-start space-y-4">
+            <div className="md:hidden flex flex-col items-center mb-2">
+              <img src={\`\${import.meta.env.BASE_URL}\${brand.logoFile}\`} alt={brand.appName} className="w-64 h-auto object-contain" style={{ mixBlendMode: "multiply" }} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Welcome to {brand.appName}</h1>
+              <p className="text-muted-foreground mt-1 text-sm">Select how you'd like to continue</p>
+            </div>
+          </div>
+
+          <div className="flex rounded-xl border border-border overflow-hidden">
+            <button
+              className={\`flex-1 py-2.5 text-sm font-semibold transition-colors \${tab === "new" ? "bg-primary text-white" : "bg-background text-muted-foreground hover:text-foreground"}\`}
+              onClick={() => setTab("new")}
+            >
+              New Patient
+            </button>
+            <button
+              className={\`flex-1 py-2.5 text-sm font-semibold transition-colors \${tab === "returning" ? "bg-primary text-white" : "bg-background text-muted-foreground hover:text-foreground"}\`}
+              onClick={() => setTab("returning")}
+            >
+              Returning Patient
+            </button>
+          </div>
+
+          {tab === "new" && (
+            <form onSubmit={handleNewPatient} className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <p className="text-sm text-muted-foreground">Enter your access code to get started. You'll create your account during setup.</p>
+              <div className="space-y-2">
+                <Label htmlFor="code" className="text-sm font-medium">Access Code</Label>
+                <Input
+                  id="code"
+                  type="text"
+                  placeholder="Enter your access code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="h-12 px-4"
+                  autoComplete="off"
+                />
+              </div>
+              <Button type="submit" className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-xl shadow-md" disabled={loading}>
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Continue"}
+              </Button>
+            </form>
+          )}
+
+          {tab === "returning" && (
+            <form onSubmit={handleReturningPatient} className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="space-y-2">
+                <Label htmlFor="login-username" className="text-sm font-medium">Username</Label>
+                <Input
+                  id="login-username"
+                  type="text"
+                  placeholder="Your username"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  className="h-12 px-4"
+                  autoComplete="username"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="login-password" className="text-sm font-medium">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="login-password"
+                    type={showLoginPw ? "text" : "password"}
+                    placeholder="Your password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className="h-12 px-4 pr-11"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPw(v => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <Button type="submit" className="w-full h-12 font-semibold bg-primary hover:bg-primary/90 text-white rounded-xl shadow-md" disabled={loading}>
+                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Sign In"}
+              </Button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }`,
   },
@@ -4161,124 +4496,350 @@ export default function Access() {
     content: `// FULL SOURCE: artifacts/web-app/src/pages/Onboarding.tsx (344 lines)
 // Route: /onboarding  (guarded: requires @av/accessValidated === "true")
 // No AppLayout — full screen with sticky bottom nav
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { useAppContext } from "@/context/AppContext";
+import { Loader2, Eye, EyeOff } from "lucide-react";
+import brand from "@/brand.config";
+import { BodyFatGuide } from "@/components/BodyFatGuide";
 
 const TOTAL_STEPS = 6;
+const API = "/api";
 
-// SINGLE FORM STATE OBJECT (all strings; numbers cast on submit):
-const [formData, setFormData] = useState({
-  name: "",
-  age: "",        sex: "male",
-  weightLbs: "",  heightFt: "5",  heightIn: "10",  bodyFatPercent: "",
-  goal: "lose_fat",
-  activityLevel: "sedentary",
-  equipment: "full_gym",
-  username: "",   password: "",   confirmPassword: "",
-});
-const updateForm = (key, value) => setFormData(prev => ({ ...prev, [key]: value }));
+export default function Onboarding() {
+  const [step, setStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const { loadSession } = useAppContext();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [showBFGuide, setShowBFGuide] = useState(false);
 
-// PROGRESS BAR: 6 flex-1 segments, h-1.5, rounded-full
-//   i <= step → bg-primary (teal)
-//   i > step  → bg-primary/20 (faded)
-
-// STEP 1 — Name
-// Title: "Welcome to Advanced Vitality" | "What should we call you?"
-// Input "Preferred Name" (h-12 text-lg, placeholder "e.g. Alex")
-// Validation: name.trim() required → toast "Name required"
-
-// STEP 2 — Body Stats
-// Title: "Body Stats" | "We need this to calibrate your AI models accurately."
-// 2-column grid:
-//   Col 1: Age (number, h-12)
-//   Col 2: Biological Sex (Select: Male / Female)
-//   Col span-2: Weight (lbs, number)
-//   Col 1: Height (ft, number)
-//   Col 2: Height (in, number)
-//   Col span-2: Body Fat % (number) + "Not sure? Help me estimate →" link
-//     → opens BodyFatGuide modal (shows visual reference photos)
-//     → user selects range → auto-fills bodyFatPercent
-// Validation: age, weightLbs, bodyFatPercent all required
-
-// STEP 3 — Goal (RadioGroup as styled cards)
-// Title: "Your Primary Goal" | "What are we focusing on right now?"
-// Each option: border card p-4 rounded-xl, tap anywhere to select
-//   selected: border-primary bg-primary/5
-//   unselected: border-border
-// Options:
-//   "lose_fat"     "Fat Loss"            "Caloric deficit, preserve muscle"
-//   "build_muscle" "Build Muscle"        "Caloric surplus, hypertrophy focus"
-//   "maintain"     "Maintenance"         "Maintain current composition"
-//   "recomp"       "Body Recomposition"  "Lose fat & gain muscle simultaneously"
-
-// STEP 4 — Activity Level (same RadioGroup card style)
-// Title: "Activity Level" | "How active are you outside of workouts?"
-//   "sedentary"   "Sedentary"          "Desk job, little daily movement"
-//   "light"       "Lightly Active"     "Some walking or light chores"
-//   "moderate"    "Moderately Active"  "On your feet often during the day"
-//   "active"      "Active"             "Physical job or active lifestyle"
-//   "very_active" "Very Active"        "Heavy physical labor"
-
-// STEP 5 — Equipment (same RadioGroup card style)
-// Title: "Equipment Access" | "Where will you be training?"
-//   "full_gym"   "Full Commercial Gym"  "Machines, cables, free weights"
-//   "home_gym"   "Home Gym"             "Dumbbells, bench, maybe a rack"
-//   "bodyweight" "Bodyweight Only"      "No equipment required"
-
-// STEP 6 — Create Account
-// Title: "Create Your Account" | "Choose a username and password..."
-//   Username (text, h-12 text-lg, autoComplete="username", autoCapitalize="none")
-//     hint: "At least 3 characters, lowercase"
-//   Password (h-12 text-lg, toggle Eye/EyeOff, autoComplete="new-password")
-//   Confirm Password (same toggle)
-
-const handleSubmit = async () => {
-  const { username, password, confirmPassword } = formData;
-  if (!username.trim() || username.trim().length < 3) {
-    // toast "Username must be at least 3 characters"
-    return;
-  }
-  if (password.length < 6) {
-    // toast "Password must be at least 6 characters"
-    return;
-  }
-  if (password !== confirmPassword) {
-    // toast "Passwords do not match"
-    return;
-  }
-  setSaving(true);
-  const res = await fetch("/api/auth/register", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({
-      username: username.trim().toLowerCase(),
-      password,
-      profile: {
-        name: formData.name,
-        age: Number(formData.age),
-        sex: formData.sex,
-        weightLbs: Number(formData.weightLbs),
-        heightFt: Number(formData.heightFt),
-        heightIn: Number(formData.heightIn),
-        bodyFatPercent: Number(formData.bodyFatPercent),
-        goal: formData.goal,
-        activityLevel: formData.activityLevel,
-        equipment: formData.equipment,
-      },
-    }),
+  const [formData, setFormData] = useState({
+    name: "",
+    age: "",
+    sex: "male",
+    weightLbs: "",
+    heightFt: "5",
+    heightIn: "10",
+    bodyFatPercent: "",
+    goal: "lose_fat",
+    activityLevel: "sedentary",
+    equipment: "full_gym",
+    username: "",
+    password: "",
+    confirmPassword: "",
   });
-  const data = await res.json();
-  if (!res.ok) { /* toast "Registration Failed — {data.error}" */ setSaving(false); return; }
-  localStorage.removeItem("@av/accessValidated");
-  loadSession(data);   // populates AppContext
-  setLocation("/home");
-};
 
-// BOTTOM NAV (mt-auto, p-6, flex gap-4):
-//   Back button (flex-1 h-14 outline rounded-xl): shown when step > 1, calls handleBack()
-//   Continue (flex-1 h-14 primary rounded-xl): steps 1-5, calls handleNext()
-//   Create Account (flex-1 h-14 primary rounded-xl): step 6, calls handleSubmit()
-//   All: text-lg, disabled during saving
-//   Step transitions: animate-in slide-in-from-right-4 fade-in duration-300`,
+  const updateForm = (key: string, value: string) => {
+    setFormData(prev => ({ ...prev, [key]: value }));
+  };
+
+  const handleNext = () => {
+    if (step === 1 && !formData.name.trim()) {
+      toast({ title: "Name required", variant: "destructive" }); return;
+    }
+    if (step === 2 && (!formData.age || !formData.weightLbs || !formData.bodyFatPercent)) {
+      toast({ title: "All fields required", variant: "destructive" }); return;
+    }
+    setStep(s => s + 1);
+  };
+
+  const handleBack = () => setStep(s => s - 1);
+
+  const handleSubmit = async () => {
+    const { username, password, confirmPassword } = formData;
+    if (!username.trim() || username.trim().length < 3) {
+      toast({ title: "Username must be at least 3 characters", variant: "destructive" }); return;
+    }
+    if (password.length < 6) {
+      toast({ title: "Password must be at least 6 characters", variant: "destructive" }); return;
+    }
+    if (password !== confirmPassword) {
+      toast({ title: "Passwords do not match", variant: "destructive" }); return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch(\`\${API}/auth/register\`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          username: username.trim().toLowerCase(),
+          password,
+          profile: {
+            name: formData.name,
+            age: Number(formData.age),
+            sex: formData.sex,
+            weightLbs: Number(formData.weightLbs),
+            heightFt: Number(formData.heightFt),
+            heightIn: Number(formData.heightIn),
+            bodyFatPercent: Number(formData.bodyFatPercent),
+            goal: formData.goal,
+            activityLevel: formData.activityLevel,
+            equipment: formData.equipment,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Registration failed");
+      localStorage.removeItem("@av/accessValidated");
+      loadSession(data);
+      setLocation("/home");
+    } catch (err: any) {
+      toast({ title: "Registration Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col min-h-[100dvh] bg-background">
+      <div className="px-6 py-4">
+        <div className="flex items-center gap-2 mb-8">
+          {Array.from({ length: TOTAL_STEPS }, (_, i) => i + 1).map(i => (
+            <div key={i} className={\`h-1.5 flex-1 rounded-full \${i <= step ? 'bg-primary' : 'bg-primary/20'}\`} />
+          ))}
+        </div>
+
+        <div className="space-y-8">
+          {step === 1 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome to {brand.appName}</h1>
+                <p className="text-muted-foreground">What should we call you?</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="name">Preferred Name</Label>
+                <Input id="name" value={formData.name} onChange={(e) => updateForm("name", e.target.value)} placeholder="e.g. Alex" className="h-12 text-lg" />
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Body Stats</h1>
+                <p className="text-muted-foreground">We need this to calibrate your AI models accurately.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="age">Age</Label>
+                  <Input id="age" type="number" value={formData.age} onChange={(e) => updateForm("age", e.target.value)} placeholder="Years" className="h-12 text-lg" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Biological Sex</Label>
+                  <Select value={formData.sex} onValueChange={(val) => updateForm("sex", val)}>
+                    <SelectTrigger className="h-12 text-lg"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2 col-span-2">
+                  <Label htmlFor="weight">Weight (lbs)</Label>
+                  <Input id="weight" type="number" value={formData.weightLbs} onChange={(e) => updateForm("weightLbs", e.target.value)} placeholder="lbs" className="h-12 text-lg" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Height (Ft)</Label>
+                  <Input type="number" value={formData.heightFt} onChange={(e) => updateForm("heightFt", e.target.value)} className="h-12 text-lg" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Height (In)</Label>
+                  <Input type="number" value={formData.heightIn} onChange={(e) => updateForm("heightIn", e.target.value)} className="h-12 text-lg" />
+                </div>
+                <div className="space-y-2 col-span-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="bf">Estimated Body Fat %</Label>
+                    <button type="button" onClick={() => setShowBFGuide(true)} className="text-xs text-primary font-medium underline underline-offset-2">
+                      Not sure? Help me estimate →
+                    </button>
+                  </div>
+                  <Input id="bf" type="number" value={formData.bodyFatPercent} onChange={(e) => updateForm("bodyFatPercent", e.target.value)} placeholder="e.g. 15" className="h-12 text-lg" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Your Primary Goal</h1>
+                <p className="text-muted-foreground">What are we focusing on right now?</p>
+              </div>
+              <RadioGroup value={formData.goal} onValueChange={(val) => updateForm("goal", val)} className="space-y-3">
+                {[
+                  { id: "lose_fat", label: "Fat Loss", desc: "Caloric deficit, preserve muscle" },
+                  { id: "build_muscle", label: "Build Muscle", desc: "Caloric surplus, hypertrophy focus" },
+                  { id: "maintain", label: "Maintenance", desc: "Maintain current composition" },
+                  { id: "recomp", label: "Body Recomposition", desc: "Lose fat & gain muscle simultaneously" }
+                ].map(opt => (
+                  <div key={opt.id} className={\`flex items-center space-x-3 border p-4 rounded-xl cursor-pointer transition-colors \${formData.goal === opt.id ? 'border-primary bg-primary/5' : 'border-border'}\`} onClick={() => updateForm("goal", opt.id)}>
+                    <RadioGroupItem value={opt.id} id={opt.id} />
+                    <div>
+                      <Label htmlFor={opt.id} className="text-base font-semibold cursor-pointer">{opt.label}</Label>
+                      <p className="text-sm text-muted-foreground">{opt.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Activity Level</h1>
+                <p className="text-muted-foreground">How active are you outside of workouts?</p>
+              </div>
+              <RadioGroup value={formData.activityLevel} onValueChange={(val) => updateForm("activityLevel", val)} className="space-y-3">
+                {[
+                  { id: "sedentary", label: "Sedentary", desc: "Desk job, little daily movement" },
+                  { id: "light", label: "Lightly Active", desc: "Some walking or light chores" },
+                  { id: "moderate", label: "Moderately Active", desc: "On your feet often during the day" },
+                  { id: "active", label: "Active", desc: "Physical job or active lifestyle" },
+                  { id: "very_active", label: "Very Active", desc: "Heavy physical labor" }
+                ].map(opt => (
+                  <div key={opt.id} className={\`flex items-center space-x-3 border p-4 rounded-xl cursor-pointer transition-colors \${formData.activityLevel === opt.id ? 'border-primary bg-primary/5' : 'border-border'}\`} onClick={() => updateForm("activityLevel", opt.id)}>
+                    <RadioGroupItem value={opt.id} id={opt.id} />
+                    <div>
+                      <Label htmlFor={opt.id} className="text-base font-semibold cursor-pointer">{opt.label}</Label>
+                      <p className="text-sm text-muted-foreground">{opt.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {step === 5 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Equipment Access</h1>
+                <p className="text-muted-foreground">Where will you be training?</p>
+              </div>
+              <RadioGroup value={formData.equipment} onValueChange={(val) => updateForm("equipment", val)} className="space-y-3">
+                {[
+                  { id: "full_gym", label: "Full Commercial Gym", desc: "Machines, cables, free weights" },
+                  { id: "home_gym", label: "Home Gym", desc: "Dumbbells, bench, maybe a rack" },
+                  { id: "bodyweight", label: "Bodyweight Only", desc: "No equipment required" }
+                ].map(opt => (
+                  <div key={opt.id} className={\`flex items-center space-x-3 border p-4 rounded-xl cursor-pointer transition-colors \${formData.equipment === opt.id ? 'border-primary bg-primary/5' : 'border-border'}\`} onClick={() => updateForm("equipment", opt.id)}>
+                    <RadioGroupItem value={opt.id} id={opt.id} />
+                    <div>
+                      <Label htmlFor={opt.id} className="text-base font-semibold cursor-pointer">{opt.label}</Label>
+                      <p className="text-sm text-muted-foreground">{opt.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {step === 6 && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 fade-in duration-300">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight mb-2">Create Your Account</h1>
+                <p className="text-muted-foreground">Choose a username and password so you can access your data from any device.</p>
+              </div>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="username">Username</Label>
+                  <Input
+                    id="username"
+                    type="text"
+                    value={formData.username}
+                    onChange={(e) => updateForm("username", e.target.value)}
+                    placeholder="e.g. alexsmith"
+                    className="h-12 text-lg"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                  />
+                  <p className="text-xs text-muted-foreground">At least 3 characters, lowercase</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPw ? "text" : "password"}
+                      value={formData.password}
+                      onChange={(e) => updateForm("password", e.target.value)}
+                      placeholder="At least 6 characters"
+                      className="h-12 text-lg pr-11"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw(v => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPw ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirmPassword">Confirm Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      type={showConfirmPw ? "text" : "password"}
+                      value={formData.confirmPassword}
+                      onChange={(e) => updateForm("confirmPassword", e.target.value)}
+                      placeholder="Repeat your password"
+                      className="h-12 text-lg pr-11"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPw(v => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showConfirmPw ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-auto p-6 flex gap-4">
+        {step > 1 && (
+          <Button variant="outline" className="h-14 flex-1 text-lg rounded-xl" onClick={handleBack} disabled={saving}>
+            Back
+          </Button>
+        )}
+        {step < TOTAL_STEPS ? (
+          <Button className="h-14 flex-1 text-lg rounded-xl" onClick={handleNext}>
+            Continue
+          </Button>
+        ) : (
+          <Button className="h-14 flex-1 text-lg rounded-xl" onClick={handleSubmit} disabled={saving}>
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : "Create Account"}
+          </Button>
+        )}
+      </div>
+
+      <BodyFatGuide
+        open={showBFGuide}
+        onClose={() => setShowBFGuide(false)}
+        sex={formData.sex}
+        onSelect={(val) => updateForm("bodyFatPercent", String(val))}
+      />
+    </div>
+  );
+}`,
   },
   {
     id: "cV",
@@ -4286,63 +4847,147 @@ const handleSubmit = async () => {
     desc: "Full CommunityPost.tsx — thread view, replies list, sticky reply input",
     content: `// FULL SOURCE: artifacts/web-app/src/pages/CommunityPost.tsx (155 lines)
 // Route: /community/:id  (dynamic route via wouter useRoute)
+import React, { useState } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { useAppContext } from "@/context/AppContext";
+import { useGetCommunityPost, useCreateReply, getGetCommunityPostQueryKey } from "@workspace/api-client-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, ArrowLeft, Send } from "lucide-react";
+import { useRoute, Link } from "wouter";
 
-const [, params] = useRoute("/community/:id");
-const postId = params?.id;
-const [replyContent, setReplyContent] = useState("");
+export default function CommunityPost() {
+  const [, params] = useRoute("/community/:id");
+  const postId = params?.id;
 
-// DATA LOADING:
-const { data: postData, isLoading, refetch } = useGetCommunityPost(postId || "", {
-  query: { enabled: !!postId }
-});
-const createReply = useCreateReply();
-const { post, replies } = postData as any;  // { post: {...}, replies: [...] }
+  const { state } = useAppContext();
+  const { profile, userId } = state;
+  const { toast } = useToast();
 
-// LOADING STATE: centered Loader2 spinner (w-8 h-8 animate-spin text-primary)
-// NOT FOUND STATE: "Post not found." + Link "Back to Community" button
+  const [replyContent, setReplyContent] = useState("");
 
-// STICKY HEADER (px-6 py-4, border-b, sticky top-0 z-10):
-//   Ghost icon button (ArrowLeft) → Link href="/community"
-//   "Discussion" title (font-semibold truncate)
-
-// POST BODY SECTION (px-6 py-6 space-y-6 pb-32):
-//   Avatar row:
-//     Circle w-10 h-10 rounded-full bg-primary/10 text-primary
-//     Letter: post.username.charAt(0).toUpperCase()
-//     Username (font-medium) + full timestamp (text-xs muted, toLocaleString())
-//   Title: h2 text-xl font-bold mb-2
-//   Content: p whitespace-pre-wrap text-foreground/90
-
-// REPLIES SECTION (border-t pt-6 space-y-4):
-//   Header: "{replies.length} Replies" (font-semibold text-lg)
-//   Empty: "No replies yet. Be the first!" (text-sm italic muted)
-//   Each reply (flex space-x-3 bg-gray-50 p-4 rounded-xl border border-border/50):
-//     Avatar w-8 h-8 rounded-full bg-secondary/10 text-secondary (shrink-0)
-//     Letter: reply.username.charAt(0).toUpperCase()
-//     Right:
-//       Top row: username (text-sm font-medium) | date (text-[10px] muted, right)
-//       Content: p text-sm text-foreground/80
-
-// STICKY REPLY BAR (fixed, bottom-[64px] mobile / bottom-0 desktop, md:left-56):
-//   bg-background border-t p-4
-//   <form onSubmit={handleCreateReply} className="flex gap-2">
-//     Input (flex-1, placeholder "Write a reply...", bg-gray-50)
-//     Send button (size="icon", disabled if empty or pending)
-//       Pending: Loader2 animate-spin | Idle: Send icon
-
-const handleCreateReply = (e) => {
-  e.preventDefault();
-  if (!replyContent || !profile || !postId) return;
-  createReply.mutate(
-    { id: postId, data: { userId, username: profile.name, content: replyContent } },
-    {
-      onSuccess: () => { setReplyContent(""); refetch(); },
-      onError: () => { /* toast "Failed to send reply" */ }
+  const { data: postData, isLoading, refetch } = useGetCommunityPost(postId || "", {
+    query: {
+      enabled: !!postId,
+      queryKey: getGetCommunityPostQueryKey(postId || ""),
     }
+  });
+
+  const createReply = useCreateReply();
+
+  const handleCreateReply = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyContent || !profile || !postId) return;
+
+    createReply.mutate({ id: postId, data: { userId, username: profile.name, content: replyContent } } as any, {
+      onSuccess: () => {
+        setReplyContent("");
+        refetch();
+      },
+      onError: () => {
+        toast({ title: "Failed to send reply", variant: "destructive" });
+      }
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <AppLayout>
+        <div className="flex justify-center py-20">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (!postData) {
+    return (
+      <AppLayout>
+        <div className="px-6 py-8 text-center">
+          <p className="text-muted-foreground">Post not found.</p>
+          <Link href="/community">
+            <Button className="mt-4">Back to Community</Button>
+          </Link>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  const { post, replies } = postData as any;
+
+  return (
+    <AppLayout>
+      <div className="px-6 py-4 flex items-center border-b border-border bg-background sticky top-0 z-10">
+        <Link href="/community">
+          <Button variant="ghost" size="icon" className="-ml-2 mr-2">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+        </Link>
+        <h1 className="font-semibold truncate">Discussion</h1>
+      </div>
+
+      <div className="px-6 py-6 space-y-6 pb-32 animate-in fade-in duration-300">
+        <div className="space-y-4">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold">
+              {post.username.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="font-medium">{post.username}</p>
+              <p className="text-xs text-muted-foreground">{new Date(post.createdAt).toLocaleString()}</p>
+            </div>
+          </div>
+
+          <div>
+            <h2 className="text-xl font-bold mb-2">{post.title}</h2>
+            <p className="text-foreground/90 whitespace-pre-wrap">{post.content}</p>
+          </div>
+        </div>
+
+        <div className="border-t border-border pt-6 space-y-4">
+          <h3 className="font-semibold text-lg">{replies.length} Replies</h3>
+
+          {replies.length === 0 ? (
+            <p className="text-sm text-muted-foreground italic">No replies yet. Be the first!</p>
+          ) : (
+            <div className="space-y-4">
+              {replies.map((reply: any) => (
+                <div key={reply.id} className="flex space-x-3 bg-gray-50 p-4 rounded-xl border border-border/50">
+                  <div className="w-8 h-8 rounded-full bg-secondary/10 text-secondary flex items-center justify-center font-bold text-sm shrink-0">
+                    {reply.username.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-baseline justify-between mb-1">
+                      <p className="text-sm font-medium">{reply.username}</p>
+                      <p className="text-[10px] text-muted-foreground">{new Date(reply.createdAt).toLocaleDateString()}</p>
+                    </div>
+                    <p className="text-sm text-foreground/80">{reply.content}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="fixed bottom-[64px] md:bottom-0 md:left-56 left-0 right-0 bg-background border-t border-border p-4">
+        <form onSubmit={handleCreateReply} className="flex gap-2">
+          <Input
+            placeholder="Write a reply..."
+            value={replyContent}
+            onChange={e => setReplyContent(e.target.value)}
+            className="flex-1 bg-gray-50"
+          />
+          <Button type="submit" size="icon" disabled={!replyContent || createReply.isPending}>
+            {createReply.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          </Button>
+        </form>
+      </div>
+    </AppLayout>
   );
-};
-// API: POST /api/community/posts/:id/replies { userId, username, content }
-// Response: saved reply { id, postId, userId, username, content, createdAt }`,
+}`,
   },
   {
     id: "cG",
