@@ -1689,10 +1689,12 @@ Rules:
 export default router;`,
   },
   {
-    id: "cJ",
-    title: "Code J — Nutrition Screen (FULL SOURCE)",
-    desc: "Full Nutrition.tsx — all 1331 lines: guessCategory, SwapSlot, eaten tracking, scan plate, rebuild panel, meal cards, swap dialog",
-    content: `// FULL SOURCE: artifacts/web-app/src/pages/Nutrition.tsx (1331 lines)
+    id: "cJ1",
+    title: "Code J-1 — Nutrition: Logic + State (paste FIRST)",
+    desc: "Nutrition.tsx lines 1–579: imports, constants, keyword arrays, guessCategory, parseMealIngredients, SwapSlot component, all useState hooks, all event handlers. Paste this first, then paste J-2 to complete the screen.",
+    content: `// NUTRITION PART 1 OF 2 — Nutrition.tsx lines 1–579
+// Paste this first. J-2 contains the full JSX return to finish the screen.
+// After merging both parts, the file is 1331 lines.
 import React, { useState } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import brand from "@/brand.config";
@@ -2194,10 +2196,20 @@ export default function Nutrition() {
       setIsRegenerating(false);
     }
   };
+}`,
+  },
+  {
+    id: "cJ2",
+    title: "Code J-2 — Nutrition: Full JSX Return (paste SECOND)",
+    desc: "Nutrition.tsx lines 580–1331: config form, macro summary bar, scan plate button, meal cards, eaten toggle, rebuild panel, swap ingredients dialog. This continues the Nutrition() function body from J-1.",
+    content: `// NUTRITION PART 2 OF 2 — Nutrition.tsx lines 580–1331
+// IMPORTANT: This is the continuation of the Nutrition() component from J-1.
+// All state and handlers declared in J-1 are used here.
+// The function closes with the final } at the very end.
 
-  // ═══════════════════════════════════════════════
-  // EMPTY STATE — nutritionPlan or dailyMealPlan null
-  // ═══════════════════════════════════════════════
+export default function Nutrition() {
+  // ... (all imports, state, and handlers from J-1 above)
+
   if (!nutritionPlan || !dailyMealPlan) {
     return (
       <AppLayout>
